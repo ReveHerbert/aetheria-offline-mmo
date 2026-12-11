@@ -1,0 +1,75 @@
+/* Lysmer. Keep the harbor in view while the party is gathering. */
+#cityMenu,#company{position:absolute}
+#cityMenu{flex-direction:row}
+.inCity #hint{bottom:calc(4% + 5.3em)}
+#field3d{pointer-events:none}
+#hud::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 49%,transparent 41%,#01061030 71%,#01050b9c 112%);z-index:-1}
+#cityMenu:empty,#company:empty,.inCity #belt{display:none}
+.inCity.playing #field{cursor:default}
+#cityMenu{bottom:4%;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;width:max-content;max-width:98vw;padding:.8em 2.45em;gap:1.4em;background:linear-gradient(90deg,transparent,#060b12e3 12%,#060b12e3 88%,transparent);border-block:1px solid transparent;border-image:linear-gradient(90deg,transparent,#9aafc3,transparent) 1}
+#cityMenu button{font:500 1.04em var(--f);letter-spacing:.06em;color:#d3dce6;white-space:nowrap;text-shadow:0 1px 4px #000;padding:.5em .3em}
+#cityMenu kbd{font:.82em var(--s);color:#94abc4;margin-left:.32em}
+#cityMenu button:last-child,#cityMenu button:hover{color:#fff5d9}
+#cityMenu button:last-child{border-left:1px solid #99a9b349;padding-left:1.4em}
+#company{top:11%;left:1.65em;color:#aabccf;font:400 .86em var(--s);text-align:right;width:10.5em;line-height:1.45}
+#company span{float:left;color:#deebf2;font:500 .99em/1.5 var(--f)}
+#company i{display:block;clear:both;height:3px;background:#02050a;box-shadow:0 0 0 1px #000,0 2px 6px #0009;margin:2px 0 .85em}
+#company b{display:block;height:100%;background:linear-gradient(#bad0dc,#598d92)}
+#company .fallen{opacity:.46}
+.folio{font:400 clamp(14px,min(1.31vw,2.06vh),23px)/1.48 var(--s);color:#c7d3df;
+ display:grid;align-items:center;width:min(77em,90vw);max-height:91vh;overflow:auto;touch-action:pan-y;
+ background:linear-gradient(119deg,#152131f7,#050a11fc 56%,#0c131dfb);border:1px solid #677684;
+ box-shadow:0 0 0 3px #080b0f,0 0 0 4px #5b646d47,0 24px 100px #000c,inset 0 0 50px #0008;
+ scrollbar-color:#546271 #090e14}
+.folio h2{font:500 2.01em/1.25 var(--f);margin:.47em auto .67em;color:#eef3f5;letter-spacing:.055em}
+.folio p{font:400 1.08em/1.55 var(--s);color:#b5c6d5;margin:.94em auto}
+.folio .eyebrow{font:500 .9em/1.5 var(--f);letter-spacing:.15em}
+.folio .fine{font:.98em/1.45 var(--s);color:#a9bcca}
+.folio .action{display:flex;margin:.6em auto;width:min(19em,90%);height:3em;font-size:1.08em;white-space:nowrap}
+.folio .link{font-size:.85em}
+.parchment{display:block;max-width:38em;padding:2.3em 3.1em}
+.parchment p:not(.fine){text-align:left}
+.wardrobe{grid-template-columns:48% 52%;width:min(72em,92vw)}
+.illustration{display:grid;align-self:stretch;align-items:end;background:radial-gradient(ellipse at 50% 60%,color-mix(in srgb,var(--tone,#8db6dc) 24%,transparent),transparent 62%),linear-gradient(0deg,#020710c2,#101a2a8a),var(--ward) center/cover}
+.effigy{width:100%;aspect-ratio:1;background-size:300% 200%;background-repeat:no-repeat}
+.illustration .effigy{max-height:76vh;background-size:300% 200%;filter:drop-shadow(0 12px 14px #02060b);margin:2em auto;width:min(100%,76vh)}
+.binding{padding:2em 3em}
+.personal{display:flex;align-items:baseline;gap:1em;max-width:19em;margin:0 auto 1.4em;font:500 1.07em var(--f)}
+.personal input{min-width:0;background:#05080d70;color:#dee9f2;border:0;border-bottom:1px solid #687884;width:100%;padding:.37em;text-align:center}
+.portraits,.choicesLine{display:flex;justify-content:center;align-items:stretch;gap:.25em}
+.portraits button{width:16%;background:#18253187;outline:1px solid #75869842;padding:0;overflow:hidden}
+.portraits button .effigy{transform:scale(1.75);transform-origin:55% 8%;opacity:.7}
+.portraits.beasts button{width:30%}
+.portraits.beasts button .effigy{transform:none}
+.folio button[aria-pressed=true],.folio button[aria-pressed]:hover{color:#f4f1df;background:linear-gradient(90deg,#3f53626b,#7e9cb642,#3f53626b);box-shadow:inset 0 1px #b1c6d776,inset 0 -1px #b1c6d776}
+.portraits button[aria-pressed=true] .effigy,.portraits button:hover .effigy{opacity:1}
+.choicesLine button{padding:.58em .85em;color:#a0b6ca;letter-spacing:.04em;font:500 .95em var(--f)}
+.binding .choicesLine{margin-bottom:1.5em}
+.atlas{grid-template-columns:41% 59%;align-items:stretch}
+.ledger{padding:1.4em 1.8em 1.9em;background:#03080d75}
+.ledger .choicesLine{padding-bottom:.9em;border-bottom:1px solid #79899963;margin-bottom:.7em}
+.routes{overflow:auto;max-height:63vh;scrollbar-color:#556375 #090f17;touch-action:pan-y}
+.routes button{display:flex;align-items:center;gap:1.1em;padding:.8em .85em;text-align:left;width:100%;color:#c0cddb;font:500 1em var(--f);border-bottom:1px solid #8293a420}
+.routes small,.routes em{color:#92a8bf;font:.85em var(--s)}
+.routes em{margin-left:auto}
+.destination{padding:8em 3em 1.6em;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;background:linear-gradient(#040a1244,#020711e0 48%,#03080efc 88%),var(--place) center/cover;text-shadow:0 2px 4px #03060c}
+.destination h2,.destination p{max-width:28em;margin:.4em auto}
+.destination .lineup{margin:1em auto;padding:1em .4em;border-block:1px solid #91a5b751;font:500 1em/1.65 var(--f);letter-spacing:.04em;color:#decfae}
+#boss{width:36%;max-width:52vw}
+@media(max-width:900px),(max-height:620px){
+ .ledger,.binding,.parchment{padding:1.2em}.destination{padding:3em 1.3em 1.1em}
+ .folio{font-size:13px}.folio h2{font-size:1.65em}.folio p{font-size:1.02em}
+ .folio .action{height:2.5em}.routes button{padding:.58em}.choicesLine button{padding:.4em}
+ #cityMenu{gap:.75em;padding:.5em 1.6em}#company{top:15%}
+}
+@media(orientation:portrait){
+ .atlas,.wardrobe{grid-template-columns:100%;width:min(95vw,38em)}
+ .routes{max-height:27vh}.destination{padding:2.1em 1.2em .9em}
+ .illustration .effigy{width:min(75%,30vh);margin:.5em auto}
+ .illustration{max-height:32vh;overflow:hidden}
+ .binding{padding:1em 1.6em}.binding p{margin:.6em auto}
+ #company{top:21%;left:.95em;width:8.6em;font-size:10px}#boss{max-width:78vw;width:78vw}
+ #cityMenu{width:100%;gap:.63em;font-size:clamp(10px,2.74vw,15px);padding:.9em 0}
+ #cityMenu button:last-child{padding-left:.75em}#cityMenu kbd{display:none}
+ #home{bottom:6%}.inCity #hint{bottom:8.5em}
+}

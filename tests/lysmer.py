@@ -1,0 +1,107 @@
+"""Play the offline Wizard experience with mouse and keyboard, including a live boss."""
+from preview import browser,root,sync_playwright
+import sys
+with sync_playwright() as pw:
+    b=browser(pw)
+    pg=b.new_page(viewport={'width':1440,'height':810},offline=True)
+    pg.set_default_timeout(25000)
+    errors=[]
+    pg.on('pageerror',lambda e:(print('PAGE ERROR',e,flush=True),errors.append(str(e))))
+    pg.on('request',lambda r: errors.append(r.url) if r.url.startswith(('http:','https:')) else None)
+    pg.goto((root/(sys.argv[1] if len(sys.argv)>1 else 'Aetheria.html')).as_uri())
+    def wait(expr):
+        # Software WebGL can take many wall-clock seconds per simulated second.
+        # Keep browser UI timeouts separate and report the game state on failure.
+        try:
+            return pg.wait_for_function(expr,timeout=120000,polling=200)
+        except Exception:
+            print('Wait failed',expr,pg.evaluate("({screen:screenName,modal,age,site:run?.site,flight:dragon?.flight?.stage})"),flush=True)
+            raise
+    ev=pg.evaluate
+    key=pg.keyboard.press
+    def click(a):
+        pg.locator('[data-act="'+a+'"]').last.click()
+    def shot(title,delay=540):
+        pg.wait_for_timeout(delay)
+        pg.screenshot(path=str(root/'Previews'/(title+'.jpg')),quality=94)
+    wait('loaded')
+    ev("()=>{prefs.muted=true;write('game',{old:true});Math.random=(()=>{let s=3901;return ()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296)})()}")
+    shot('54 The Pilgrim',1210)
+    click('dress')
+    shot('55 The Wanderer')
+    pg.fill('#wizardName','Thalen')
+    for i in range(1,6):
+        click('look'+str(i))
+        assert ev("document.querySelector('#wizardName').value")== 'Thalen'
+    click('tone2')
+    shot('56 The Faceless Exile')
+    click('wear')
+    wait("run?.town&&age>.8")
+    assert ev("p.look===5&&p.name==='Thalen'&&p.aura===2&&realm.party().length===12")
+    shot('57 Lysmer')
+    start=ev('[p.x,...realm.party().map(a=>a.x)]')
+    pg.keyboard.down('d')
+    wait('p.x>912')
+    pg.keyboard.up('d')
+    assert ev(f"realm.party().some((a,i)=>Math.abs(a.x-({start[1:]!r})[i])>2)")
+    key('m')
+    assert ev('p.mount===0')
+    key('m')
+    key('b')
+    click('steed1')
+    assert pg.locator('[data-act=equip]').count()==0
+    shot('58 Veil Manta')
+    key('Escape')
+    where=ev("()=>{let a=realm.party()[2],v=realm3d.project(a,1);return [v.x,v.y]}")
+    pg.mouse.click(*where)
+    assert ev("modal==='inspect'")
+    click('dismiss')
+    key('j')
+    click('route3')
+    shot('59 Dungeons')
+    click('route10')
+    click('route17')
+    shot('60 Raids')
+    click('join')
+    wait('run.site===17&&age>1')
+    pg.keyboard.down('f')
+    key('q')
+    pg.wait_for_timeout(120)
+    key('e')
+    wait('age>2.6')
+    shot('61 The Last Constellation',160)
+    key('r')
+    wait("dragon.flight?.stage==='pass'")
+    key('Space')
+    pg.keyboard.up('f')
+    assert ev('run.site===17&&foes.length===1&&realm.party().length===4&&foes[0].hp<foes[0].max')
+    print('Live boss',ev('({time:run.time,hp:foes[0].hp,max:foes[0].max,spell:p.cd[3]})'),flush=True)
+    ev("dispatch('returnCity')")
+    key('Escape')
+    click('settings')
+    click('back')
+    click('resumeWorld')
+    key('c')
+    click('look2')
+    click('tone1')
+    click('wear')
+    assert ev("p.look===2&&read('lysmer',{}).aura===1")
+    assert ev("p.aura===1")
+    print('Saved appearance matches live',ev("({look:p.look,aura:p.aura})"),flush=True)
+    pg.reload()
+    wait('loaded')
+    click('enter')
+    assert ev("p.look===2&&p.aura===1&&p.name==='Thalen'&&read('game',{}).old")
+    for w,h in [(1920,1080),(1024,768),(844,390),(390,844),(360,640)]:
+        pg.set_viewport_size({'width':w,'height':h})
+        pg.wait_for_timeout(180)
+        assert ev("[...document.querySelectorAll('#cityMenu button')].every(e=>{let r=e.getBoundingClientRect();return r.left>=0&&r.right<=view.w&&r.bottom<=view.h&&r.width>0})"),(w,h)
+        key('j')
+        click('route10')
+        click('route17')
+        if w==390:shot('62 Raid ledger portrait')
+        assert ev("document.querySelector('.folio').scrollWidth<=document.querySelector('.folio').clientWidth+1"),(w,h)
+        key('Escape')
+    assert not errors,errors
+    print('Offline play, customization, mount, inspection, instant join, settings, checkpoint separation and layout passed')
+    b.close()

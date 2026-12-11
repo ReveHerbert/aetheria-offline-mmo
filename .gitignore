@@ -1,0 +1,8 @@
+# Generated test and build artifacts
+/work/
+.DS_Store
+Thumbs.db
+*.building
+__pycache__/
+*.py[cod]
+/tests/*-result*.json

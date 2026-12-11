@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#091731">
+<title>Aetheria · Dragonsong</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath fill='%23112a54' d='M18 0 34 18 18 36 2 18Z'/%3E%3Cpath fill='%23f8d894' d='M18 0 21 14 33 18 21 22 18 36 15 22 3 18 15 14Z'/%3E%3C/svg%3E">
+<style>/*STYLES*/</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<linearGradient id="metal" x1="0" x2="0.14" y2="1"><stop stop-color="#fff5c8"/><stop offset=".25" stop-color="#dfa55e"/><stop offset=".5" stop-color="#fff2bd"/><stop offset=".8" stop-color="#d19c50"/><stop offset="1" stop-color="#fff8d3"/></linearGradient>
+<linearGradient id="jewel" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="white"/><stop offset=".3" stop-color="#82fdff"/><stop offset=".6" stop-color="#2299e7"/><stop offset="1" stop-color="#142d87"/></linearGradient>
+<g id="wing" fill="url(#metal)">
+<path d="M143 63Q139 40 122 39C95 38 60 43 8 15Q37 43 96 44Q138 40 143 63Z"/>
+<path d="M132 53C108 40 68 55 25 32Q46 56 103 51Q120 49 132 53Z"/>
+<path d="M124 55C104 50 78 65 45 49Q57 65 100 58Q114 55 124 55Z"/>
+<path d="M124 58C105 57 87 70 66 61Q80 75 110 62Z"/>
+<path d="M128 60Q101 72 92 70Q105 80 128 60ZM138 69Q120 75 114 74Q123 83 138 69Z"/>
+<path d="M142 66C138 54 123 52 122 60C121 67 131 68 130 62C129 59 125 61 127 63C124 63 125 57 129 59C137 62 126 73 121 65C112 52 141 49 142 66Z"/>
+<path d="M134 45Q123 34 104 35T60 28C89 34 111 27 134 45Z"/>
+<path d="M117 37L106 26L119 33L121 25L131 41Z"/>
+<path d="M117 68L75 81L111 72Z"/>
+</g>
+<symbol id="crest" viewBox="0 0 320 116">
+<use href="#wing"/><use href="#wing" transform="translate(320 0) scale(-1 1)"/>
+<g fill="none" stroke="url(#metal)">
+<circle cx="160" cy="57" r="36" stroke-width=".8"/><circle cx="160" cy="57" r="32" stroke-width="1.5" stroke-dasharray="4 2 .8 2"/>
+<path d="M160 13L181 57L160 103L139 57Z" stroke-width="1.6"/>
+<path d="M160 2L166 38L198 21L178 50L226 57L179 64L193 85L167 77L160 114L153 77L127 85L141 64L94 57L142 50L122 21L154 38Z"/>
+</g>
+<path fill="url(#metal)" d="M160 0L163 17L160 34L157 17ZM160 116L164 97L160 84L156 97ZM139 57L101 57L130 54L144 48ZM181 57H219L190 54L176 48ZM160 25L176 57L160 91L144 57Z"/>
+<path fill="#112d55" d="M160 30L174 57L160 87L146 57Z"/>
+<path fill="url(#jewel)" stroke="#faefbd" d="M160 33L172 57L160 82L148 57Z"/>
+<path fill="#d2fcff" opacity=".8" d="M160 34L157 55L148 57Z M172 57L161 60L160 81Z"/>
+<path fill="white" d="M160 39L161.6 54.5L168 57L161.6 59L160 73L158.4 59L152 57L158.4 54.5Z"/>
+<g fill="#ffeaab"><path d="M137 13L139 21L146 23L139 25L137 32L135 25L129 23L135 21ZM183 13L185 21L191 23L185 25L183 32L181 25L174 23L181 21Z"/><circle cx="146" cy="11" r="1.5"/><circle cx="174" cy="11" r="1.5"/></g>
+</symbol>
+</defs></svg>
+<div id="sky"></div><div id="shade"></div>
+<canvas id="field3d" aria-label="Three-dimensional ARPG realm"></canvas>
+<canvas id="field" aria-label="The sky gardens of Aetheria"></canvas>
+<main id="stage">
+<section id="home">
+<div id="brand">
+<svg class="crest" aria-hidden="true"><use href="#crest"/></svg>
+<h1 aria-label="Aetheria"><span>A</span>etheri<span>a</span></h1>
+<div class="sub"><i></i><span>Dragonsong</span><i></i></div>
+</div>
+<nav id="menu" aria-label="Main menu"></nav>
+</section>
+<div id="corners"><small>OFFLINE &nbsp; · &nbsp; V 2.0</small><div class="tools"><button id="sound" class="round" data-act="sound"></button><button id="full" class="round" data-act="full" aria-label="Fullscreen" title="Fullscreen"></button></div></div>
+<section id="selection" hidden></section>
+<section id="hud" hidden>
+<div id="status"><span id="heroName"></span><span id="level"></span><div id="buffs"></div></div>
+<div id="quest"></div>
+<div id="boss" hidden><div>Vaelora, the Veiled Sky</div><div class="meter"><i></i></div></div>
+<button class="round" id="pause" data-act="pause" aria-label="Pause" title="Pause (Esc)"></button>
+<div id="banner"></div><div id="hint"></div>
+<nav id="cityMenu" aria-label="Capital"></nav><div id="company"></div>
+<div id="belt">
+<div class="globe life" role="meter" aria-label="Health"><i id="hp"></i><span id="hpCount"></span></div>
+<div id="bar"></div>
+<div class="globe spirit" role="meter" aria-label="Mana"><i id="mp"></i><span id="mpCount"></span></div>
+</div>
+<div id="joystick"><i></i></div><div id="toolTip" hidden></div>
+</section>
+<section id="overlay" hidden></section>
+</main>
+<!--THREE-MODULE-->
+<script>/*SCRIPTS*/</script>
+<!--FONTS-->
+</body>
+</html>

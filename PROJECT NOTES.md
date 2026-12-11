@@ -1,0 +1,141 @@
+# Aetheria · Project notes
+
+## 11 December 2026 — The courts of Lysmer
+
+The active PC build opens on a moonlit harbor of cut stone, cloth standards, lanterns, and water. A raised 51-degree camera follows the Wizard and supports mouse-wheel zoom. Mouse picking projects into the 3D scene for traveler inspection, ground orders, and enemy selection. Articulated Wizards wear layered robes, hoods, hats, or masks. Each of the three mounts carries a rider, and aquatic enemies now use models for their own species. Aurel enters the scene in flight when called.
+
+Vaelora's White Breath marks the length and width of her attack. The second beat of Echoing Bell shows its safe center. Winter Tide shows the opening through the moving wave. The effects are clipped to the floor, so markings stop at the edge of the stone court.
+
+The offline Chrome check at 1440 × 810 passed traveler inspection, right-click movement, mounting, instant group entry, enemy picking, frost magic, flight, all three boss warnings, and return to the title. Nine frames were captured, including the three boss patterns. The separate seeded game-loop test cleared all 10 dungeons and 8 raids with four AI companions, checked saved rewards, exercised defeat and retry, and saw exactly one boss and three phases in the Vaelora raid. There were no page errors. The test uses fixed simulation steps and software rendering. Frame rate on a gaming GPU remains unmeasured.
+
+The live browser input test also passed. It customized and reloaded a Wizard, inspected a traveler, entered the raid through the group finder, hit Vaelora, and called Aurel. The first run exceeded a 25-second wall-clock wait during software rendering. The repeat allowed a longer wait for simulation time, retained the same combat and save assertions, and completed with no external HTTP requests.
+
+The tested standalone and the rebuilt release `Aetheria.html` both contain 11,841,323 bytes and have SHA-256 `613222f3a28ade9840007206d069b80abbeae90870b260603e4c0127cbb1b4da`. The prior build is in `work/before-court-63FB22B7.html`. The classic campaign and player checkpoints were left intact. See `Previews/` for the capital, dungeon, Vaelora, and tide captures. The verified 185-file transfer archive at `work/Aetheria-Shadow-613222f3.zip` includes the editable project and the same game bytes, with local Git history and browser profiles excluded.
+
+The main artistic limits remain the repeated court layouts, procedural anatomy, and simple gait cycles.
+
+## 11 December 2026 — 3D ARPG migration
+
+The top-level `Aetheria.html` is now the desktop 3D realm build. A bundled Three.js WebGL renderer replaces the 2D Canvas presentation in Lysmer and expeditions; the existing combat loop, Wizard controls, AI companions and dungeon queue remain connected. The oblique follow camera, right-click floor picking, 12 capital travelers, four AI dungeon companions, drake mounts, aquatic creatures, projectiles and telegraph geometry were smoke checked in offline Chrome at 1440 × 810 with no page errors. Preview captures are in `Previews/Aetheria-3D-capital.png` and `Previews/Aetheria-3D-dungeon.png`.
+
+The camera and simulation now work in 3D. The new characters and environment are procedural greybox models and still fall well short of the requested AAA art bar. Continue developing anatomically convincing Wizards, distinctive dragons and aquatic enemies, layered gothic architecture, weathered materials, and legible 3D spell combat. `archive/Aetheria-Classic-Campaign.html` preserves the former painted side-view campaign.
+
+## 11 December 2026 — first playable release
+
+The project lives on the Seagate Portable Drive at E:\Final Fantasy - Crystal Dominion\Aetheria. The drive root rejected creation of a separate folder. This folder was writable, so the game has its own subdirectory here. Keep work inside this project and leave sibling files alone.
+
+Open Aetheria.html for offline play. See README.md for the build, controls, dependencies and tests. Launch the game through the Play Aetheria.html shortcut in the chat outputs or by opening the file on the drive. Checkpoints use browser storage. Use the same browser profile and path to continue.
+
+The game is a short three-act 2D action RPG. It has frost, fire and lightning paths, three difficulties, five relic choices, three arenas with nine waves, five ordinary enemy types and a three-phase dragon encounter. The ivory dragon fights alongside the player. Original high-fantasy art follows the approved legion.png silhouettes. The source PNGs, WebP cache, fonts and licenses, art prompts, code, playable build and browser tests are all on the Seagate.
+
+### Verified
+
+- Offline Chromium sessions cleared all nine waves with all three schools in the accelerated fixed-step simulation. Each run finished with 104 enemies defeated. Defeat and retry passed.
+- The controls tests passed for movement, targeted casting, touch emulation, settings, pause, keyboard navigation and the bestiary. Title and school selection bounds were checked at six sizes from 360 × 640 through 1920 × 1080.
+- A real-time Veteran Stormcaller run via the local launcher reached the ending in 133 seconds without a retry or page error before packaging optimization. The earlier performance report is in tests/live-result.json. Its median was 16.7 ms per frame. It had isolated long frames in the first and final encounters.
+- The production build now embeds 14 native-resolution WebP files encoded from the original PNGs. The build shrank from 51.69 MiB to 11.97 MiB. Combat uses smaller cached sprites and auxiliary masks while the bestiary draws from full-size art. The first three test suites were repeated successfully on this smaller build. The final real-time rerun was interrupted before it wrote a new result. Do not attribute the earlier timing to the optimized build.
+- Gameplay screenshots in Previews are from the browser. Isolated screenshots prepared by tests/preview.py include simulated late-game states. The 20 Live victory image is a real-time completion.
+
+### Next work
+
+Recheck long frames when a scene first appears. Profile before and after changing the game. Improve flight motion and casting transitions and give each realm a distinctive encounter. Keep the mature, realistic creature designs and legibility of the attack cues. Checkpoint compatibility matters. Physical touch hardware and non-Chromium browsers have not been tested.
+
+The user asked for ongoing passes every minute until they stop the schedule. Avoid overlapping builds. Keep temporary browser profiles in the project work folder using the environment variables in README.md. Avoid large local copies on the Windows drive, which has limited free space.
+
+## 11 December 2026 — independent touch casting
+
+A secondary touch used to cancel a held primary spell when the player lifted the second finger. The primary pointer now owns the held cast and releases it independently. Entering another screen resets that ownership. Rebuilt the standalone game on the Seagate and ran tests/multitouch.py in offline Chromium with two simulated fingers. Verified the primary cast survived a frost spell, a moving joystick and both secondary releases, then stopped on the primary release. No page errors. The capture is Previews/21 Dual controls.jpg at 1366 × 768. Repeat on physical hardware if available.
+
+## 11 December 2026 — Aurel's Dragonsong flight
+
+Aurel launches from the companion position, banks beyond the edge of the field, sweeps through the arena and returns to the moving mage. The central pass stays visible when the mage is at the top of the floor. The flame now follows the painted jaws through both turns. A softer ground impact and revised drawing order preserve the dragon's silhouette and keep incoming spells visible. The announcement fades before the middle of the pass. Damage amounts, immunity and the three-second cooldown are unchanged. The damaging sweep ends at 2.16 seconds. Regular companion casts resume at three seconds, previously 2.36 seconds.
+
+Rebuilt Aetheria.html on Seagate at 11.97 MiB. In offline Chromium, tests/flight.py passed eight fixed-step simulations covering both directions and vertical limits at 60 and 144 steps per second, with motion enabled and reduced respectively. Verified one hit per stationary enemy, return during a dodge and resumed automatic casting. Inspected Previews/22 Dragonsong.jpg at 1366 × 768 from a staged Act III encounter using the R key. The initial capture showed a ground impact obscuring the head. The revised layering and the sunfire effect resolved it. Repeated tests/campaign.py with all three schools. Each cleared nine waves with 104 kills and zero retries, and the separate defeat and retry test passed. No page errors.
+
+Remaining work includes smoothing the transitions between the three painted wing poses, checking the pass on ultrawide and touch screens, and measuring long frames in a full real-time run. The fixed-step tests do not measure display frame rate.
+
+## 11 December 2026 — Orun, Bell of Sunfall
+
+Act I now ends with a named guardian. Orun replaces the last Cairn Walker in the third wave, preserving the wave layout, save data and total enemy count. He carries the priory bell. The first toll strikes a marked disk. The second hits the outer band and leaves the pale center safe. Walking in after the first toll works without using Mist Step. Orun uses the two existing stone poses at higher combat resolution with a gold halo, a heavier stride, a distinct bell sound and a dedicated health bar. The guide and README explain the timing.
+
+At 1366 × 768, the first inspection showed a raised hand against the HUD and Aurel covering Orun. Lowered the starting position and let Aurel flank the mage on the open side. Inspected both revised warnings in Previews/23 Orun.jpg and 24 Second bell.jpg. The first headless browser timed out during loading. The CPU retry worked and the revised build passed in normal offline Chrome. The final Seagate release was rebuilt at 11.98 MiB and matched the tested file by SHA-256.
+
+Tests/orun.py checked the scripted wave spawn, inner and outer damage, safe center, walking with the keyboard, cancellation on death and restoration of Vaelora’s bar. Tests/campaign.py cleared all nine waves for all three schools with 104 kills each and no retries. A separate real-time Veteran Stormcaller run started at Act I wave 3, used keyboard input, saw both warnings and reached the relic choice in 15.78 game seconds without page errors. Previews/25 Priory encounter.jpg is from that run.
+
+The guardian still shares ordinary stone artwork. Further work includes a dedicated transition pose, checking the ring on phone screens and preventing stacked damage numbers over the boss. The Frozen Mere still needs its own signature encounter. Full-run frame timing remains unverified for the current build.
+
+## 11 December 2026 — spell impacts and readable damage
+
+Combat text now accounts for the screen edges, HUD, creature faces, health bars and other recent hits. Numbers sit beside large bosses and use a minimum readable size on small screens. Split bolts or Thunderhead strikes landing on the same foe within 85 ms show a combined total. Shatter stays attached to its damage amount and still appears by name with damage numbers disabled. Reduced motion stops the text drift. The normal damage and critical hit calculations are unchanged.
+
+Falling Star now lights the floor below the combatants and enemy warnings. A successful combo breaks a ring in the school color. The initial capture showed a white flare washing out Orun. Reduced the flash and inspected the revised 1366 × 768 captures in Previews/26 Spell impact.jpg and 27 Winter shatter.jpg. Both use staged encounters. The second test fixes two enemies in range for a repeatable keyboard combo. A real-time keyboard check with moving enemies also triggered Shatter with all three schools before the final addition of face clearance.
+
+Rebuilt Aetheria.html at 11.98 MiB and verified its hash matched the staged build. In offline Chrome, tests/feedback.py checked totals, collision-free labels over 44 steps at four sizes from 390 × 844 to 1920 × 1080, reduced motion, settings and the two-target frost combo. Tests/campaign.py cleared all nine waves for each school with 104 kills and no retries. Defeat and retry passed. No page errors.
+
+Very dense groups can still exhaust the available text positions. A label then waits for space until its lifetime ends. Check this in larger fights, especially on physical touch devices. The Frozen Mere encounter and full-run frame profiling remain open.
+
+## 11 December 2026 — the Gilded King and the Winter Tide
+
+Each realm now ends with a distinct guardian. The last armored echo in Act II has become the Gilded King. He alternates a ring of bolts with a tide of ice that rolls across the lake from the farther shore. Gold markers reveal an opening fixed at the start of each cast. At half health the opening narrows and the tide travels faster. A mage can still walk into it without spending a dodge. Updated the bestiary, reward text, README and boss meter. The king uses the existing approved armor and casting art with sharper combat textures, a crown of ice and new chime and surge cues. No save format or encounter count changed.
+
+Rebuilt Aetheria.html on Seagate at 11.99 MiB. The release hash matched the tested file. Tests/mere.py passed 48 collision trials across both shores and both phases, including exact boundaries and a step outside. It also verified cancellation on defeat, alternating spells, the next boss bar and keyboard movement at 1366 × 768 and 390 × 844. Inspected Previews/28 The Gilded King.jpg, 29 Winter tide.jpg and 31 Portrait tide.jpg at play size. Varied the ice formations after the first capture and added guidance for a cropped opening. The king himself can be outside a portrait view. The existing enemy indicator shows his direction.
+
+Tests/campaign.py cleared nine waves on all schools with 104 kills each and no retries. Defeat and retry passed. A real-time Veteran Stormcaller test started at Act II wave 3 and reached the relic choice in 21.64 game seconds with 161 health. The mage stayed inside the gap on all 15 recorded crossing frames. Previews/30 Live crossing.jpg shows the keyboard run. No page errors.
+
+Further work includes profiling full-run frame timing, checking audio balance on speakers, testing physical touch controls and improving Vaelora’s breath animation. Both early guardians still share base poses with ordinary creatures.
+
+## 11 December 2026 — cold blue presentation and field lighting
+
+The user explicitly wants the solemn cinematic quality of Diablo IV in cold blues and blackened silver, with none of the bright mobile, Lost Ark or League-style interface. The new build uses all seven original images made with the built-in image generation tool. Full prompts and filenames are in Art direction/Cinematic prompts.md. The three locations are vesper, rime and aerie. Nocturne and incised supply the title portrait and custom silver wordmark. Reliquary and grimoire supply the paired liquid gauges and eight spell paintings. The prior build and source remain under work/before-cinematic. Five unused images are excluded from the runtime package but kept in source/art. There are now 16 embedded artworks. The UI styles are in source/night.css. All paths remain on Seagate and the checkpoint key is unchanged.
+
+The title, menus, school selection, controls and play view share a colder palette. Sculpted silver dragons surround a garnet life gauge and a sapphire mana gauge. Their glass masks drain with actual health and mana. The portrait badge, gold panels and mage selection circle are gone. A closer camera tracks the player on the new diagonal road, black ice and broken sanctuary floor. Walkable boundaries follow the sloping edges, spell trails curve, and characters cast shadows and muted reflections. Red remains for danger and health. The king’s safe path remains gold for now.
+
+The 12.77 MiB release matched the staged offline build by SHA-256. In tests/night.py, the first pass exposed clipped resource gauges on two portrait sizes. Fixed the inherited bar font size. The repeat passed five viewport checks plus 1440 × 810 play, pause and resource changes. Inspected captures 32 through 37 including both gauges, the cinematic title and the dragon fight. Tests/controls.py passed keyboard, pointer, emulated touch and menu layout checks. Tests/campaign.py cleared all nine waves on all three schools with 104 kills apiece and no retries. The final change after those two suites adjusted the shadow and reflection anchor only. Tests/night.py ran again after that change.
+
+The game remains a 2D browser action RPG with painted actor poses. Next, check the special encounter and flight suites after the terrain and camera changes, improve contact at diagonal terrain boundaries, refine transitions between poses and reduce the prominence of the red warning disks without hiding attack timing. Verify long frames and physical touch hardware when available. The previous front-page screenshots outside the project are historical. Use the current game and Previews/32 Nocturne.jpg, 34 Sunfall.jpg, 35 Cold shore.jpg and 36 Crown.jpg on Seagate.
+
+## 11 December 2026 — footing, frost and the low bank
+
+On Seagate, source/game.js now projects the mage and right-click destination onto the same walkable edges. Movement along a sloping wall retains the part of the stride parallel to the wall. The mage stops stepping when blocked and follows a straight line to a reachable click. The final fraction of a dodge goes to walking if a key is still held. Gait, staff light, shadow and little arcs on wet stone, scrapes in ice and dust on marble now track travel. The turn and step effects respect reduced motion. The gold movement seal is now a small stationary silver mark. The dodge leaves a cold blue wake at intervals along its actual path.
+
+Inspected the 1366 × 768 captures in Previews/38 Wet stone.jpg, 39 Black ice.jpg and 40 Frost wake.jpg. Aurel initially obscured the mage's head while they crossed. The following dragon now draws behind the mage. A line of bright dots in the first dodge capture gave way to scattered frost and blue afterimages. Also inspected 22 Dragonsong.jpg. The expanded flight test found as little as one pixel of clearance above Aurel on the low bank. Adjusted the pass height. All 24 launch cases at 60 and 144 simulation steps per second across all three scenes passed with a minimum measured clearance of 25 pixels within the central span. Flight tests use legal starting points and measure scaled damage before follow-up attacks resume.
+
+Tests/terrain.py verified twelve glancing wall contacts, mouse arrivals in all three regions, keyboard override, idle at a wall, reduced motion and trail cleanup. At 60, 90, 144 and 240 simulated steps per second a free dodge covered 210.8 world units with eleven evenly spaced echoes. These are simulation rates, not measured render speeds. Corrected the exact-edge tide fixture to place the mage on legal ice at the target x. All 48 trials still test both the safe limit and a point one unit outside.
+
+The offline release Aetheria.html is 12.78 MiB and matches the staged file by SHA-256 (97F355A1BD3CC9C47834F6A8FC77B625406B26094302891A8B73F465638D57F7). The prior build is in work/before-footing.html. Checkpoint and preferences keys are unchanged. Campaign, retry, both guardian suites, feedback, input and viewport checks all passed on the release. All three schools completed nine waves and 104 kills each with no retries.
+
+The gait still uses three painted running poses per facing. The large red disks in 22 Dragonsong.jpg remain a visual distraction. Next, give the danger areas the texture of disturbed ground while keeping the exact hit boundary, timing and reduced-motion readability. Check flight framing while running across the full height of the scene. Real frame pacing and physical touch hardware remain unverified.
+
+## 11 December 2026 — fractured ground and the two bells
+
+Reworked the circular warnings in source/fractures.js, draw.js and game.js. The game now paints branching cracks, chipped slate and ash at load time and illuminates them on the actual attack clock. Raven and wolf cuts follow the direction of the lunge. Stone impacts lift fragments off their shadows. Curses draw on three variations of silver-violet fractures with mist at the contact point. Orun’s second toll leaves a moonlit opening. The first imprint cools quickly to avoid implying that its center remains dangerous. A narrow red rim still marks the hit boundary. The pale moving line shows time remaining, including with reduced motion. Friendly patches and spent impacts draw below the warnings. Hit areas, damage, cooldowns and save keys are unchanged.
+
+Inspected 23 Orun.jpg, 24 Second bell.jpg and 41 through 43 at 1366 × 768 in Previews, plus 44 Pale refuge.jpg at 390 × 844. The first pixel check found a dim section at the south of the return wave. Increased the minimum thickness of the moving edge. Tests/fractures.py then passed 43 collision trials and 2,400 samples of the rendered limits and timing fronts with motion on and off. This also covers exact inner and outer limits, cleanup and two keyboard escapes. A test setup for the live dragon was initially outside her casting range. Moved that fixture inside her normal reach.
+
+Tests/warning_frames.py caught a 167–200 ms frame when the large outer ring first appeared. The game now prepares its layers and exercises that clip while loading. In the two final live keyboard runs, both bells and all five overlapping curses were escaped without losing health. Both headless Chrome runs measured 16.7 ms median frame intervals, 16.8–16.9 ms at the 95th percentile, with no intervals over 50.1 ms during those casts. These are short isolated scenes. Full campaign frame pacing and real touch hardware remain open.
+
+The 12.79 MiB Aetheria.html on Seagate matched the tested build by SHA-256 (ADDF8B9BC0E8448E48C59FDA404B8238F78AD2654C2464CEF28FE8DB8A4E232C). The previous working version is work/before-fractures.html. Final checks passed for syntax, both bells, all three schools through nine waves with 104 kills and no retries each, defeat and retry, controls and viewport layout. Combat feedback, 48 tide cases and 24 flight cases also passed before the final load-time warmup.
+
+Next, improve Vaelora’s breath. It still uses a flat red rectangle and a chain of circular explosions. The warning starts at the dragon while the hit test starts 25 units behind her and has no explicit far cap. Preserve the existing gameplay envelope and test the visual boundary before release. Also test Aurel’s framing when the mage runs from one bank to the other during flight. The actors are still painted poses in a 2D game.
+
+## 11 December 2026 — Vaelora’s white fire
+
+Vaelora now gathers cold light under her jaw and draws frost toward her before releasing a continuous blue-white plume. Reflected light picks out the scales along her throat, and the spent path thaws over 1.62 seconds. The warning uses thin red limits, silver timing lines and a layer of ice on the actual floor. The line starts 25 world units behind Vaelora, has a half-width of 90 and reaches past every corner. It is fixed when the cast begins. The single hit still resolves after 1.14 seconds. Her casting pose now holds for the full warning. The visual exhale follows her jaw during the recoil. The plume fades near the mage, and Aurel changes shoulders around Vaelora as she already did for the earlier guardians.
+
+Inspected Previews/45 Inhalation.jpg through 49 North wind.jpg at 1366 × 768 and 50 Winter crossing.jpg at 390 × 844. Found Aurel could cover the open jaw in the mirrored pose and corrected her positioning. Removed harsh white border marks on spent ice. Tests/breath.py passed 176 direct strike cases and 256 canvas checks in sixteen directions. It also verified immunity, no lingering damage, same-update victory cancellation, visual cleanup and keyboard escapes on desktop and portrait. The new sounds use the existing mixer. Speaker balance is unverified.
+
+The 12.80 MiB offline release on Seagate matches the tested file by SHA-256 (7A09C267FA60CDF59C42F144F1DB12EF8878859C8860AF5A0535EDDB0D8EA63F). The previous release is work/before-vaelora.html. No save or checkpoint changes. The campaign completed nine waves and 104 kills per school with no retries, plus defeat and retry. The 24 existing flight cases passed with 25 pixels minimum measured clearance.
+
+One headless Chrome tab crashed during the graphics checks while the system drive reported no space. The same tests passed with software rendering, and then with the GPU enabled and a small disk cache. Both live keyboard runs escaped the bells, five curses and breath at full health. The GPU run with shader disk caching disabled had a 16.7 ms median for both phases of the breath, one 83 ms frame on release and longer hitches during the bells. The software run was slower. These are diagnostic results from a constrained machine. Keep test profiles and build output in work on Seagate. The system drive remains very low on space. No unrelated files were changed.
+
+Next, check Aurel’s framing when running from bank to bank during Dragonsong. Existing flight cases only move the mage on her return. The game remains a 2D action RPG with painted poses.
+
+## 11 December 2026 — Flight along the banks
+
+Aurel now banks to stay above the mage with both wings inside the vertical frame during the fire pass. The camera follows the mage while the physical sweep continues at its original speed. A local feathered opening in the nearest wing reveals the mage. New silver light on the high surfaces and warm reflected breath under the jaw retain the detail of the original painting.
+
+Checked the existing 24 flight cases and 192 walking and dodging crossings in tests/sky.py, at six viewport sizes up to 2560 × 1080 and simulation steps of 60 and 144 Hz. All passed with at least 64 pixels of vertical clearance during the pass. The live keyboard crossing inflicted 324 damage once. Software Chrome recorded a 33.3 ms median of 49 crossing frames. Inspected Previews/51 through 53 for wing coverage. Side entry and exit are intentional. This is still a painted 2D character.
+
+The 12.80 MiB offline file on Seagate matched the tested file (SHA-256 BA907F46D2050D54EBB96035223B0046C66CB43B5B05A5DC8DBF658110AA26A1). The previous release is work/before-bank.html. Checkpoint data is unchanged.
+
+The latest user direction asks for a more serious blend of the winters of The Frozen Throne, the age and scale of Elden Ring and The Lord of the Rings, the dark material detail of Diablo IV, and Final Fantasy's sense of wonder. Start with the opening causeway and the visual language of combat. Preserve warning boundaries and effect timing.
