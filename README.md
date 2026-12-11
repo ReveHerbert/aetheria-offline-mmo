@@ -28,6 +28,10 @@ To keep the Wizard save, Godot cache and temporary files on the same drive as th
 | F10 | Arrange the combat interface |
 | Esc / F11 | Pause / Toggle fullscreen |
 
+Hover over a spell, Mist Step or Crimson Tonic on the combat bar to see its cost, recharge and current availability. The card updates during the fight. Against Velis, Frostbind's card tells you when the iris opens for an interrupt. If you have the Tideglass Prism equipped, the same card shows how a hit recharges Mist Step.
+
+[Inspect Frostbind during Pearl Gaze](Previews/Native-Spell-Tooltip-Frostbind.png) · [See the recharge after the interrupt](Previews/Native-Spell-Tooltip-Recharge.png)
+
 Two bosses carry unique arcane foci. The Bell Diver's silver tuning fork gives Chain Lightning two more targets. Vaelora's Last Star increases Falling Star's damage against marked enemies. Equip a focus in Lysmer. The native save keeps your appearance, equipped focus, mount choice and victories between sessions.
 
 ### The Wizard Atelier

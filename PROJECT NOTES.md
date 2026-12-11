@@ -1,5 +1,13 @@
 # Aetheria · Project notes
 
+## 11 December 2026 — Live spell tooltips
+
+Hovering over any of the five spells, Mist Step or Crimson Tonic opens a card above its button. It shows the effect, cost, base recharge and what currently prevents a cast. An equipped focus adds its bonus to the spell it changes. Frostbind follows Velis’s iris from sealed to interruptible. The card stays open through the cast so the player can watch its recharge.
+
+The layout draws on the way World of Warcraft exposes spell timers and consumable availability on its combat interface. [Blizzard’s overview of tooltips and timers](https://worldofwarcraft.blizzard.com/en-gb/news/24226697) and [its consumable tracking update](https://worldofwarcraft.blizzard.com/en-gb/news/24294064).
+
+The exported Windows game passed the pointer test at 1280 × 720 and 1920 × 1080 on a GeForce GTX 1650 with ray tracing off. The test hovered all seven buttons, checked four relocated action-bar positions across two HUD sizes, and clicked Frostbind during Pearl Gaze. The interrupt spent 28 mana and dealt 47 damage. The native regression cleared 18 Standard and 18 High Tide expeditions, covering 48 chambers in each mode. The verified archive is 94,560,098 bytes with SHA-256 `0f904e0ff2fb77fa9c322c7073d64fa05a0b409a516d63daf0af0451179302c2`.
+
 ## 11 December 2026 — Pearl Gaze on the party frames
 
 A cyan iris appears beside each living companion caught inside Velis’s Pearl Gaze. The indicator clears when the companion reaches safety, the Wizard interrupts the cast, or the gaze lands.

@@ -12,14 +12,15 @@ const SHADE = Color("#070c11")
 const REGIONS = ["party", "boss", "objective", "belt"]
 const BELT_SIZE = Vector2(666,131)
 const BINDINGS = ["1", "2", "3", "4", "5", "Space", "H"]
+const FOCUS_SLOTS = [0, 3, 2, 1]
 const DESCRIPTIONS = [
-	"Launch a starbolt. Hold the key to keep casting.",
-	"Freeze and mark enemies around the target.",
-	"Call down a star at the target's position. Shatter a Frostbind mark for extra damage.",
-	"Send lightning through nearby enemies.",
-	"Summon Aurel for a flyby. Damage builds Dragonsong charge.",
-	"Evade in your direction of travel.",
-	"Drink a tonic to restore 160 health.",
+	"Hit one enemy for 31 damage and recover %d mana on impact. Hold 1 to keep casting.",
+	"Hit enemies around your target for 47 damage. Freeze them briefly and mark them for 3.5 s.",
+	"Call down a star for 106 area damage. It consumes Frostbind marks to deal %s damage on impact.",
+	"Strike up to %d enemies, starting at your target. The first hit deals 76 damage. Each jump deals 15%% less.",
+	"Call Aurel to strike every living enemy for 249 damage. Damage dealt by your party rebuilds charge.",
+	"Dash in your direction of travel. You are immune to damage for 0.52 s.",
+	"Drink a tonic to restore up to 160 health. You start each expedition with two tonics.",
 ]
 
 var game
@@ -34,6 +35,7 @@ var layout_preview := false
 var boss = {}
 var active_tell = {}
 var tooltip_focus = -1
+var spell_facts: Array[Dictionary] = []
 
 func default_region_rect(id: String) -> Rect2:
 	match id:
@@ -150,14 +152,82 @@ func set_layout_preview(on: bool) -> void:
 	refresh()
 
 func refresh_tooltips():
-	tooltip_focus=game.profile.focus
-	var attuned_spell:int=[0,3,2,1][tooltip_focus]
+	tooltip_focus = game.profile.focus
+	var attuned_slot: int = FOCUS_SLOTS[tooltip_focus]
+	spell_facts.clear()
 	for i in spells.size():
-		var details=PackedStringArray([game.SPELLS[i]+"  ["+BINDINGS[i]+"]",DESCRIPTIONS[i]])
-		if game.SPELL_COSTS[i+1]>0:details.append("%d mana"%game.SPELL_COSTS[i+1])
-		if i==attuned_spell:
-			details.append(game.FOCI[tooltip_focus]+"   ·   "+game.FOCUS_EFFECT[tooltip_focus])
-		spells[i].tooltip_text="\n".join(details)
+		var description: String = DESCRIPTIONS[i]
+		var cost := "%d mana" % game.SPELL_COSTS[i+1]
+		match i:
+			0: description = description % (5 if i == attuned_slot else 3)
+			2: description = description % ("2.5×" if i == attuned_slot else "double")
+			3: description = description % (5 if i == attuned_slot else 3)
+			4: cost = "100% charge"
+			6: cost = "1 tonic"
+		var focus := ""
+		if i == attuned_slot:
+			focus = "%s · %s" % [game.FOCI[tooltip_focus], game.FOCUS_EFFECT[tooltip_focus]]
+		var recharge := str(game.SPELL_COOLDOWNS[i+1]).trim_suffix(".0") + " s"
+		spell_facts.append({
+			"title":game.SPELLS[i], "binding":BINDINGS[i], "description":description,
+			"cost":cost, "recharge":recharge, "focus":focus,
+		})
+		var details := PackedStringArray(["%s  [%s]" % [game.SPELLS[i], BINDINGS[i]], description, cost])
+		if not focus.is_empty():
+			details.append(focus)
+		spells[i].tooltip_text = "\n".join(details)
+		spells[i].accessibility_name = details[0]
+		spells[i].accessibility_description = "\n".join(details.slice(1))
+
+func spell_detail(slot: int) -> Dictionary:
+	if slot < 0 or slot >= spells.size():
+		return {}
+	if tooltip_focus != game.profile.focus:
+		refresh_tooltips()
+	var detail := spell_facts[slot].duplicate()
+	var blocker := cast_blocker(slot)
+	detail.ready = blocker.is_empty()
+	var state := "Ready" if blocker.is_empty() else blocker
+	if slot == 4:
+		state += " · %d / 100%%" % floori(game.charge)
+	if slot == 6 and blocker != "No tonics left":
+		state += " · %d %s left" % [game.potions, "tonic" if game.potions == 1 else "tonics"]
+	detail.state = state
+	if boss.get("velis", false):
+		if slot == 1 and active_tell.get("kind", "") == "pearl_gaze":
+			if active_tell.open:
+				detail.description += " Hit the open iris to interrupt Pearl Gaze."
+			else:
+				detail.description += " Wait for the iris to open to interrupt Pearl Gaze."
+		if slot == 2 and boss.get("exposed_until", 0.) > game.clock and boss.get("mark", 0.) > 0.:
+			detail.description += " Shattering the mark on the exposed iris deals 50% more damage."
+	return detail
+
+func cast_blocker(slot: int) -> String:
+	if game.town:
+		return "Expeditions only"
+	if game.hud.page != "":
+		return "Paused"
+	if game.hp <= 0.:
+		return "Wizard is down"
+	var seconds: float = game.cooldowns[slot+1]
+	if seconds > 0.:
+		return "Ready in %.1f s" % (ceilf(seconds*10.)/10.)
+	if game.dodge_time > 0.:
+		return "Mist Step in progress"
+	var missing_mana := ceili(game.SPELL_COSTS[slot+1] - game.mana)
+	if missing_mana > 0:
+		return "Need %d more mana" % missing_mana
+	if slot < 5 and game.selected_enemy.is_empty() and not game.enemies.any(func(e): return e.hp > 0.):
+		return "No living target"
+	if slot == 4 and game.charge < 100.:
+		return "Charging"
+	if slot == 6:
+		if game.potions <= 0:
+			return "No tonics left"
+		if game.hp >= 320.:
+			return "Health is full"
+	return ""
 
 func refresh():
 	party_frames.refresh()
@@ -335,6 +405,10 @@ class SpellKey extends BaseButton:
 	var charge = -1
 	var count = -1
 	var opportunity := false
+
+	func _get_tooltip(_at_position: Vector2) -> String:
+		# The combat overlay presents this button's live detail card.
+		return ""
 
 	func set_opportunity(on: bool):
 		if opportunity != on:

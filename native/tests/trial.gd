@@ -320,6 +320,18 @@ func run(game):
 	var layout_trial=preload("res://tests/layout_trial.gd").new(self)
 	var layout_args=OS.get_cmdline_user_args()
 	var atelier_trial=preload("res://tests/atelier_trial.gd").new(self,layout_trial)
+	var spell_tip_trial=preload("res://tests/spell_tooltip_trial.gd").new(self,layout_trial)
+	if "--spell-tip-qa" in layout_args:
+		if await layout_trial.prepare_window(layout_args):
+			await spell_tip_trial.run()
+		var sample=spell_tip_trial.report
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("SPELL_TIP_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--atelier-qa" in layout_args:
 		if await layout_trial.prepare_window(layout_args):
 			await atelier_trial.run()
@@ -443,7 +455,7 @@ func run(game):
 	g.join(17,true)
 	g.cast(6)
 	step(13)
-	check("Tideglass Prism" in g.hud.fight_hud.spells[1].tooltip_text,"Frostbind tooltip reflects equipped focus")
+	check("Tideglass Prism" in g.hud.fight_hud.spell_detail(1).focus,"Frostbind tooltip reflects equipped focus")
 	check(g.cooldowns[6]>0,"Mist Step spent")
 	g.cast(2)
 	check(g.cooldowns[6]==0,"Tideglass Prism recharges Mist Step on a Frostbind hit")
@@ -465,6 +477,7 @@ func run(game):
 	g.join(17);check(g.hp==320 and g.enemies.size()==1,"Retry")
 	await layout_trial.run()
 	await atelier_trial.run()
+	await spell_tip_trial.run()
 	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
 	g.end_session(0 if errors.is_empty() else 1)
 

@@ -2,11 +2,17 @@ extends CanvasLayer
 const CombatHud = preload("res://code/combat_hud.gd")
 const HarborDock = preload("res://code/harbor_dock.gd")
 const LayoutEditor = preload("res://code/hud_layout_editor.gd")
+const SpellTooltip = preload("res://code/spell_tooltip.gd")
 var game
 var base=Control.new()
 var modal:PanelContainer
 var harbor_dock
 var fight_hud
+var spell_tip
+var tip_slot := -1
+var _hover_slot := -1
+var _hover_time := 0.
+var _last_detail := {}
 var layout_editor
 var layout_return_page := ""
 var notice_label
@@ -50,6 +56,41 @@ func setup(owner_game):
 	harbor_dock=HarborDock.new()
 	base.add_child(harbor_dock)
 	harbor_dock.setup(game,letters,words,open)
+	spell_tip=SpellTooltip.new()
+	base.add_child(spell_tip)
+	spell_tip.setup(letters,words)
+	spell_tip.hide()
+
+func clear_spell_tip():
+	tip_slot=-1
+	_hover_slot=-1
+	_hover_time=0.
+	_last_detail.clear()
+	if is_instance_valid(spell_tip):spell_tip.hide()
+
+func refresh_spell_tip(dt:float):
+	var hovered:=get_viewport().gui_get_hovered_control()
+	var slot:int=fight_hud.spells.find(hovered) if hovered!=null else -1
+	if slot!=_hover_slot:
+		clear_spell_tip()
+		_hover_slot=slot
+	if slot<0:return
+	_hover_time+=dt
+	if _hover_time<.18:return
+	var cell = fight_hud.spells[slot]
+	var detail: Dictionary=fight_hud.spell_detail(slot)
+	if detail!=_last_detail:
+		spell_tip.display(detail,cell.art,cell.region)
+		_last_detail=detail
+	tip_slot=slot
+	spell_tip.show()
+	var to_base:Transform2D=base.get_global_transform_with_canvas().affine_inverse()*cell.get_global_transform_with_canvas()
+	var key_rect:=to_base*Rect2(Vector2.ZERO,cell.size)
+	var card_size:Vector2=spell_tip.size
+	var top:=key_rect.position.y-card_size.y-9.
+	if top<6.:top=key_rect.end.y+9.
+	var corner:=Vector2(key_rect.get_center().x-card_size.x*.5,top)
+	spell_tip.position=corner.clamp(Vector2(6.,6.),(base.size-card_size-Vector2(6.,6.)).max(Vector2(6.,6.))).round()
 func toast(text:String,seconds=3.0):
 	notice_label.text=text;notice_clock=seconds
 	position_notice()
@@ -87,7 +128,9 @@ func refresh(dt):
 		harbor_dock.refresh()
 	elif fight_hud.visible and page!="layout":
 		fight_hud.refresh()
+		refresh_spell_tip(dt)
 func close():
+	clear_spell_tip()
 	if is_instance_valid(layout_editor):
 		layout_editor.hide()
 		base.remove_child(layout_editor)
