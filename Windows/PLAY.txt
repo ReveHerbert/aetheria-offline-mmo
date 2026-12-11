@@ -17,6 +17,9 @@ awards the Tideglass Prism. Equip it in Lysmer to recharge Mist Step on a Frostb
 WASD or arrows move. Right-click a destination. Left-click to cast.
 Tab cycles enemy targets. Shift+Tab cycles backward.
 Space casts Mist Step. H drinks a tonic. Scroll to zoom.
+Hold F beside a fallen companion for 1.8 seconds to revive them at 45% health.
+The party frames point toward fallen allies and show their distance. Movement, casting
+or incoming damage interrupts the channel.
 C opens Wizard appearance. I opens equipment. B opens stables. M mounts.
 Esc pauses. F11 switches fullscreen. Graphics settings show the active GPU.
 Combat HUD size in Graphics adjusts the action bar, party and boss displays.

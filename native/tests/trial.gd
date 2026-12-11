@@ -8,17 +8,21 @@ func check(ok:bool,what:String):
 func key(code,down=true):
 	var e=InputEventKey.new();e.physical_keycode=code;e.pressed=down
 	g._unhandled_input(e)
+func capture_path(label:String)->String:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--capture="):
+			return arg.trim_prefix("--capture=").path_join(label+".png")
+	return ""
+func save_frame(frame:Image,path:String):
+	check(frame.save_png(path)==OK,"Save "+path.get_file())
+	captured.append(path)
 func snap(label:String):
 	if DisplayServer.get_name()=="headless":return
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
-	var where=""
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--capture="):where=arg.trim_prefix("--capture=")
-	if where!="":
-		var path=where.path_join(label+".png")
-		check(get_viewport().get_texture().get_image().save_png(path)==OK,"Save "+label)
-		captured.append(path)
+	var path=capture_path(label)
+	if path!="":
+		save_frame(get_viewport().get_texture().get_image(),path)
 func step(n:int):
 	for i in n:g._physics_process(1./60)
 
@@ -27,6 +31,138 @@ func tab(reverse=false):
 	event.physical_keycode=KEY_TAB;event.keycode=KEY_TAB;event.shift_pressed=reverse
 	event.pressed=true;get_viewport().push_input(event,true)
 	event.pressed=false;get_viewport().push_input(event,true)
+
+func field_key(pressed:bool):
+	var event=InputEventKey.new()
+	event.physical_keycode=KEY_F
+	event.keycode=KEY_F
+	event.pressed=pressed
+	get_viewport().push_input(event,true)
+
+func start_rescue(ally:Dictionary):
+	field_key(true)
+	step(12)
+	check(is_same(g.revive_ally,ally) and g.revive_elapsed>0,"Field revival starts on "+str(ally.tag))
+
+func revive_trial():
+	g.join(0)
+	g.chamber=g.route().rooms.size()-1
+	g.enter_room()
+	var zoom:float=g.world.distance
+	g.world.distance=16.0
+	var boss=g.boss_actor()
+	var mender=g.companions[1]
+	var invoker=g.companions[3]
+	var injured_at=Vector3(.6,0,1.3)
+	var bedside=injured_at+Vector3(-2.18,0,.72)
+	var frames=ceili(g.REVIVE_TIME*60.)
+	# Stage a real loss while keeping the Bell Diver in the arena and the other
+	# companions in formation. A long boss wait isolates each interruption.
+	boss.node.position=Vector3(4.35,0,-2.25)
+	g.companions[0].node.position=boss.node.position+Vector3(-1.5,0,.4)
+	boss.wait=1000.0
+	for ally in g.companions:ally.wait=1000.0
+	g.player.position=injured_at+Vector3(-4.2,0,.65)
+	mender.node.position=injured_at
+	g.hurt(injured_at,600.0,func(p):return p.distance_to(injured_at)<.25)
+	step(10)
+	g.world.follow(g.player.position,1.0,false)
+	g.hud.refresh(0)
+	check(mender.hp==0 and mender.node.is_visible_in_tree(),"A fallen Mender stays on the battlefield")
+	check(g.revive_target().is_empty(),"No revival target beyond reach")
+	field_key(true)
+	step(2)
+	check(g.revive_ally.is_empty(),"Holding F at a distance cannot begin a revival")
+	field_key(false)
+	await snap("Fallen-Companion")
+
+	g.walk_target=bedside
+	step(72)
+	check(is_same(g.revive_target(),mender),"Walking to the fallen Mender enables a rescue")
+	field_key(true)
+	step(roundi(frames*.55))
+	check(is_same(g.revive_ally,mender) and g.revive_elapsed>g.REVIVE_TIME*.5 and g.revive_elapsed<g.REVIVE_TIME*.7 and mender.hp==0,"Physical F channels without granting health early")
+	g.hud.refresh(0)
+	await snap("Field-Revival")
+	field_key(false)
+	step(frames+1)
+	check(mender.hp==0 and g.revive_ally.is_empty(),"Releasing F discards unfinished progress")
+
+	var further=bedside+Vector3(-2.85,0,-.8)
+	invoker.node.position=further
+	g.hurt(further,600.0,func(p):return p.distance_to(further)<.2)
+	check(invoker.hp==0 and is_same(g.revive_target(),mender),"The nearer of two fallen allies is selected")
+	var player_hp:float=g.hp
+	start_rescue(mender)
+	g.hurt(g.player.position,18.0,func(p):return p.distance_to(g.player.position)<.2)
+	step(frames+1)
+	check(g.hp==player_hp-18.0 and mender.hp==0 and g.revive_ally.is_empty(),"Damage interrupts without restarting while F stays down")
+	field_key(false)
+	start_rescue(mender)
+	g.walk_target=g.player.position+Vector3(0,0,.8)
+	step(20)
+	check(g.revive_ally.is_empty() and mender.hp==0,"Movement breaks the channel")
+	field_key(false)
+	g.player.position=bedside
+	g.walk_target=null
+	start_rescue(mender)
+	key(KEY_2)
+	check(g.cooldowns[2]>0 and g.revive_ally.is_empty(),"A successful spell takes priority over revival")
+	field_key(false)
+	step(36)
+	start_rescue(mender)
+	key(KEY_SPACE)
+	check(g.dodge_time>0 and g.revive_ally.is_empty(),"Mist Step immediately cancels revival")
+	field_key(false)
+	step(36)
+	g.player.position=bedside
+	start_rescue(mender)
+	g.player.position=injured_at+Vector3(-5,0,0)
+	step(1)
+	check(g.revive_ally.is_empty(),"Leaving reach breaks the channel")
+	field_key(false)
+	g.player.position=bedside
+	start_rescue(mender)
+	key(KEY_ESCAPE)
+	step(frames+1)
+	field_key(false)
+	key(KEY_ESCAPE)
+	step(frames+1)
+	check(mender.hp==0 and g.revive_ally.is_empty(),"Opening a menu and releasing F cannot finish a rescue when play resumes")
+
+	var clears=g.profile.clears.duplicate(true)
+	var records=g.profile.tide_records.duplicate(true)
+	field_key(true)
+	step(frames+2)
+	check(is_equal_approx(mender.hp,mender.max_hp*.45) and g.revive_ally.is_empty(),"Completing revival restores exactly 45 percent health")
+	check(mender.figure.transform.is_equal_approx(Transform3D.IDENTITY),"The revived companion stands upright on its original rig")
+	step(frames+1)
+	check(invoker.hp==0 and g.revive_ally.is_empty(),"One held key cannot revive a second companion")
+	check(mender.hp>mender.max_hp*.45,"The rescued Mender resumes healing in combat")
+	check(g.profile.clears==clears and g.profile.tide_records==records,"Revival preserves expedition clear records")
+	field_key(false)
+	start_rescue(invoker)
+	g.damage_player(g.hp)
+	step(1)
+	check(g.hud.page=="result" and g.revive_ally.is_empty(),"A defeat interrupts the remaining rescue")
+	g.join(0)
+	step(frames+1)
+	check(g.revive_ally.is_empty() and g.revive_target().is_empty(),"A retry discards the old party's channel")
+	field_key(false)
+	var warden=g.companions[0]
+	warden.node.position=g.player.position+Vector3.RIGHT
+	g.damage_companion(warden,warden.max_hp)
+	start_rescue(warden)
+	for foe in g.enemies:g.hit(foe,foe.hp)
+	step(62)
+	check(g.chamber==1 and g.revive_ally.is_empty() and g.revive_target().is_empty(),"Advancing a chamber clears the channel and all stale fallen targets")
+	field_key(false)
+	g.city()
+	field_key(true)
+	step(3)
+	check(g.revive_ally.is_empty(),"Revival stays unavailable in Lysmer")
+	field_key(false)
+	g.world.distance=zoom
 
 func target_trial():
 	g.join(0)
@@ -177,10 +313,22 @@ func bell_trial():
 
 func run(game):
 	g=game
+	if "--revive-live" in OS.get_cmdline_user_args():
+		var sample=await revive_live()
+		sample["failures"]=errors
+		sample["captures"]=captured
+		print("REVIVE_LIVE ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--bell-frames" in OS.get_cmdline_user_args() or "--tide-frames" in OS.get_cmdline_user_args():
 		await measure_belfry("--tide-frames" in OS.get_cmdline_user_args())
 		return
 	g.set_physics_process(false)
+	if "--revive-qa" in OS.get_cmdline_user_args():
+		await revive_trial()
+		print("REVIVE_QA ",JSON.stringify({"captures":captured,"failures":errors}))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--target-qa" in OS.get_cmdline_user_args():
 		await target_trial()
 		print("TARGET_QA ",JSON.stringify(errors))
@@ -227,6 +375,7 @@ func run(game):
 	g.hp=120;key(KEY_H);check(g.potions==1 and g.hp>120,"Crimson Tonic")
 	await target_trial()
 	await bell_trial()
+	await revive_trial()
 	g.join(17);step(76);check(g.enemies.size()==1 and g.hazards.any(func(h):return h.kind=="breath"),"Vaelora breath")
 	await snap("Vaelora-Inhale");step(58);await snap("Vaelora-White-Breath")
 	var standard=await clear_expeditions(false)
@@ -383,6 +532,90 @@ func check_tide_records():
 		check(record.clears==(2 if slower else 3) and record.best_ms==expected,"Faster time replaces best, slower time only adds a clear")
 		check(("personal best" in g.reward_note)==(not slower),"Personal best notice reflects actual improvement")
 	g.city()
+
+func wait_live(condition:Callable,seconds:float,requirement:String)->bool:
+	var deadline=Time.get_ticks_msec()+ceili(seconds*1000.)
+	while not condition.call() and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+	var reached:bool=condition.call()
+	check(reached,requirement)
+	return reached
+
+func revive_live()->Dictionary:
+	# Only the preconditions are staged. From the first toll onward the game
+	# runs on its normal physics clock and receives player input via its viewport.
+	g.join(0)
+	g.chamber=g.route().rooms.size()-1
+	g.enter_room()
+	var sample={"gpu":RenderingServer.get_video_adapter_name(),"physics_hz":Engine.physics_ticks_per_second}
+	var boss=g.boss_actor()
+	var mender=g.companions[1]
+	var center=Vector3(3.55,0,-1.85)
+	g.world.distance=16.8
+	boss.node.position=center
+	boss.wait=10.0
+	g.companions[0].node.position=center+Vector3(2.35,0,-.25)
+	mender.node.position=center+Vector3(-1.7,0,.98)
+	mender.hp=18.
+	mender.wait=3.0
+	g.player.position=center+Vector3(-7.5,0,1.75)
+	g.world.follow(g.player.position,1.0,false)
+	var effects
+	for node in g.world.get_children():
+		if node.get_script()==g.world.FieldRevival:effects=node
+	check(effects!=null,"Field revival effects are installed in the native scene")
+	if effects==null:return sample
+
+	# Play the final part of the warning. Even at full evasion speed the Mender
+	# cannot clear the fracture from this position before the bell strikes.
+	g.start_toll(boss,center,false)
+	g.hazards.back().left=.43
+	if not await wait_live(func():return mender.hp==0 and effects.seals[mender.slot].visible,4.0,"First Toll knocks the Mender down and reveals the seal"):
+		return sample
+	check(mender.fallen_pose and mender.figure.is_visible_in_tree() and not effects.thread.visible,"The downed figure and seal are visible before channeling")
+	if not await wait_live(func():return g.hazards.is_empty(),4.0,"Returning Toll resolves before crossing the floor"):
+		return sample
+	check(g.hp==320 and not g.boss_actor().is_empty(),"Wizard waits safely outside both live impacts")
+	var origin:Vector3=g.player.position
+	var stand:Vector3=mender.node.position+mender.node.position.direction_to(origin)*2.25
+	var click=InputEventMouseButton.new()
+	click.button_index=MOUSE_BUTTON_RIGHT
+	click.position=g.world.camera.unproject_position(stand)
+	click.pressed=true
+	get_viewport().push_input(click,true)
+	click.pressed=false
+	get_viewport().push_input(click,true)
+	if not await wait_live(func():return g.walk_target==null and g.player.position.distance_to(stand)<.18,5.0,"Right-click navigates to the fallen companion"):
+		return sample
+	sample["walked_m"]=snappedf(origin.distance_to(g.player.position),.01)
+	check(is_same(g.revive_target(),mender),"Live arrival selects the downed Mender")
+	var started=Time.get_ticks_usec()
+	var sim_start:float=g.run_clock
+	field_key(true)
+	if not await wait_live(func():return effects.thread.visible and g.revive_elapsed>=g.REVIVE_TIME*.55,4., "Holding F reveals a channel between both figures"):
+		return sample
+	check(effects.seals[mender.slot].visible and effects.thread_material.get_shader_parameter("progress")>.45,"Seal and connecting thread show live channel progress")
+	# Save the render after timing the live channel. PNG compression would
+	# otherwise stall the main thread while it is processing physics ticks.
+	var capture=capture_path("Field-Revival-Live")
+	var frame:Image
+	if capture!="" and DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		frame=get_viewport().get_texture().get_image()
+	if not await wait_live(func():return mender.hp>0,5.0,"A sustained physical F revives the Mender during the Bell Diver fight"):
+		return sample
+	sample["held_wall_seconds"]=snappedf((Time.get_ticks_usec()-started)/1000000.,.001)
+	sample["held_sim_seconds"]=snappedf(g.run_clock-sim_start,.001)
+	sample["restored_hp"]=mender.hp
+	check(sample.held_sim_seconds>=g.REVIVE_TIME-.02 and is_equal_approx(mender.hp,mender.max_hp*.45),"Live completion takes the full channel and restores 45 percent health")
+	field_key(false)
+	if not await wait_live(func():return not effects.seals[mender.slot].visible and not effects.thread.visible,2.0,"The seal and thread disappear when the ally rises"):
+		return sample
+	var restored:float=mender.hp
+	if await wait_live(func():return mender.hp>restored,5.0,"The revived Mender resumes her healing role against the live boss"):
+		sample["hp_after_heal"]=mender.hp
+	if frame!=null:save_frame(frame,capture)
+	return sample
 
 func measure_belfry(challenge:bool):
 	if challenge:g.profile.clears["0"]=1

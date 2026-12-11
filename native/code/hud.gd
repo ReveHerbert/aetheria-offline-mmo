@@ -118,6 +118,8 @@ func open(which:String):
 			content.add_child(label("Aetheria",34,true));paragraph(content,"Dragonsong",22)
 			paragraph(content,"1  Starbolt     2  Frostbind     3  Falling Star     4  Chain Lightning     5  Dragonsong")
 			paragraph(content,"WASD or right-click to move. Hold 1 or the left mouse button to cast. Space for Mist Step. H for a tonic.")
+			if not game.town:
+				paragraph(content,"Approach a fallen companion and hold F to revive them. Stand still and avoid damage until the channel finishes.")
 			content.add_child(button("Graphics",func():open("settings")))
 			if not game.town:content.add_child(button("Return to Lysmer",game.city))
 			content.add_child(button("Quit to Desktop",func():game.end_session()))

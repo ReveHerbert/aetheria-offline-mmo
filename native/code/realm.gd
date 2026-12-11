@@ -23,6 +23,9 @@ const FIRST_TOLL_TIME = 1.4
 const RETURN_TOLL_TIME = 1.12
 const EXPOSED_SHELL_TIME = 2.4
 const EXPOSED_SHATTER_MULTIPLIER = 1.5
+const REVIVE_RANGE = 3.2
+const REVIVE_TIME = 1.8
+const REVIVE_HEALTH = .45
 var world=World.new()
 var magic=Magic.new()
 var hud=Hud.new()
@@ -30,6 +33,11 @@ var target_plate=TargetPlate.new()
 var tide_wave=HighTide.new()
 var high_tide=false
 var run_finished=false
+var revive_ally: Dictionary = {}
+var revive_elapsed := 0.0
+var revive_held := false
+var revive_origin := Vector3.ZERO
+var last_fall_frame := -1
 var selected_enemy:Dictionary={}
 var pick_shapes:Dictionary={}
 var routes=[]
@@ -90,7 +98,7 @@ func _ready():
 	add_child(world);world.setup();add_child(magic);add_child(hud);hud.setup(self)
 	add_child(target_plate);target_plate.setup(self)
 	add_child(tide_wave)
-	for key in ["bolt","frost","star","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break"]:
+	for key in ["bolt","frost","star","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -185,6 +193,7 @@ func boss_actor():
 	return {}
 
 func reset_stage(asset):
+	set_revive_held(false)
 	tide_wave.reset(high_tide and chamber>0)
 	selected_enemy={};pick_shapes.clear();target_plate.refresh()
 	hud.close();hazards.clear();bolts.clear();meteors.clear();magic.clear();dragon_pass={}
@@ -235,7 +244,10 @@ func enter_room():
 	var bell_crypt = site == 0 and r.get("name","") == "The Bell Diver"
 	reset_stage("bellcrypt" if bell_crypt else "sanctum" if site==17 else MAPS[int(r.map)])
 	for i in 4:
-		var a=actor("wizard%d"%((profile.look+i+1)%6),player.position+Vector3((i%2*2-1)*1.6,0,(i/2)*1.8-1),NAMES[(3+site+i)%12])
+		var look: int = (profile.look+i+1) % LOOKS.size()
+		var a=actor("wizard%d"%look,player.position+Vector3((i%2*2-1)*1.6,0,(i/2)*1.8-1),NAMES[(3+site+i)%12])
+		a.look = look
+		a.fallen_pose = false
 		a.role=ROLES[i];a.max_hp=370. if i==0 else 240.;a.hp=a.max_hp;a.slot=i;companions.append(a)
 	for i in r.roster.length():
 		var kind=r.roster.substr(i,1);var is_boss=i==0 and r.get("name","")!=""
@@ -306,6 +318,9 @@ func pick_enemy(screen:Vector2)->Dictionary:
 	return closest
 
 func _input(event):
+	# GUI controls can consume the release after a menu opens during a rescue.
+	if revive_held and event is InputEventKey and event.physical_keycode == KEY_F and not event.pressed:
+		set_revive_held(false)
 	# Capture Tab before the GUI focus navigator, but let menus use it normally.
 	if town or hud.page!="" or hp<=0:return
 	if event is InputEventKey and event.physical_keycode==KEY_TAB and event.pressed and not event.echo:
@@ -315,6 +330,9 @@ func _input(event):
 func _unhandled_input(event):
 	if event is InputEventKey and not event.echo:
 		var key=event.physical_keycode
+		if key == KEY_F:
+			set_revive_held(event.pressed)
+			return
 		var basic=key in [KEY_1,KEY_KP_1]
 		if basic and not event.pressed:
 			primary_keys.erase(key);held_basic=not primary_keys.is_empty()
@@ -323,6 +341,7 @@ func _unhandled_input(event):
 			if hud.page=="result":city()
 			elif hud.page!="":hud.close()
 			else:
+				cancel_revive()
 				cancel_toll_counter()
 				hud.open("pause")
 			return
@@ -347,7 +366,10 @@ func _unhandled_input(event):
 			world.distance=clampf(world.distance+(-1.3 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.3),12.8,25)
 		elif event.button_index==MOUSE_BUTTON_RIGHT:
 			var hit=world.ground_point(event.position)
-			if hit!=null:walk_target=bound(hit)
+			if hit!=null:
+				walk_target=bound(hit)
+				if player.position.distance_to(walk_target) >= .13:
+					cancel_revive()
 		elif event.button_index==MOUSE_BUTTON_LEFT:
 			if town:
 				for a in travelers:
@@ -360,11 +382,13 @@ func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
 		end_session()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		set_revive_held(false)
 		held_basic=false;primary_keys.clear();input_mouse=false
 func _physics_process(dt):
 	if not is_instance_valid(player):return
 	hud.refresh(dt)
 	if hud.page!="":
+		cancel_revive()
 		primary_keys.clear();held_basic=false;input_mouse=false;return
 	clock+=dt;magic.advance(dt)
 	for i in range(1,cooldowns.size()):cooldowns[i]=maxf(0,cooldowns[i]-dt)
@@ -375,10 +399,12 @@ func _physics_process(dt):
 		if player.position.distance_to(walk_target)<.13:walk_target=null
 		else:direction=player.position.direction_to(walk_target)
 	if dodge_time>0:
+		cancel_revive()
 		dodge_time-=dt;player.position=bound(player.position+aim_last*20*dt)
 	elif direction.length_squared()>0:
+		cancel_revive()
 		aim_last=direction.normalized();face(player,aim_last);player.position=bound(player.position+aim_last*(7.5 if riding else 4.65)*dt)
-	if cast_time<=0:animate(player.get_node("Figure"),"walk" if direction.length_squared()>.01 else "idle")
+	if cast_time<=0 and revive_ally.is_empty():animate(player.get_node("Figure"),"walk" if direction.length_squared()>.01 else "idle")
 	world.follow(player.position,dt,town)
 	if town:
 		for a in travelers:
@@ -402,6 +428,7 @@ func cast(slot:int):
 	if slot<=5 and target_enemy.is_empty():return
 	if slot==5 and charge<100:hud.toast("Dragonsong is charging",.8);return
 	if slot==7 and (potions<=0 or hp>=320):return
+	cancel_revive()
 	mana-=SPELL_COSTS[slot]
 	cooldowns[slot]=SPELL_COOLDOWNS[slot]
 	if slot<=5:
@@ -451,11 +478,103 @@ func hit(enemy,n):
 		if enemy.bell_diver:enemy.shell_open_until=0.0
 		enemy.node.visible=false;magic.ring(enemy.node.position,.79,Color("#92adbe"),.32)
 func hurt(pos:Vector3,amount:float,contains:Callable):
-	if invulnerable<=0 and contains.call(player.position):
-		hp=maxf(0,hp-amount);invulnerable=.29
+	if contains.call(player.position):
+		damage_player(amount)
 	for a in companions:
 		if a.hp>0 and contains.call(a.node.position):
-			a.hp=maxf(0,a.hp-amount*.78);a.node.visible=a.hp>0
+			damage_companion(a, amount*.78)
+
+func damage_player(amount: float) -> void:
+	if invulnerable > 0. or hp <= 0. or amount <= 0.:
+		return
+	hp = maxf(0., hp - amount)
+	invulnerable = .29
+	cancel_revive()
+
+func damage_companion(ally: Dictionary, amount: float) -> void:
+	if ally.hp <= 0. or amount <= 0.:
+		return
+	ally.hp = maxf(0., ally.hp - amount)
+	if ally.hp == 0.:
+		set_fallen_pose(ally)
+
+func set_fallen_pose(ally: Dictionary) -> void:
+	if ally.fallen_pose:
+		return
+	ally.fallen_pose = true
+	ally.cast = 0.
+	var frame := Engine.get_physics_frames()
+	if frame != last_fall_frame:
+		sound("companion_falls")
+		last_fall_frame = frame
+	var figure: Node3D = ally.figure
+	var animator: AnimationPlayer = figure.get_node("Animator")
+	animator.play("fallen", 0.)
+	animator.seek(0., true)
+	animator.pause()
+
+func revive_target() -> Dictionary:
+	if town or run_finished or hp <= 0. or hud.page != "" or not is_instance_valid(player):
+		return {}
+	var nearest_fallen := {}
+	var best := REVIVE_RANGE * REVIVE_RANGE
+	for ally in companions:
+		if ally.hp > 0.:
+			continue
+		var distance := player.position.distance_squared_to(ally.node.position)
+		if distance <= best and (nearest_fallen.is_empty() or distance < best):
+			nearest_fallen = ally
+			best = distance
+	return nearest_fallen
+
+func set_revive_held(pressed: bool) -> void:
+	if not pressed:
+		revive_held = false
+		cancel_revive()
+		return
+	if revive_held:
+		return
+	revive_held = true
+	if cast_time > 0. or dodge_time > 0. or held_basic or input_mouse:
+		return
+	revive_ally = revive_target()
+	if revive_ally.is_empty():
+		return
+	revive_elapsed = 0.
+	revive_origin = player.position
+	walk_target = null
+	face(player, revive_ally.node.position - player.position)
+	var animator: AnimationPlayer = player.get_node("Figure/Animator")
+	animator.play("cast", .1)
+	animator.seek(animator.get_animation("cast").length * .5, true)
+	animator.pause()
+
+func cancel_revive() -> void:
+	if revive_ally.is_empty():
+		return
+	revive_ally = {}
+	revive_elapsed = 0.
+	animate(player.get_node("Figure"), "idle")
+
+func advance_revive(dt: float) -> void:
+	if revive_ally.is_empty():
+		return
+	if revive_ally.hp > 0. or player.position.distance_squared_to(revive_origin) > .0001 or player.position.distance_squared_to(revive_ally.node.position) > REVIVE_RANGE * REVIVE_RANGE:
+		cancel_revive()
+		return
+	revive_elapsed += dt
+	if revive_elapsed + .000001 < REVIVE_TIME:
+		return
+	var ally := revive_ally
+	cancel_revive()
+	ally.hp = ally.max_hp * REVIVE_HEALTH
+	ally.fallen_pose = false
+	ally.figure.transform = Transform3D.IDENTITY
+	animate(ally.figure, "idle")
+	ally.wait = .45
+	sound("companion_returns")
+	hud.toast("%s is back on their feet." % ally.tag, 1.6)
+
 func telegraph(e):
 	var r=room();var moves=r.get("score","KF") if e.boss else {"C":"K","J":"FO","D":"BF","W":"FU","S":"UW"}[e.kind]
 	if e.boss and e.phase>0:moves="WBU" if site==17 and e.phase==1 else r.get("last",moves)
@@ -552,10 +671,10 @@ func hazards_step(dt):
 			var z=point.z-h.left*15.
 			if is_instance_valid(h.marker):h.marker.position.z=z
 			if absf(player.position.z-z)<.7 and absf(player.position.x-point.x)>r and not h.struck.has(player):
-				hurt(point,30,func(at):return at==player.position);h.struck.append(player)
+				damage_player(30);h.struck.append(player)
 			for a in companions:
 				if a.hp>0 and absf(a.node.position.z-z)<.7 and absf(a.node.position.x-point.x)>r and not h.struck.has(a.node):
-					a.hp=maxf(0,a.hp-22);a.node.visible=a.hp>0;h.struck.append(a.node)
+					damage_companion(a,22);h.struck.append(a.node)
 			if h.left>-.96:continue
 		elif h.kind=="bell":
 			hurt(point,32,func(at):var d=at.distance_to(point);return d>=r*.48 and d<r)
@@ -623,7 +742,9 @@ func fight(dt):
 				if e.hp>0:magic.arc(d.node.position,e.node.position+Vector3.UP,Color("#d9c39b"),.08);hit(e,249)
 		if d.left<=0:d.node.queue_free();dragon_pass={}
 	for a in companions:
-		if a.hp<=0:continue
+		if a.hp<=0:
+			set_fallen_pose(a)
+			continue
 		a.wait-=dt;a.cast=maxf(0,a.cast-dt)
 		var foe=nearest(a.node.position,enemies)
 		if foe.is_empty():continue
@@ -678,10 +799,12 @@ func fight(dt):
 	hazards_step(dt)
 	if high_tide:tide_wave.step(self,dt)
 	if hp<=0:
+		cancel_revive()
 		cancel_toll_counter()
 		run_finished=true
 		reward_note="Your discoveries are safe. Regroup in Lysmer or try the expedition again.";hud.open("result");return
 	if nearest(player.position,enemies).is_empty():
+		cancel_revive()
 		end_clock+=dt
 		if end_clock>1.0:
 			if chamber+1<route().rooms.size():chamber+=1;mana=minf(100,mana+26);enter_room()
@@ -689,6 +812,8 @@ func fight(dt):
 				run_finished=true
 				record_victory()
 				save();sound("chime");hud.open("result")
+	else:
+		advance_revive(dt)
 
 func record_victory():
 	if high_tide:

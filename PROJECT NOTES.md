@@ -1,5 +1,17 @@
 # Aetheria · Project notes
 
+## 11 December 2026 — Field revival and expedition party frames
+
+Each party member has a portrait keyed to their Wizard appearance, a role and a health percentage. A fallen Wizard's frame gains a direction needle and distance. A contextual F prompt appears inside 3.2 meters. Holding F for 1.8 seconds restores that companion to 45% health and returns them to their role. Taking damage, moving, casting or releasing the key interrupts the rescue. Entering a new chamber still brings the party back at full health.
+
+All six Wizard rigs have a fallen pose. The forearms bend independently, the head turns, the coat folds at the waist, and the staff rests beside the body. The silver seal and two moving filaments are native spatial effects. Two original bowed and plucked string cues announce a fall and a successful recovery. The party frames use the game's portrait paintings and typefaces. The treatment of role and resurrection states draws on Blizzard's published [Midnight interface notes](https://worldofwarcraft.blizzard.com/en-us/news/24244455/).
+
+In the exported Windows game, the Bell Diver's First Toll knocked down a wounded Mender. Viewport mouse and keyboard events drove a 2.25-meter approach and a continuous hold of F while the fight ran on its normal 60 Hz simulation. The channel took 1.800 seconds of simulation and 1.801 seconds of wall time on the GTX 1650. The Mender returned with 108 of 240 health and then healed to 142. This test stages her starting health, actor positions and the approaching toll. Pictures were checked at 1920 × 1080, and the party frames were also inspected at 1280 × 720 with the compact and large HUD settings.
+
+The native regression suite exercises targeting, interruptions, release during a pause, defeat, retry, chamber transitions, saving and restored AI. It completed 18 Standard and 18 High Tide runs across 96 chamber loads. A separate rig check compared each of the six revived Wizards with a fresh instance in idle, walk, cast and breath animations. Graphics validation used Vulkan Forward+ with hardware ray tracing off. RTX 4080 performance remains unmeasured.
+
+The 4.43-second gameplay clip was recorded from the Windows executable at 1440 × 810 with the original stereo audio. The portable Windows archive is 80,044,225 bytes with SHA-256 `91986b0593e3e5f1cf0708e7ac74f2e612dd3e47d956d1f1676e8723814a842a`.
+
 ## 11 December 2026 — High Tide and the Tideglass Prism
 
 Each Standard expedition victory unlocks an optional High Tide replay of that destination. Existing saves qualify from their recorded clears. The Expedition Journal shows the mode, its reward, the number of High Tide victories and the fastest clear for the selected destination. A defeat or abandoned run grants no reward. Retry preserves the selected mode. Clear times count active simulation time and exclude pauses.

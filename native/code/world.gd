@@ -12,6 +12,7 @@ var chamber_assets={}
 var stage_asset=""
 var moon:DirectionalLight3D
 var sky_light:OmniLight3D
+const FieldRevival = preload("res://code/field_revival.gd")
 
 func setup() -> void:
 	var sky=Sky.new()
@@ -37,6 +38,9 @@ func setup() -> void:
 	water.mesh=plane;water.material_override=mat;water.position.y=-1.42;add_child(water)
 	var device=RenderingServer.get_rendering_device()
 	rt_supported=device!=null and device.has_feature(RenderingDevice.SUPPORTS_RAYTRACING_PIPELINE)
+	var revival = FieldRevival.new()
+	add_child(revival)
+	revival.setup(get_parent())
 
 func set_raytracing(on:bool) -> bool:
 	if not rt_supported:return false

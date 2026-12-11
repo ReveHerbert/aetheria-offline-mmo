@@ -19,12 +19,21 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 | Left mouse | Aim and cast Starbolt |
 | Tab / Shift+Tab | Cycle enemy targets forward or backward |
 | Space / H | Mist Step / Crimson Tonic |
+| Hold F | Revive a nearby fallen companion |
 | Mouse wheel | Zoom the follow camera |
 | J / I | Expeditions / Equipment in Lysmer |
 | C / B / M | Wizard appearance / Stables / Mount |
 | Esc / F11 | Pause / Toggle fullscreen |
 
 Two bosses carry unique arcane foci. The Bell Diver's silver tuning fork gives Chain Lightning two more targets. Vaelora's Last Star increases Falling Star's damage against marked enemies. Equip a focus in Lysmer. The native save keeps your appearance, equipped focus, mount choice and victories between sessions.
+
+### Reviving a companion
+
+If a Wizard falls, their party portrait shows the distance and a needle pointing toward them. Look for the broken silver seal on the floor, approach within 3.2 meters, and hold **F**. A thread links your Wizard to the companion as the seal fills. After 1.8 seconds they stand with 45% of their health and resume their role. Taking damage, moving, casting or releasing the key breaks the channel. You can try again when the next attack passes. The party regroups at full strength on entering the next chamber.
+
+![Holding F to revive the party Mender in the Drowned Belfry](Previews/Native-Field-Revival-Live.png)
+
+[Watch the rescue during the Bell Diver encounter](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Field-Revival.mp4)
 
 ### The Drowned Belfry
 

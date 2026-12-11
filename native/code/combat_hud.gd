@@ -1,6 +1,7 @@
 extends Control
 
 const VitalGlobe = preload("res://code/vital_globe.gd")
+const PartyFrames = preload("res://code/party_frames.gd")
 const WIZARD_ICONS = preload("res://art/wizard_spells.png")
 const UTILITY_ICONS = preload("res://art/grimoire.webp")
 const IVORY = Color("#e5decf")
@@ -24,6 +25,7 @@ var title_font: Font
 var body_font: Font
 var globes = []
 var spells = []
+var party_frames = PartyFrames.new()
 var boss = {}
 var active_tell = {}
 var tooltip_focus = -1
@@ -46,6 +48,9 @@ func setup(realm, heading: Font, body: Font):
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# hud.gd sizes this root in logical pixels for the selected combat scale.
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	party_frames.name = "PartyFrames"
+	place(party_frames, 0., 0., Rect2(19,15,254,336))
+	party_frames.setup(game,title_font,body_font)
 	for i in 2:
 		var globe = VitalGlobe.new()
 		place(globe, .5, 1., Rect2(-333 if i == 0 else 207, -131, 126, 126))
@@ -87,6 +92,7 @@ func refresh_tooltips():
 		spells[i].tooltip_text="\n".join(details)
 
 func refresh():
+	party_frames.refresh()
 	if tooltip_focus!=game.profile.focus:refresh_tooltips()
 	globes[0].set_value(game.hp, 320.)
 	globes[1].set_value(game.mana, 100.)
@@ -121,7 +127,6 @@ func _draw():
 	if game == null or game.town:
 		return
 	draw_belt()
-	draw_party()
 	draw_location()
 	if not boss.is_empty():
 		draw_boss()
@@ -139,43 +144,6 @@ func draw_belt():
 		draw_line(offset+Vector2(-5,-45),offset+Vector2(1,-19),Color("#81765e"),1.,true)
 		rhomb(offset+Vector2(0,-16),2.,3.,BRASS)
 	draw_set_transform(Vector2.ZERO)
-
-func draw_party():
-	var x = 25.
-	var y = 33.
-	lettering(title_font, Vector2(x,y), 236., game.profile.hero_name, 23, IVORY)
-	lettering(body_font, Vector2(x,y+21.), 236., "Level 80 Wizard", 15, SILVER)
-	draw_line(Vector2(x,y+31), Vector2(x+141,y+31), Color("#a396747e"),1.)
-	rhomb(Vector2(x+144,y+31),2.6,2.,BRASS)
-	for i in game.companions.size():
-		var ally = game.companions[i]
-		var top = y+42.+i*41.
-		var hp = clampf(ally.hp/ally.max_hp,0.,1.)
-		var accent = [Color("#8d9da1"),Color("#98aea1"),Color("#a8a2ba"),Color("#9aacc2")][i]
-		var panel = PackedVector2Array([Vector2(x-5,top), Vector2(x+159,top), Vector2(x+169,top+9), Vector2(x+169,top+31), Vector2(x-5,top+31)])
-		draw_colored_polygon(panel,Color("#0c1117bf"))
-		draw_line(Vector2(x-5,top+1),Vector2(x-5,top+30),accent.darkened(.24),2.)
-		var cap = Vector2(x+9,top+11)
-		rhomb(cap,7.,8.,accent.darkened(.38))
-		rhomb(cap,5.6,6.6,SHADE)
-		# Four different incisions distinguish allied roles without relying on color.
-		if i == 0:
-			draw_polyline(PackedVector2Array([cap+Vector2(-3,-2),cap+Vector2(0,3),cap+Vector2(3,-2)]),accent,1.3,true)
-		elif i == 1:
-			draw_line(cap+Vector2.UP*3.5,cap+Vector2.DOWN*3.5,accent,1.4)
-			draw_line(cap+Vector2.LEFT*2.7,cap+Vector2.RIGHT*2.7,accent,1.4)
-		elif i == 2:
-			draw_polyline(PackedVector2Array([cap+Vector2(-3,2),cap+Vector2(0,-3),cap+Vector2(3,2)]),accent,1.3,true)
-		else:
-			rhomb(cap,2.4,3.8,accent)
-		lettering(body_font,Vector2(x+23,top+15),80.,ally.tag,17,IVORY if hp>0. else PEWTER)
-		lettering(body_font,Vector2(x+94,top+15),66.,ally.role if hp>0. else "Fallen",14,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
-		var rail = Rect2(x+23,top+21,137.,4.)
-		draw_rect(rail.grow(1.),Color("#44494a"))
-		draw_rect(rail,SHADE)
-		if hp > 0.:
-			draw_rect(Rect2(rail.position,Vector2(rail.size.x*hp,4.)),accent.darkened(.21))
-			draw_line(rail.position,rail.position+Vector2(rail.size.x*hp,0),accent,1.)
 
 func draw_location():
 	var right = size.x-27.

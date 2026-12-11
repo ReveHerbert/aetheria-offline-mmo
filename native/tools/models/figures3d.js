@@ -58,22 +58,37 @@ function realmFigure(T,a,hero,familiar,grain){
   const edge=hero?0xc0ad81:look%2?metal:0x9b865e;
   const trim=hero?0xd4d8c8:0xa3adb0;
   const b=pivot(parent,0,ride?.79:0,ride?-.12:0);
+  // Keep the original material coordinates while giving the coat, neck and
+  // forearms real hinge points. The upright meshes meet beneath the belt.
+  function hinge(parent,x,y,z){
+   const joint=pivot(parent,x,y,z);joint.drawOffset=V(-x,-y,-z);
+   joint.node.userData.restoreFromFall=true;return joint
+  }
+  const hipY=1.062,coat=hinge(b.node,0,hipY,0),head=hinge(b.node,0,1.598,0);
+  const fallenLimbs=[];
   const hem=ride?.57:.155;
-  cloth(b,[[hem,.45,.39,-.07,.024],[hem+.05,.46,.39,-.07],[.86,.272,.215],[1.09,.185,.16],[1.33,.254,.175],[1.49,.292,.184],[1.6,.142,.135]],gown,.056);
-  cloth(b,[[hem+.035,.462,.398,-.07],[hem+.064,.462,.397,-.07]],edge,.035);
+  cloth(coat,[[hem,.45,.39,-.07,.024],[hem+.05,.46,.39,-.07],[.86,.272,.215],[1.075,.193,.166]],gown,.056);
+  cloth(coat,[[hem+.035,.462,.398,-.07],[hem+.064,.462,.397,-.07]],edge,.035);
+  cloth(b,[[1.049,.199,.172],[1.09,.185,.16],[1.33,.254,.175],[1.49,.292,.184],[1.6,.142,.135]],gown,.056);
   cloth(b,[[1.014,.21,.186],[1.094,.208,.18]],iron,.01);
   cloth(b,[[1.02,.216,.19],[1.037,.216,.19]],edge);
   const cloak=pivot(b.node,0,1.52,-.122);
   cloth(cloak,[[hem-1.49,.53,.215,-.285,.056],[hem-1.41,.51,.21,-.255],[ -.71,.311,.144,-.138],[-.2,.325,.134,-.026],[.014,.32,.115],[.093,.165,.082]],look===1?0x5c6e7c:0x172b3b,.093);
   for(const s of [-1,1]){
    if(!ride){
-    const boot=pivot(b.node,s*.139,.55,.018);
+    const boot=pivot(coat.node,s*.139,.55-hipY,.018);
+    boot.node.userData.restoreFromFall=true;
     shaft(boot,[0,0,0],[0,-.389,.035],.088,.069,0x343135);
     oval(boot,[0,-.452,.09],[.096,.098,.199],0x383338,-.07);
     shaft(boot,[0,-.26,.013],[0,-.228,.01],.093,.092,0x766957);
-    animated.push((t,m,w)=>{boot.node.rotation.x=s*w*.53;boot.node.position.y=.55+Math.max(0,s*w)*.051})
+    animated.push((t,m,w)=>{boot.node.rotation.x=s*w*.53;boot.node.position.y=.55-hipY+Math.max(0,s*w)*.051});
+    fallenLimbs.push(()=>{
+     boot.node.rotation.set(s<0?.93:.14,s*.18,s<0?-.2:.09);
+     boot.node.position.z=s<0?.21:.045
+    });
    }
-   sweep(b,[[s*.116,1.54,.166],[s*.078,1.27,.191],[s*.065,1.04,.186],[s*.173,hem+.08,.319]],.012,edge);
+   sweep(b,[[s*.116,1.54,.166],[s*.078,1.27,.191],[s*.065,1.06,.186]],.012,edge);
+   sweep(coat,[[s*.065,1.06,.186],[s*.112,.69,.245],[s*.173,hem+.08,.319]],.012,edge);
    sweep(cloak,[[s*.19,.01,-.099],[s*.11,-.19,-.165],[0,-.32,-.205]],.012,edge);
    oval(b,[s*.278,1.469,.008],[.152,.105,.198],iron);
    for(let i=0;i<3;i++){
@@ -81,53 +96,91 @@ function realmFigure(T,a,hero,familiar,grain){
     shaft(b,[X,Y,.16],[s*(.355+i*.06),Y+.066,-.138],.073,.008,i===1?edge:trim,6)
    }
    const arm=pivot(b.node,s*.293,1.465,.011);
+   const forearm=hinge(arm.node,s*.087,-.326,-.06);
    shaft(arm,[0,0,0],[s*.087,-.326,-.06],.113,.092,gown);
-   shaft(arm,[s*.087,-.326,-.06],[s*.133,-.398,.204],.099,.14,gown);
-   shaft(arm,[s*.13,-.39,.175],[s*.134,-.398,.203],.14,.145,edge);
-   oval(arm,[s*.148,-.39,.258],[.061,.079,.084],iron);
+   shaft(forearm,[s*.087,-.326,-.06],[s*.133,-.398,.204],.099,.14,gown);
+   shaft(forearm,[s*.13,-.39,.175],[s*.134,-.398,.203],.14,.145,edge);
+   oval(forearm,[s*.148,-.39,.258],[.061,.079,.084],iron);
    if(s===1){
-    shaft(arm,[.102,-1.052,.23],[.201,.637,.295],.023,.019,bronze);
-    shaft(arm,[.184,.476,.285],[.203,.674,.295],.028,.051,metal);
+    const staff=pivot(forearm.node,-s*.087,.326,.06);
+    root.userData.fallStaff=staff.node;
+    staff.node.userData.restoreFromFall=true;
+    shaft(staff,[.102,-1.052,.23],[.201,.637,.295],.023,.019,bronze);
+    shaft(staff,[.184,.476,.285],[.203,.674,.295],.028,.051,metal);
     for(const dir of [-1,1]){
-     sweep(arm,[[.202,.575,.295],[.2+dir*.129,.778,.296],[.2+dir*.075,.944,.293]],.016,edge);
-     shaft(arm,[.2+dir*.097,.83,.295],[.2+dir*.054,1.028,.295],.026,0,trim)
+     sweep(staff,[[.202,.575,.295],[.2+dir*.129,.778,.296],[.2+dir*.075,.944,.293]],.016,edge);
+     shaft(staff,[.2+dir*.097,.83,.295],[.2+dir*.054,1.028,.295],.026,0,trim)
     }
-    const gem=glow(arm.node,[.205,.79,.295],[0xb5ebff,0xffd99d,0x80ffe3][a.aura]||0xb5ebff,.063);
-    animated.push((t,m)=>{gem.rotation.y=t;gem.scale.y=1.65+Math.max(0,a.cast||0)*2})
+    const gem=glow(staff.node,[.205,.79,.295],[0xb5ebff,0xffd99d,0x80ffe3][a.aura]||0xb5ebff,.063);
+    animated.push((t,m)=>{gem.rotation.y=t;gem.scale.y=1.65+Math.max(0,a.cast||0)*2});
+    root.userData.placeFallenStaff=()=>{
+     b.node.updateWorldMatrix(true,true);
+     const rest=new T.Matrix4().makeRotationY(.32).multiply(new T.Matrix4().makeRotationZ(-.19));
+     rest.setPosition(.65,1.0,-.52);
+     // The staff has slipped out of the hand and rests along the outer hip.
+     const local=new T.Matrix4().copy(forearm.node.matrixWorld).invert().multiply(b.node.matrixWorld).multiply(rest);
+     local.decompose(staff.node.position,staff.node.quaternion,staff.node.scale)
+    }
    }
+   fallenLimbs.push(()=>{
+    // The lower arm opens onto the floor. The opposite forearm folds across the ribs.
+    arm.node.rotation.set(s<0?-.57:-.5,s<0?-.40:.55,s<0?-.80:.36);
+    forearm.node.rotation.set(s<0?-.10:-.85,s<0?.20:-1.05,s<0?-.42:.3)
+   });
    animated.push((t,m,walk,cast)=>{arm.node.rotation.x=-cast*(s===1?.96:1.32)+walk*s*.16;arm.node.rotation.z=s*(.08+cast*.21)})
   }
   oval(b,[0,1.615,-.015],[.259,.088,.212],look===0?0x94948c:iron);
-  oval(b,[0,1.735,.017],[.122,.158,.131],look===5?iron:0xa48d7a);
+  oval(head,[0,1.735,.017],[.122,.158,.131],look===5?iron:0xa48d7a);
   if(look<4){
-   shaft(b,[0,1.79,.139],[0,1.709,.184],.021,.028,0x927c6c);
+   shaft(head,[0,1.79,.139],[0,1.709,.184],.021,.028,0x927c6c);
    for(const s of [-1,1]){
-    shaft(b,[s*.012,1.76,.154],[s*.105,1.776,.11],.018,.012,look===0?bone:iron);
-    oval(b,[s*.05,1.741,.136],[.023,.008,.01],shade);
-    sweep(b,[[s*.108,1.8,.025],[s*.128,1.716,-.048],[s*.17,1.593,-.078],[s*.177,1.488,-.121]],.036,look===0?bone:0x635749)
+    shaft(head,[s*.012,1.76,.154],[s*.105,1.776,.11],.018,.012,look===0?bone:iron);
+    oval(head,[s*.05,1.741,.136],[.023,.008,.01],shade);
+    sweep(head,[[s*.108,1.8,.025],[s*.128,1.716,-.048],[s*.17,1.593,-.078],[s*.177,1.488,-.121]],.036,look===0?bone:0x635749)
    }
   }
   if(look===0||look===4){
    for(let i=-3;i<=3;i++){
     const x=i*.034;
-    shaft(b,[x,1.693,.122-Math.abs(x)*.32],[x*.65,1.315+Math.abs(x)*1.3,.227],.049,.005,i%2?0xa9a89f:bone)
+    shaft(head,[x,1.693,.122-Math.abs(x)*.32],[x*.65,1.315+Math.abs(x)*1.3,.227],.049,.005,i%2?0xa9a89f:bone)
    }
   }
   if(look===0||look===2){
-   cloth(b,[[1.799,.368,.343,-.035,-.028],[1.825,.359,.326,-.045,-.035],[1.86,.17,.159,-.023],[1.992,.123,.116,-.053],[2.12,.071,.077,-.13],[2.19,.031,.04,-.23],[2.192,.001,.001,-.335]],gown,.039);
-   cloth(b,[[1.84,.184,.174,-.029],[1.864,.178,.169,-.029]],edge)
+   cloth(head,[[1.799,.368,.343,-.035,-.028],[1.825,.359,.326,-.045,-.035],[1.86,.17,.159,-.023],[1.992,.123,.116,-.053],[2.12,.071,.077,-.13],[2.19,.031,.04,-.23],[2.192,.001,.001,-.335]],gown,.039);
+   cloth(head,[[1.84,.184,.174,-.029],[1.864,.178,.169,-.029]],edge)
   }else if(look===1||look===3){
-   oval(b,[0,1.736,-.082],[.152,.22,.152],look===1?bone:shade);
+   oval(head,[0,1.736,-.082],[.152,.22,.152],look===1?bone:shade);
    for(let i=-3;i<=3;i++){
-    const x=i*.047;shaft(b,[x,1.797,.141-Math.abs(x)*.7],[x*1.52,2.104-Math.abs(x)*.92,-.095],.038,0,edge)
+    const x=i*.047;shaft(head,[x,1.797,.141-Math.abs(x)*.7],[x*1.52,2.104-Math.abs(x)*.92,-.095],.038,0,edge)
    }
-   if(look===3)oval(b,[0,1.755,.063],[.146,.053,.108],iron)
+   if(look===3)oval(head,[0,1.755,.063],[.146,.053,.108],iron)
   }else{
-   cloth(b,[[1.54,.237,.204,-.044],[1.755,.17,.166,-.026],[1.892,.129,.15,-.034],[1.987,.036,.048,-.118],[2,.005,.01,-.166]],shade,.041);
-   oval(b,[0,1.732,.14],[.119,.162,.065],look===5?0x65727a:0x353c3e);
-   shaft(b,[0,1.851,.194],[0,1.59,.204],.028,.004,edge)
+   cloth(head,[[1.54,.237,.204,-.044],[1.755,.17,.166,-.026],[1.892,.129,.15,-.034],[1.987,.036,.048,-.118],[2,.005,.01,-.166]],shade,.041);
+   oval(head,[0,1.732,.14],[.119,.162,.065],look===5?0x65727a:0x353c3e);
+   shaft(head,[0,1.851,.194],[0,1.59,.204],.028,.004,edge)
   }
   animated.push((t,m,walk,cast)=>{cloak.node.rotation.x=(m?.045*Math.cos(t*2.7):0)+Math.abs(walk)*.125;b.node.rotation.x=cast*.09;b.node.position.y=(ride?.79:0)+(m?.012*Math.sin(2*t):0)+Math.abs(walk)*.019})
+  if(!ride){
+   function fabricStretch(panel){
+    const children=panel.node.children.slice(),stretch=pivot(panel.node).node;
+    for(const child of children)stretch.add(child);
+    panel.surfaceNode=stretch;
+    stretch.userData.restoreFromFall=true;return stretch
+   }
+   const coatFold=fabricStretch(coat),capeFold=fabricStretch(cloak);
+   root.userData.fallPivot=parent;
+   parent.userData.restoreFromFall=true;
+   root.userData.fallPose=()=>{
+    head.node.rotation.set(.16,-.65,-.14);
+    coat.node.rotation.set(-.42,.12,-.20);
+    coatFold.scale.set(1.16,.83,.78);
+    cloak.node.rotation.set(-.10,-.24,.24);
+    cloak.node.position.z=.05;
+    capeFold.scale.set(1.28,.95,.38);
+    for(const pose of fallenLimbs)pose();
+    root.userData.placeFallenStaff()
+   }
+  }
  }
  // Sweep elliptical sections along a curving spine. The dorsal vector follows
  // each tangent so a neck, a brow ridge and a tail can share the same skin.
@@ -311,7 +364,8 @@ function realmFigure(T,a,hero,familiar,grain){
   g.setAttribute('uv',new T.BufferAttribute(uv,2));
   g.setAttribute('uv1',new T.Float32BufferAttribute(b.regions,2));
   for(const [name,arr] of [['position',b.pos],['normal',b.normal],['color',b.color]])g.setAttribute(name,new T.Float32BufferAttribute(arr,3));
-  const mesh=new T.Mesh(g,surface);mesh.castShadow=true;mesh.receiveShadow=true;b.node.add(mesh);
+  const mesh=new T.Mesh(g,surface);if(b.drawOffset)mesh.position.copy(b.drawOffset);
+  mesh.castShadow=true;mesh.receiveShadow=true;(b.surfaceNode||b.node).add(mesh);
   b.pos=b.normal=b.color=b.regions=null
  }
  root.userData.top=(mount?3.12:a.bellDiver?1.86:a.species==='C'?1.19:a.species==='J'?1.97:2.32)*size;

@@ -123,13 +123,11 @@ func _cross(game) -> void:
 	wave_z = lerpf(NORTH,SOUTH,distance_traveled if direction==1 else 1.-distance_traveled)
 	_crest.position.z = wave_z
 	_crest.material_override.set_shader_parameter("age",CROSS_TIME-remaining)
-	if _touches(game.player,old_z) and game.invulnerable<=0:
-		game.hp = maxf(0.,game.hp-DAMAGE)
-		game.invulnerable = .29
+	if _touches(game.player,old_z):
+		game.damage_player(DAMAGE)
 	for ally in game.companions:
 		if ally.hp>0 and _touches(ally.node,old_z):
-			ally.hp = maxf(0.,ally.hp-DAMAGE*.78)
-			ally.node.visible = ally.hp>0
+			game.damage_companion(ally, DAMAGE*.78)
 
 func step(game, dt:float) -> void:
 	if game.hp<=0 or not game.enemies.any(func(enemy):return enemy.hp>0):
