@@ -1,5 +1,11 @@
 # Aetheria · Project notes
 
+## 11 December 2026 — Pearl Gaze on the party frames
+
+A cyan iris appears beside each living companion caught inside Velis’s Pearl Gaze. The indicator clears when the companion reaches safety, the Wizard interrupts the cast, or the gaze lands.
+
+The native regression cleared all 18 Standard and 18 High Tide expeditions on the NVIDIA GeForce GTX 1650, checking 48 chambers in each mode. The verified Windows archive is 94,542,048 bytes, SHA-256 `7bd358b289d7d196b52c570ecaf35a91795ce8b1054bff7860235706b51de878`.
+
 ## 11 December 2026 — The Wizard Atelier and the six vestments
 
 Press C in Lysmer to dress and name a Wizard. The native atelier puts an instance of the player's articulated expedition figure inside a separate 3D viewport. Drag to turn it, switch between portrait and full figure, or try the casting animation. The name and selected appearance persist in the existing save.

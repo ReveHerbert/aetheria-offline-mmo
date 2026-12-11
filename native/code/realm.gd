@@ -678,6 +678,10 @@ func start_pearl_gaze(e: Dictionary) -> void:
 		"marker":marker, "animator":animator})
 	pearl_voice = sound("pearl_draw", true)
 
+func inside_pearl_gaze(at: Vector3, center: Vector3) -> bool:
+	# A point on the safe rim can round a few micrometers inward in Vector3.
+	return at.distance_to(center) + .00001 < GAZE_RADIUS
+
 func interrupt_pearl_gaze(e: Dictionary) -> void:
 	for index in hazards.size():
 		var h = hazards[index]
@@ -739,9 +743,7 @@ func hazards_step(dt):
 			h.animator.seek(elapsed/GAZE_TIME * h.animator.get_animation("gaze").length, true)
 			if h.left <= .000001:
 				var center: Vector3 = h.pos
-				# At nonzero map coordinates a point exactly on the safe rim can
-				# round a few micrometers inward in the native Vector3.
-				hurt(center, GAZE_DAMAGE, func(at):return at.distance_to(center)+.00001<GAZE_RADIUS)
+				hurt(center, GAZE_DAMAGE, inside_pearl_gaze.bind(center))
 				h.marker.resolve(false)
 				h.e.cast = 0.0
 				stop_pearl_draw()

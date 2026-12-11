@@ -29,6 +29,15 @@ func gaze() -> Dictionary:
 			return h
 	return {}
 
+func check_party_iris(expected_slots: Array, message: String) -> void:
+	game.hud.refresh(0.)
+	var frames = game.hud.fight_hud.party_frames
+	var marked := []
+	for member in game.companions:
+		if frames.is_gaze_exposed(member.slot):
+			marked.append(member.slot)
+	trial.check(marked == expected_slots, "%s (expected %s, saw %s)" % [message, expected_slots, marked])
+
 func press_spell(code: Key) -> void:
 	var event := InputEventKey.new()
 	event.physical_keycode = code
@@ -82,6 +91,18 @@ func regression() -> void:
 	if wave.is_empty():
 		return
 	trial.check(not wave.open and is_equal_approx(wave.max, 2.4) and is_equal_approx(wave.r, 6.0), "Pearl Gaze begins with a closed eye and a six-meter warning")
+	var center: Vector3 = wave.pos
+	var ally: Dictionary = game.companions[0]
+	var edge: Dictionary = game.companions[1]
+	var runner: Dictionary = game.companions[2]
+	var fallen: Dictionary = game.companions[3]
+	ally.node.position = center + Vector3.RIGHT * 5.9
+	edge.node.position = center + Vector3.LEFT * 6.0
+	runner.node.position = center + Vector3.BACK * 6.1
+	fallen.node.position = center + Vector3.FORWARD * 2.0
+	fallen.hp = 0.
+	check_party_iris([ally.slot], "The sealed cast marks the living ally at 5.9 m and spares 6 m, 6.1 m and a fallen ally")
+	fallen.hp = fallen.max_hp
 	var hp_before: float = boss.hp
 	press_spell(KEY_2)
 	trial.check(is_equal_approx(hp_before - boss.hp, 47.) and boss.gaze_breaks == 0 and not gaze().is_empty(), "An early Frostbind hits without breaking the closed iris")
@@ -96,22 +117,29 @@ func regression() -> void:
 	trial.check(not wave.open, "The iris still shields Velis before 0.9 seconds")
 	trial.step(5)
 	trial.check(wave.open, "The iris opens after 0.9 seconds")
-	# Hold one ally in the blast and put another on the exact outer edge.
-	# Resolving the hazard directly isolates the boundary from subsequent AI movement.
-	var center: Vector3 = wave.pos
-	var ally: Dictionary = game.companions[0]
-	var edge: Dictionary = game.companions[1]
+	# Cross the rim without advancing AI or health, so only positions change the HUD.
+	ally.node.position = center + Vector3.RIGHT * 5.9
+	edge.node.position = center + Vector3.LEFT * 6.0
+	runner.node.position = center + Vector3.BACK * 6.1
+	fallen.node.position = center + Vector3.FORWARD * 2.0
+	check_party_iris([ally.slot, fallen.slot], "The open cast marks both standing allies inside the disk")
+	ally.node.position = center + Vector3.RIGHT * 6.1
+	runner.node.position = center + Vector3.BACK * 5.9
+	check_party_iris([runner.slot, fallen.slot], "The iris follows an ally entering the disk and clears the ally who leaves")
+	await trial.snap("Pearl-Gaze-Party-Iris")
+
+	# Resolve directly to compare the frame warnings with damage at these exact positions.
 	game.player.position = center + Vector3.LEFT * 2.
-	ally.node.position = center + Vector3.RIGHT
-	edge.node.position = center + Vector3.RIGHT * wave.r
 	game.hazards_step(wave.left + .02)
+	check_party_iris([], "Impact clears the iris on every party frame")
 	trial.check(gaze().is_empty() and is_equal_approx(game.hp, 320. - game.GAZE_DAMAGE), "The unanswered gaze hits the Wizard once")
-	trial.check(is_equal_approx(ally.hp, ally.max_hp - game.GAZE_DAMAGE * .78) and is_equal_approx(edge.hp, edge.max_hp), "The impact hits an ally inside the disk and spares the outer edge")
+	trial.check(is_equal_approx(runner.hp, runner.max_hp - game.GAZE_DAMAGE * .78) and is_equal_approx(fallen.hp, fallen.max_hp - game.GAZE_DAMAGE * .78), "Both allies with an iris take Pearl Gaze damage")
+	trial.check(is_equal_approx(ally.hp, ally.max_hp) and is_equal_approx(edge.hp, edge.max_hp), "The ally at 6.1 m and the ally on the 6 m rim are unharmed")
 	trial.step(9)
 	game.hud.refresh(0.)
 	await trial.snap("Pearl-Gaze-Impact")
 	game.hazards_step(.75)
-	trial.check(is_equal_approx(game.hp, 320. - game.GAZE_DAMAGE) and is_equal_approx(ally.hp, ally.max_hp - game.GAZE_DAMAGE * .78), "The spent gaze cannot strike twice")
+	trial.check(is_equal_approx(game.hp, 320. - game.GAZE_DAMAGE) and is_equal_approx(runner.hp, runner.max_hp - game.GAZE_DAMAGE * .78), "The spent gaze cannot strike twice")
 	game.cooldowns[2] = 0.
 	game.mana = 100.
 	press_spell(KEY_2)
@@ -124,12 +152,14 @@ func regression() -> void:
 	trial.check(not wave.is_empty() and wave.open, "A fresh cast presents the interrupt window")
 	if wave.is_empty():
 		return
+	game.companions[0].node.position = wave.pos + Vector3.RIGHT * 2.0
 	game.hud.refresh(0.)
+	trial.check(game.hud.fight_hud.party_frames.is_gaze_exposed(0), "The Warden shows the iris before Frostbind")
 	trial.check(game.hud.fight_hud.spells[1].opportunity, "The ready Frostbind key lights up when the iris opens")
 	await trial.snap("Pearl-Gaze-Open")
 	hp_before = boss.hp
 	press_spell(KEY_2)
-	game.hud.refresh(0.)
+	check_party_iris([], "Frostbind clears the iris from every party frame before impact")
 	trial.check(not game.hud.fight_hud.spells[1].opportunity, "Frostbind's action-bar cue clears after the interruption")
 	trial.check(gaze().is_empty() and boss.gaze_breaks == 1 and boss.mark > 0., "Frostbind interrupts the open iris and marks Velis")
 	trial.check(is_equal_approx(boss.exposed_until - game.clock, 2.8), "Breaking Pearl Gaze opens a 2.8-second response")
@@ -187,6 +217,7 @@ func regression() -> void:
 	trial.check(gaze().is_empty() and boss.exposed_until <= game.clock, "Killing Velis cancels its pending gaze")
 	boss = enter_vault()
 	trial.check(boss.gaze_breaks == 0 and boss.exposed_until <= game.clock and gaze().is_empty(), "Retrying starts with an intact iris")
+	check_party_iris([], "A fresh chamber carries no party iris from the previous attempt")
 	game.hit(boss, boss.max_hp * .53)
 	boss.wait = 0.
 	trial.step(1)

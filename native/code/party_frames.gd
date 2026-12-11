@@ -20,6 +20,9 @@ const AID = Color("#addbd3")
 const HEALTH = Color("#738f89")
 const FIRST_ROW = 61.
 const ROW_STEP = 48.
+const GAZE_BADGE_CENTER := Vector2(148,30)
+const GAZE_RIM := Color("#e8cca0")
+const GAZE_IRIS := Color("#c1ede3")
 
 var game
 var heading: Font
@@ -28,6 +31,8 @@ var _portrait_uvs: Array[PackedVector2Array] = []
 var _last_state: Array = []
 var _candidate: Dictionary = {}
 var _sample_party: Array = []
+var _gaze_slots := 0
+var _gaze_lid := PackedVector2Array()
 
 func setup(realm, heading_font: Font, body_font: Font):
 	game = realm
@@ -39,6 +44,9 @@ func setup(realm, heading_font: Font, body_font: Font):
 		for p in ARCH:
 			coords.append((face.position+p*face.size)/PORTRAITS.get_size())
 		_portrait_uvs.append(coords)
+	for tip in [Vector2(-10,0),Vector2(-6,-4),Vector2(-2,-6),Vector2(2,-6),
+			Vector2(6,-4),Vector2(10,0),Vector2(6,3),Vector2(2,5),Vector2(-2,5),Vector2(-6,3)]:
+		_gaze_lid.append(GAZE_BADGE_CENTER + tip)
 
 func set_layout_preview(on: bool) -> void:
 	_sample_party.clear()
@@ -65,10 +73,20 @@ func screen_bearing(offset: Vector3) -> Vector2:
 	var camera_axes: Basis = game.world.camera.global_transform.basis
 	return Vector2(offset.dot(camera_axes.x),-offset.dot(camera_axes.y)).normalized()
 
+func is_gaze_exposed(slot: int) -> bool:
+	return (_gaze_slots & (1 << slot)) != 0
+
 func refresh():
 	_candidate = game.revive_target() if game.revive_ally.is_empty() else game.revive_ally
+	_gaze_slots = 0
+	for hazard in game.hazards:
+		if hazard.kind != "pearl_gaze" or hazard.left <= 0. or hazard.e.hp <= 0.:
+			continue
+		for ally in game.companions:
+			if ally.hp > 0. and game.inside_pearl_gaze(ally.node.position,hazard.pos):
+				_gaze_slots |= 1 << int(ally.slot)
 	var current := [game.profile.hero_name, game.profile.look, _candidate.get("slot",-1),
-		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.)]
+		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots]
 	for ally in game.companions:
 		current.append_array([ally.tag,ally.look,ceili(100.*ally.hp/ally.max_hp)])
 		if ally.hp<=0.:
@@ -134,7 +152,7 @@ func draw_companion(ally: Dictionary):
 		inscription(body,Vector2(154,36),47.,"%.1f m" % (distance_in_tenths(offset)*.1),14,rim,HORIZONTAL_ALIGNMENT_RIGHT)
 		return
 	var fraction := clampf(ally.hp/ally.max_hp,0.,1.)
-	var rail := Rect2(46,27,106,6)
+	var rail := Rect2(46,27,88,6)
 	var fill := Rect2(rail.position,Vector2(rail.size.x*fraction,rail.size.y))
 	var color := HEALTH if fraction>.3 else Color("#ac776f")
 	draw_rect(rail.grow(1.),Color("#555b57"))
@@ -142,6 +160,15 @@ func draw_companion(ally: Dictionary):
 	draw_rect(fill,color.darkened(.23))
 	draw_rect(Rect2(fill.position,Vector2(fill.size.x,2)),color)
 	inscription(body,Vector2(155,35),46.,"%d%%" % ceili(fraction*100.),14,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
+	if is_gaze_exposed(ally.slot):
+		draw_gaze_badge()
+
+func draw_gaze_badge() -> void:
+	draw_colored_polygon(_gaze_lid,INK)
+	draw_polyline(_gaze_lid + PackedVector2Array([_gaze_lid[0]]),GAZE_RIM,1.5,true)
+	draw_circle(GAZE_BADGE_CENTER,3.8,GAZE_IRIS,true,-1.,true)
+	draw_circle(GAZE_BADGE_CENTER,1.8,INK,true,-1.,true)
+	draw_circle(GAZE_BADGE_CENTER+Vector2(-1.3,-1.7),.9,Color.WHITE,true,-1.,true)
 
 func draw_needle(center: Vector2, bearing: Vector2, rim: Color):
 	if bearing==Vector2.ZERO:

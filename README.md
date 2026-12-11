@@ -64,6 +64,8 @@ If Frostbind is on cooldown, cross the copper rim before the cast finishes or us
 
 ![Velis opening its pearl iris in Glasswater Vault](Previews/Native-Pearl-Gaze-Open.png)
 
+During the cast, an eye appears beside the health of each companion still inside the circle. If several allies are exposed, a well-timed **Frostbind (2)** can protect the group. [See the warning on two party frames](Previews/Native-Pearl-Gaze-Party.png).
+
 [Watch the interrupt and shatter in the Windows game](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Pearl-Gaze.mp4)
 
 ### The Drowned Belfry
