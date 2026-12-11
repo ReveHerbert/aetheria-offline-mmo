@@ -4,6 +4,22 @@ var palette={"ice":Color("#92d4e5"),"star":Color("#dca96b"),"arc":Color("#b2cbfd
 var materials={}
 var toll_surface: PlaneMesh
 var toll_material: ShaderMaterial
+var star_surface: PlaneMesh
+
+func star_impact(pos: Vector3, radius: float) -> void:
+	if star_surface == null:
+		var surface_shader := ShaderMaterial.new()
+		surface_shader.shader = preload("res://code/star_impact.gdshader")
+		star_surface = PlaneMesh.new()
+		star_surface.size = Vector2(2.,2.)
+		star_surface.material = surface_shader
+	var imprint := MeshInstance3D.new()
+	imprint.mesh = star_surface
+	imprint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	imprint.position = pos + Vector3.UP * .09
+	imprint.scale = Vector3(radius,1.,radius)
+	add_child(imprint)
+	flashes.append({"node":imprint,"left":.59,"max":.59,"star_impact":true})
 
 func pearl_gaze(pos: Vector3, radius: float) -> Node3D:
 	var sigil = preload("res://code/pearl_gaze.gd").new()
@@ -112,6 +128,10 @@ func advance(dt:float):
 			continue
 		if f.has("pearl") and f.node.advance(dt):
 			f.left = 0.
+		if f.has("shatter") and f.node.advance_burst(dt):
+			f.left = 0.
+		if f.has("star_impact"):
+			f.node.set_instance_shader_parameter("elapsed",clampf(1.-f.left/f.max,0.,1.))
 		if f.has("toll_state"):
 			var state: Vector4 = f.toll_state
 			state.z = clampf(1.-f.left/f.max,0.,1.)

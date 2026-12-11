@@ -356,6 +356,16 @@ func draw_boss():
 			rhomb(Vector2(82.,83.),2.5,2.5,tint)
 	draw_set_transform(Vector2.ZERO)
 
+func pearl_followup(exposed_left: float) -> String:
+	if boss.get("iris_shatter_until", 0.) > game.clock:
+		return "Iris shattered"
+	for star in game.meteors:
+		if star.left < minf(exposed_left,boss.mark) and boss.node.position.distance_to(star.pos) < game.FALLING_STAR_RADIUS:
+			return "Star in flight"
+	if minf(exposed_left,boss.mark) > game.FALLING_STAR_FLIGHT and cast_blocker(2).is_empty():
+		return "[3] Shatter the mark"
+	return "Gaze interrupted"
+
 func draw_pearl_cast(exposed_left: float):
 	var exposed := exposed_left > 0.
 	var opened: bool = exposed or active_tell.get("open",false)
@@ -387,7 +397,7 @@ func draw_pearl_cast(exposed_left: float):
 		draw_line(Vector2(latch,95),Vector2(latch,104),IVORY,1.)
 	var hint = "Iris sealed"
 	if exposed:
-		hint = "[3] Shatter the mark" if boss.mark>0. and game.cooldowns[3]<=0. and game.mana>=game.SPELL_COSTS[3] else "Gaze interrupted"
+		hint = pearl_followup(exposed_left)
 	elif opened:
 		hint = "[2] Frostbind to interrupt" if spells[1].opportunity else "Leave the circle"
 	lettering(body_font,Vector2(-109,119),220.,hint,15,sea if opened else SILVER,HORIZONTAL_ALIGNMENT_CENTER)

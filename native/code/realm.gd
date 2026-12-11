@@ -3,6 +3,7 @@ const World = preload("res://code/world.gd")
 const Magic = preload("res://code/magic.gd")
 const Hud = preload("res://code/hud.gd")
 const TargetPlate = preload("res://code/target_plate.gd")
+const ShatterSigil = preload("res://code/shatter_sigil.gd")
 const HighTide = preload("res://code/high_tide.gd")
 const LOOKS = ["The Wanderer","The Winter Queen","The Stargazer","The Blind Oracle","The Fen Pilgrim","The Faceless Exile"]
 const MOUNTS = ["Ivory Drake","Veil Manta","Obsidian Seadrake"]
@@ -11,6 +12,9 @@ const FOCUS_EFFECT = ["Starbolt restores 5 mana on hit.","Chain Lightning leaps 
 const SPELLS = ["Starbolt","Frostbind","Falling Star","Chain Lightning","Dragonsong","Mist Step","Crimson Tonic"]
 const SPELL_COSTS = [0,0,28,40,24,0,0,0]
 const SPELL_COOLDOWNS = [0.,.29,3.8,5.2,3.6,2.,2.15,.65]
+const FROSTBIND_MARK_TIME = 3.5
+const FALLING_STAR_FLIGHT = 0.57
+const FALLING_STAR_RADIUS = 3.38
 const VAELORA_PHASES = [.67,.32]
 const BOSS_PHASES = [.48]
 const NAMES = ["Aveline","Corven","Miriel","Theon","Isolde","Silas","Lirien","Edran","Yvaine","Rowan","Veyra","Berenice"]
@@ -106,7 +110,7 @@ func _ready():
 	add_child(world);world.setup();add_child(magic);add_child(hud);hud.setup(self)
 	add_child(target_plate);target_plate.setup(self)
 	add_child(tide_wave)
-	for key in ["bolt","frost","star","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact"]:
+	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -291,6 +295,7 @@ func enter_room():
 			a.gaze_breaks = 0
 			a.gaze_phase = -1
 		a.sounding = false
+		a.shatter_sigil = null
 		a.boss=is_boss;a.kind=kind;a.phase=0;a.cycle=0;a.mark=0.;a.frozen=0.;a.wait=.9+.46*i
 		a.max_hp=(3900. if site==17 else 1950. if site>=10 else 935.) if is_boss else (220.+12.*site)
 		a.hp=a.max_hp;enemies.append(a)
@@ -482,15 +487,17 @@ func cast(slot:int):
 			for e in enemies:
 				if e.hp>0 and e.node.position.distance_to(target_pos)<3.4:
 					if e.velis:interrupt_pearl_gaze(e)
-					e.frozen=.5 if e.boss else 1.65;e.mark=3.5;hit(e,47)
+					e.frozen=.5 if e.boss else 1.65
+					hit(e,47)
+					if e.hp>0:mark_for_shatter(e)
 					if profile.focus==3 and cooldowns[6]>0:
 						cooldowns[6]=0.
 						recharged=true
 			if recharged:hud.toast("Tideglass Prism   ·   Mist Step ready",1.3)
 		3:
-			magic.ring(target_pos,3.25,magic.palette.star,.63)
+			magic.ring(target_pos,FALLING_STAR_RADIUS,magic.palette.star,.63)
 			var body=magic.group(.70);body.position=target_pos+Vector3(-1.1,7.2,-.4);magic.shard(body,Vector3.ZERO,.78,.26,magic.palette.star,-.3)
-			meteors.append({"left":.57,"pos":target_pos,"body":body});sound("star")
+			meteors.append({"left":FALLING_STAR_FLIGHT,"pos":target_pos,"body":body,"target":target_enemy});sound("star")
 		4:
 			sound("arc")
 			var seen=[];var e=target_enemy
@@ -507,11 +514,35 @@ func cast(slot:int):
 			face(player,aim_last);walk_target=null;magic.ring(player.position,.85,magic.palette.ice,.38);sound("step")
 		7:
 			hp=minf(320,hp+160);potions-=1;magic.ring(player.position,.7,Color("#c88580"),.4);sound("tonic")
+func mark_for_shatter(enemy: Dictionary) -> void:
+	enemy.mark = FROSTBIND_MARK_TIME
+	if not is_instance_valid(enemy.shatter_sigil):
+		var sigil = ShatterSigil.new()
+		allies_root.add_child(sigil)
+		sigil.setup(enemy.boss)
+		enemy.shatter_sigil = sigil
+	enemy.shatter_sigil.global_position = enemy.node.global_position
+	enemy.shatter_sigil.track(enemy.mark)
+
+func release_shatter_sigil(enemy: Dictionary, shattered := false, exposed := false) -> void:
+	enemy.mark = 0.
+	var sigil = enemy.shatter_sigil
+	enemy.shatter_sigil = null
+	if not is_instance_valid(sigil):return
+	if shattered:
+		sigil.global_position = enemy.node.global_position
+		sigil.burst(exposed)
+		magic.flashes.append({"node":sigil,"left":INF,"shatter":true})
+	else:
+		sigil.hide()
+		sigil.queue_free()
+
 func hit(enemy,n):
 	if enemy.hp<=0:return
 	enemy.hp-=n;charge=minf(100.,charge+n*.042)
 	if enemy.hp<=0:
 		if is_same(selected_enemy,enemy):selected_enemy={}
+		if enemy.shatter_sigil!=null:release_shatter_sigil(enemy)
 		if enemy.bell_diver:enemy.shell_open_until=0.0
 		if enemy.velis:
 			clear_pearl_gazes()
@@ -838,17 +869,24 @@ func fight(dt):
 			if is_instance_valid(b.body):b.body.visible=false
 			bolts.remove_at(i)
 	for i in range(meteors.size()-1,-1,-1):
-		var m=meteors[i];m.left-=dt;var factor=maxf(0,m.left/.57)
+		var m=meteors[i];m.left-=dt;var factor=maxf(0,m.left/FALLING_STAR_FLIGHT)
 		if is_instance_valid(m.body):m.body.position=m.pos+Vector3(-1.1,7.2,-.4)*factor
 		if m.left>0:continue
+		var shattered := false
 		for e in enemies:
-			if e.hp>0 and e.node.position.distance_to(m.pos)<3.38:
+			if e.hp>0 and e.node.position.distance_to(m.pos)<FALLING_STAR_RADIUS:
 				var shatter=2.5 if e.mark>0 and profile.focus==2 else 2.0 if e.mark>0 else 1.0
 				var exposed: bool = (e.bell_diver and e.shell_open_until>clock) or (e.velis and e.exposed_until>clock)
 				if e.mark>0 and exposed and hp>0:
 					shatter*=EXPOSED_SHATTER_MULTIPLIER
-				hit(e,106*shatter);e.mark=0
-		magic.frost(m.pos);sound("star");meteors.remove_at(i)
+					if e.velis:e.iris_shatter_until = clock + 1.05
+				if e.mark>0:
+					shattered = true
+					release_shatter_sigil(e,true,exposed and hp>0)
+				hit(e,106*shatter)
+		magic.star_impact(m.pos,FALLING_STAR_RADIUS)
+		sound("shatter" if shattered else "star")
+		meteors.remove_at(i)
 	if not dragon_pass.is_empty():
 		var d=dragon_pass;d.left-=dt;var u=1-d.left/1.8
 		if not d.struck and not d.target.is_empty() and d.target.hp>0:d.center=d.target.node.position
@@ -907,11 +945,17 @@ func fight(dt):
 			e.phase=0
 			for threshold in boss_phase_thresholds():
 				if e.hp<e.max_hp*threshold:e.phase+=1
-		if e.cast>0 or e.frozen>0 or e.sounding:continue
-		var target=companions[0].node.position if companions[0].hp>0 and e.cycle%3!=1 else player.position
-		var goal=e.node.position if e.node.position.distance_to(target)<2.9 else target
-		move_actor(e,goal,1.45 if e.boss else 2.04,dt)
-		if e.wait<=0:telegraph(e)
+		if e.cast<=0 and e.frozen<=0 and not e.sounding:
+			var target=companions[0].node.position if companions[0].hp>0 and e.cycle%3!=1 else player.position
+			var goal=e.node.position if e.node.position.distance_to(target)<2.9 else target
+			move_actor(e,goal,1.45 if e.boss else 2.04,dt)
+			if e.wait<=0:telegraph(e)
+		if e.shatter_sigil!=null:
+			if e.mark>0:
+				e.shatter_sigil.global_position=e.node.global_position
+				e.shatter_sigil.track(e.mark)
+			else:
+				release_shatter_sigil(e)
 	hazards_step(dt)
 	if high_tide:tide_wave.step(self,dt)
 	if hp<=0:

@@ -21,6 +21,10 @@ If Frostbind is unavailable, step outside the copper rim before impact.
 4  Chain Lightning Strike nearby enemies in succession.
 5  Dragonsong      Call Aurel when the charge is full.
 
+After Frostbind, look for three silver clasps at the feet of marked creatures.
+Your selected target shows the time left to launch Falling Star. The star falls
+for 0.57 seconds and hits its original ground position. The seal breaks on impact.
+
 Hover over any of the seven combat buttons for its cost, recharge and current
 availability. The card also shows the equipped focus when it changes that ability.
 

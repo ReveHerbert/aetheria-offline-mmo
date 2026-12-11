@@ -321,6 +321,20 @@ func run(game):
 	var layout_args=OS.get_cmdline_user_args()
 	var atelier_trial=preload("res://tests/atelier_trial.gd").new(self,layout_trial)
 	var spell_tip_trial=preload("res://tests/spell_tooltip_trial.gd").new(self,layout_trial)
+	var shatter_trial=preload("res://tests/shatter_trial.gd").new(self,layout_trial)
+	if "--shatter-qa" in layout_args:
+		if await layout_trial.prepare_window(layout_args):
+			await shatter_trial.run()
+			if "--shatter-film" in layout_args:
+				await shatter_trial.film()
+		var sample=shatter_trial.report
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("SHATTER_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--spell-tip-qa" in layout_args:
 		if await layout_trial.prepare_window(layout_args):
 			await spell_tip_trial.run()
@@ -478,6 +492,7 @@ func run(game):
 	await layout_trial.run()
 	await atelier_trial.run()
 	await spell_tip_trial.run()
+	await shatter_trial.run()
 	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
 	g.end_session(0 if errors.is_empty() else 1)
 

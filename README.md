@@ -28,6 +28,10 @@ To keep the Wizard save, Godot cache and temporary files on the same drive as th
 | F10 | Arrange the combat interface |
 | Esc / F11 | Pause / Toggle fullscreen |
 
+Select an enemy with **Tab** and cast **Frostbind (2)**. Three silver clasps form at the feet of each marked creature. On your selected target, the **3** prompt shows the time you have to launch **Falling Star** before the mark expires. The star takes 0.57 seconds to fall and strikes the ground where you aimed. Enemies can move out while it falls. A hit breaks each mark inside the impact and deals double damage, or 2.5× with the Last Star equipped.
+
+[Watch Frostbind and Falling Star against Velis](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Shatter.mp4) · [See the mark on the target](Previews/Native-Shatter-Mark.png)
+
 Hover over a spell, Mist Step or Crimson Tonic on the combat bar to see its cost, recharge and current availability. The card updates during the fight. Against Velis, Frostbind's card tells you when the iris opens for an interrupt. If you have the Tideglass Prism equipped, the same card shows how a hit recharges Mist Step.
 
 [Inspect Frostbind during Pearl Gaze](Previews/Native-Spell-Tooltip-Frostbind.png) · [See the recharge after the interrupt](Previews/Native-Spell-Tooltip-Recharge.png)

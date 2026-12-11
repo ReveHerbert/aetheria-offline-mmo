@@ -1,5 +1,15 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — The Frostbind shatter window
+
+Frostbind fixes three hooked silver clasps around the feet of each marked creature. The inlaid ice contracts toward the creature as the mark expires. Each clasp splits in two when Falling Star consumes the mark. The fragments continue from the point of impact, with a wider spread when a boss’s shell or iris is exposed. A fractured pattern of starlight crosses the ground. A single ice crack sounds for the whole impact, even when several creatures shatter together.
+
+The selected target shows the time left to launch **3**, accounting for the star’s 0.57-second descent. A star already in flight reports its arrival time, and the plate calls out a target moving beyond the strike. Velis’s encounter frame confirms a successful exposed shatter. The placement takes its cue from the way World of Warcraft presents hostile effects on the selected creature. [Blizzard’s nameplate update](https://worldofwarcraft.blizzard.com/en-us/news/24244455/).
+
+The first render made the clasps look like folded white planes. The shipped mesh has an oxidized blue-steel base, a silver bevel and a narrow ice inset. Normals and roughness now catch the chamber’s light on the moving fragments. The short gameplay clip uses native Windows frames sampled at 30 simulation frames per second, with event sounds synchronized from the game’s audio assets.
+
+The exported game passed the physical-key shatter test at 1920 × 1080 and 1280 × 720 on a GeForce GTX 1650 with ray tracing off. A moving target carried its mark out of the landing zone. A marked neighbor took 212 damage and an unmarked arrival took 106. Frostbind followed by Falling Star dealt 47 plus 318 to Velis’s exposed iris. The 112-frame clip reproduces that sequence. The full regression cleared all 18 Standard and 18 High Tide expeditions, checking 48 chambers per difficulty. The Windows ZIP is 94,588,373 bytes with SHA-256 `10e0d422080c9d5180e89c0fc5d7c46e58850abf16fed25effa8bb817de4c115`. Hardware ray tracing and RTX 4080 performance have yet to be verified on a supported device.
+
 ## 11 December 2026 — Live spell tooltips
 
 Hovering over any of the five spells, Mist Step or Crimson Tonic opens a card above its button. It shows the effect, cost, base recharge and what currently prevents a cast. An equipped focus adds its bonus to the spell it changes. Frostbind follows Velis’s iris from sealed to interruptible. The card stays open through the cast so the player can watch its recharge.
