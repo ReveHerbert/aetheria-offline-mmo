@@ -20,6 +20,8 @@ const AID = Color("#addbd3")
 const HEALTH = Color("#738f89")
 const FIRST_ROW = 61.
 const ROW_STEP = 48.
+const ORDER_SIZE := Vector2(208,42)
+const RESCUE_GAP := 4.
 const GAZE_BADGE_CENTER := Vector2(148,30)
 const GAZE_RIM := Color("#e8cca0")
 const GAZE_IRIS := Color("#c1ede3")
@@ -27,6 +29,7 @@ const GAZE_IRIS := Color("#c1ede3")
 var game
 var heading: Font
 var body: Font
+var rally_button := RallyOrder.new()
 var _portrait_uvs: Array[PackedVector2Array] = []
 var _last_state: Array = []
 var _candidate: Dictionary = {}
@@ -39,6 +42,15 @@ func setup(realm, heading_font: Font, body_font: Font):
 	heading = heading_font
 	body = body_font
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rally_button.name = "RallyOrder"
+	rally_button.heading = heading
+	rally_button.body = body
+	rally_button.size = ORDER_SIZE
+	rally_button.focus_mode = Control.FOCUS_ACCESSIBILITY
+	rally_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	rally_button.pressed.connect(game.toggle_rally)
+	add_child(rally_button)
+	rally_button.hide()
 	for face in FACES:
 		var coords := PackedVector2Array()
 		for p in ARCH:
@@ -49,6 +61,8 @@ func setup(realm, heading_font: Font, body_font: Font):
 		_gaze_lid.append(GAZE_BADGE_CENTER + tip)
 
 func set_layout_preview(on: bool) -> void:
+	rally_button.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
+	rally_button.focus_mode = Control.FOCUS_NONE if on else Control.FOCUS_ACCESSIBILITY
 	_sample_party.clear()
 	if on and game.town:
 		for i in game.ROLES.size():
@@ -87,13 +101,23 @@ func refresh():
 				_gaze_slots |= 1 << int(ally.slot)
 	var current := [game.profile.hero_name, game.profile.look, _candidate.get("slot",-1),
 		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots]
+	var living := 0
 	for ally in game.companions:
 		current.append_array([ally.tag,ally.look,ceili(100.*ally.hp/ally.max_hp)])
-		if ally.hp<=0.:
+		if ally.hp>0.:
+			living += 1
+		else:
 			var offset := ground_offset(ally)
 			var bearing := screen_bearing(offset)
 			current.append(distance_in_tenths(offset))
 			current.append(roundi(rad_to_deg(bearing.angle())) if bearing!=Vector2.ZERO else 360)
+	var party_count: int = _sample_party.size() if game.town else game.companions.size()
+	rally_button.visible = party_count > 0
+	if rally_button.visible:
+		rally_button.position = Vector2(2., FIRST_ROW + ROW_STEP * party_count)
+		var mode: String = "" if game.town else game.rally.mode
+		var arrived: int = game.rally.arrived_count(game) if mode == "held" else 0
+		rally_button.update_order(mode, arrived, party_count if game.town else living)
 	if current != _last_state:
 		_last_state = current
 		queue_redraw()
@@ -129,7 +153,7 @@ func _draw():
 		any_fallen = any_fallen or ally.hp<=0.
 	draw_set_transform(Vector2.ZERO)
 	if any_fallen:
-		draw_set_transform(Vector2(0,FIRST_ROW+ROW_STEP*party.size()+1.))
+		draw_set_transform(Vector2(0,rally_button.position.y + ORDER_SIZE.y + RESCUE_GAP))
 		draw_rescue()
 		draw_set_transform(Vector2.ZERO)
 
@@ -201,3 +225,80 @@ func draw_rescue():
 		draw_rect(Rect2(10,27,191.*progress,4),AID.darkened(.22))
 		if progress>0.:
 			draw_line(Vector2(10,27),Vector2(10+191.*progress,27),AID,1.)
+
+class RallyOrder extends BaseButton:
+	var heading: Font
+	var body: Font
+	var mode := ""
+	var arrived := 0
+	var living := -1
+	var caption := ""
+	var detail := ""
+
+	func _ready() -> void:
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
+		button_down.connect(queue_redraw)
+		button_up.connect(queue_redraw)
+		focus_entered.connect(queue_redraw)
+		focus_exited.connect(queue_redraw)
+
+	func update_order(new_mode: String, in_position: int, alive: int) -> void:
+		if mode == new_mode and arrived == in_position and living == alive:
+			return
+		mode = new_mode
+		arrived = in_position
+		living = alive
+		disabled = living == 0 and mode.is_empty()
+		mouse_default_cursor_shape = Control.CURSOR_ARROW if disabled else Control.CURSOR_POINTING_HAND
+		match mode:
+			"preview":
+				caption = "Cancel order"
+				detail = "Click ground to place"
+				accessibility_description = "Left-click the ground to place the rally standard. Right-click, press Escape, or press G to cancel."
+			"held":
+				caption = "Recall party"
+				detail = "%d/%d in position" % [arrived,living]
+				accessibility_description = "%s. Click or press G to release your companions from the rally point." % detail
+			_:
+				caption = "Rally party"
+				detail = "Hold at a rally point" if not disabled else "No companions standing"
+				accessibility_description = "Click or press G, then left-click the ground. Your companions will move to the standard and hold there." if not disabled else "Revive a companion to give a rally order."
+		accessibility_name = caption + " [G]"
+		tooltip_text = accessibility_name + "\n" + accessibility_description
+		queue_redraw()
+
+	func _draw() -> void:
+		if caption.is_empty():
+			return
+		var over := not disabled and (is_hovered() or has_focus())
+		var down := get_draw_mode() in [BaseButton.DRAW_PRESSED,BaseButton.DRAW_HOVER_PRESSED]
+		var active := not mode.is_empty()
+		var edge := AID if active else BRASS
+		var frame := PackedVector2Array([Vector2(0,0),Vector2(200,0),Vector2(207,7),
+			Vector2(207,41),Vector2(0,41)])
+		draw_colored_polygon(frame,Color("#26383c") if over else Color("#131d25f3"))
+		draw_polyline(frame + PackedVector2Array([frame[0]]),edge if over or active else METAL.darkened(.24),1.,true)
+		draw_line(Vector2(2,2),Vector2(198,2),Color(edge,.28),1.)
+		draw_line(Vector2(2,39),Vector2(205,39),INK,1.)
+		if down:
+			draw_set_transform(Vector2(0,1))
+		draw_standard(edge)
+		draw_string(body,Vector2(43,18),caption,HORIZONTAL_ALIGNMENT_LEFT,131.,18,SILVER if disabled else IVORY)
+		draw_string(body,Vector2(43,35),detail,HORIZONTAL_ALIGNMENT_LEFT,157.,15,AID if active else SILVER)
+		var key := Rect2(178,5,21,17)
+		draw_rect(key,Color("#293336"))
+		draw_rect(key,edge.darkened(.28),false,1.)
+		draw_string(heading,key.position+Vector2(0,13),"G",HORIZONTAL_ALIGNMENT_CENTER,key.size.x,13,IVORY)
+
+	func draw_standard(edge: Color) -> void:
+		# Silver surf on the same split indigo pennon used by the ground marker.
+		draw_line(Vector2(15,9),Vector2(15,35),edge.darkened(.33),2.)
+		var pennon := PackedVector2Array([Vector2(17,10),Vector2(30,11),Vector2(29,29),
+			Vector2(23,25),Vector2(17,30)])
+		draw_colored_polygon(pennon,Color("#3c4c68"))
+		draw_polyline(pennon + PackedVector2Array([pennon[0]]),SILVER.darkened(.2),1.,true)
+		draw_polyline(PackedVector2Array([Vector2(19,22),Vector2(22,21),Vector2(24,18),
+			Vector2(26,17),Vector2(27,18),Vector2(25,19)]),IVORY,1.3,true)
+		draw_line(Vector2(12,9),Vector2(32,10),edge,1.5,true)
+		draw_colored_polygon(PackedVector2Array([Vector2(15,4),Vector2(17,7),Vector2(15,10),Vector2(13,7)]),edge)

@@ -6,6 +6,7 @@ const TargetPlate = preload("res://code/target_plate.gd")
 const ShatterSigil = preload("res://code/shatter_sigil.gd")
 const HighTide = preload("res://code/high_tide.gd")
 const RimeEncounter = preload("res://code/rime_encounter.gd")
+const RallyOrder = preload("res://code/rally_order.gd")
 const LOOKS = ["The Wanderer","The Winter Queen","The Stargazer","The Blind Oracle","The Fen Pilgrim","The Faceless Exile"]
 const MOUNTS = ["Ivory Drake","Veil Manta","Obsidian Seadrake"]
 const FOCI = ["Pilgrim’s Lens","Bellkeeper’s Silver","The Last Star","Tideglass Prism"]
@@ -47,6 +48,7 @@ var magic=Magic.new()
 var hud=Hud.new()
 var target_plate=TargetPlate.new()
 var tide_wave=HighTide.new()
+var rally=RallyOrder.new()
 var high_tide=false
 var run_finished=false
 var revive_ally: Dictionary = {}
@@ -118,7 +120,7 @@ func _ready():
 	add_child(world);world.setup();add_child(magic);add_child(hud);hud.setup(self)
 	add_child(target_plate);target_plate.setup(self)
 	add_child(tide_wave)
-	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground"]:
+	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -229,6 +231,7 @@ func reset_stage(asset):
 	companions.clear();travelers.clear();enemies.clear()
 	if is_instance_valid(allies_root):allies_root.free()
 	allies_root=Node3D.new();add_child(allies_root)
+	rally.reset(allies_root,town)
 	world.place(asset)
 	player=Node3D.new();player.name="Wizard";allies_root.add_child(player);mounted=null
 	player.position=Vector3(-.2,0,2.6) if town else Vector3(-5.4,0,1.85)
@@ -362,6 +365,8 @@ func pick_enemy(screen:Vector2)->Dictionary:
 	return closest
 
 func _input(event):
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		input_mouse=false
 	# GUI controls can consume the release after a menu opens during a rescue.
 	if revive_held and event is InputEventKey and event.physical_keycode == KEY_F and not event.pressed:
 		set_revive_held(false)
@@ -370,6 +375,14 @@ func _input(event):
 	if event is InputEventKey and event.physical_keycode==KEY_TAB and event.pressed and not event.echo:
 		cycle_target(-1 if event.shift_pressed else 1)
 		get_viewport().set_input_as_handled()
+
+func toggle_rally() -> void:
+	if town or run_finished or hp<=0 or hud.page!="":return
+	if rally.mode!="":
+		rally.clear()
+	elif companions.any(func(ally):return ally.hp>0):
+		input_mouse=false
+		rally.begin(self)
 
 func _unhandled_input(event):
 	if event is InputEventKey and not event.echo:
@@ -382,7 +395,8 @@ func _unhandled_input(event):
 			primary_keys.erase(key);held_basic=not primary_keys.is_empty()
 		if not event.pressed:return
 		if key==KEY_ESCAPE:
-			if hud.page=="result":city()
+			if hud.page=="" and rally.mode=="preview":rally.clear()
+			elif hud.page=="result":city()
 			elif hud.page=="layout":hud.finish_layout()
 			elif hud.page!="":hud.close()
 			else:
@@ -395,6 +409,7 @@ func _unhandled_input(event):
 			return
 		if hud.page!="":return
 		if key==KEY_F11:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		elif key==KEY_G:toggle_rally()
 		elif key==KEY_J and town:hud.open("finder")
 		elif key==KEY_I and town:hud.open("equipment")
 		elif key==KEY_C and town:hud.open("wizard")
@@ -407,9 +422,18 @@ func _unhandled_input(event):
 		elif key>=KEY_KP_2 and key<=KEY_KP_5:cast(key-KEY_KP_1+1)
 		elif key==KEY_SPACE:cast(6)
 		elif key==KEY_H:cast(7)
+	elif event is InputEventMouseMotion and rally.mode=="preview" and hud.page=="":
+		rally.preview(self,event.position)
 	elif event is InputEventMouseButton:
 		if event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:input_mouse=false
 		if hud.page!="" or not event.pressed:return
+		if rally.mode=="preview" and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			if event.button_index==MOUSE_BUTTON_RIGHT:
+				rally.clear()
+			elif rally.place(self,event.position):
+				sound("rally_standard",true)
+			get_viewport().set_input_as_handled()
+			return
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			world.distance=clampf(world.distance+(-1.3 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.3),12.8,25)
 		elif event.button_index==MOUSE_BUTTON_RIGHT:
@@ -430,6 +454,7 @@ func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
 		end_session()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if rally.mode=="preview":rally.clear()
 		set_revive_held(false)
 		held_basic=false;primary_keys.clear();input_mouse=false
 func _physics_process(dt):
@@ -464,6 +489,7 @@ func _physics_process(dt):
 		var to_dragon: Vector3 = selected_enemy.node.position-player.position
 		focus_offset = (to_dragon*.32).limit_length(2.4)
 	world.follow(player.position,dt,town,focus_offset)
+	if not town:rally.update(self,dt)
 	if town:
 		for a in travelers:
 			a.wait-=dt
@@ -960,6 +986,13 @@ func fight(dt):
 			for e in enemies:
 				if e.hp>0:magic.arc(d.node.position,e.node.position+Vector3.UP,Color("#d9c39b"),.08);hit(e,249)
 		if d.left<=0:d.node.queue_free();dragon_pass={}
+	if rally.mode!="held" and site==17 and not enemies.is_empty() and enemies[0].hp>0:
+		rally.prepare_dragon_slots(self,enemies[0])
+	var rally_circles: Array = []
+	if rally.mode=="held":
+		for h in hazards:
+			if h.left>0. and h.left<=.68 and h.kind in ["bell","claw","undertow","starburst","shards","choir"]:
+				rally_circles.append(h)
 	for a in companions:
 		if a.hp<=0:
 			set_fallen_pose(a)
@@ -967,8 +1000,7 @@ func fight(dt):
 		a.wait-=dt;a.cast=maxf(0,a.cast-dt)
 		var foe=nearest(a.node.position,enemies)
 		if foe.is_empty():continue
-		var spacing=Vector3((a.slot%2*2-1)*1.8,0,(a.slot/2)*1.9+.52)
-		var goal=foe.node.position+player.position.direction_to(foe.node.position)*-1.6 if a.slot==0 else player.position+spacing
+		var goal: Vector3=rally.slot_goal(self,a.slot) if rally.mode=="held" else rally.default_goal(self,a,foe)
 		var evading=false
 		for h in hazards:
 			if h.kind in ["toll","pearl_gaze"]:
@@ -979,11 +1011,22 @@ func fight(dt):
 			if h.left<=0 or h.left>.68:continue
 			var offset:Vector3=a.node.position-h.pos
 			if h.kind=="breath":
-				var cross=Vector3(h.aim.z,0,-h.aim.x);var lateral=offset.dot(cross)
-				if offset.dot(h.aim)>=0 and absf(lateral)<h.r+.2:
-					goal=a.node.position+cross*(1 if lateral>=0 else -1)*(h.r+.55-absf(lateral));break
+				var safe:Vector3=rally.breath_escape(self,h,a.node.position,goal)
+				if not safe.is_equal_approx(goal):
+					evading=a.node.position.distance_squared_to(safe)>.0025
+					goal=safe
+					break
+			elif h.kind!="tide" and rally.mode=="held":
+				if rally_circles.is_empty() or not is_same(h,rally_circles[0]):continue
+				var refuge: Vector3 = rally.circle_escape(self,rally_circles,a.node.position,goal)
+				if not refuge.is_equal_approx(goal):
+					evading=a.node.position.distance_squared_to(refuge)>.0025
+					goal=refuge
+					break
 			elif h.kind!="tide" and offset.length()<h.r and (h.kind!="bell" or offset.length()>h.r*.48):
-				goal=h.pos if h.kind=="bell" else h.pos+(offset.normalized() if offset.length()>.05 else Vector3.RIGHT)*(h.r+.4);break
+				goal=h.pos if h.kind=="bell" else h.pos+(offset.normalized() if offset.length()>.05 else Vector3.RIGHT)*(h.r+.4)
+				evading=true
+				break
 		if high_tide:
 			var safe:Vector3=tide_wave.steer(self,a,goal)
 			if not safe.is_equal_approx(goal):
@@ -1012,7 +1055,8 @@ func fight(dt):
 				if e.hp<e.max_hp*threshold:e.phase+=1
 		if e.cast<=0 and e.frozen<=0 and not e.sounding:
 			var target=companions[0].node.position if companions[0].hp>0 and e.cycle%3!=1 else player.position
-			var goal=e.node.position if e.node.position.distance_to(target)<2.9 else target
+			var reach := 4.1 if e.vaelora else 2.9
+			var goal=e.node.position if e.node.position.distance_to(target)<reach else target
 			move_actor(e,goal,1.45 if e.boss else 2.04,dt)
 			if e.wait<=0:telegraph(e)
 		if e.shatter_sigil!=null:

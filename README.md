@@ -21,6 +21,7 @@ To keep the Wizard save, Godot cache and temporary files on the same drive as th
 | Left mouse | Aim and cast Starbolt |
 | Tab / Shift+Tab | Cycle enemy targets forward or backward |
 | Space / H | Mist Step / Crimson Tonic |
+| G, then left-click the floor | Plant the party standard. Press G again to recall the party. |
 | Hold F | Revive a nearby fallen companion |
 | Mouse wheel | Zoom the follow camera |
 | J / I | Expeditions / Equipment in Lysmer |
@@ -55,6 +56,14 @@ Choose **Apply** or press **Enter** to save this layout with your Wizard. **Esc*
 ![Positioning the combat frames in Lysmer](Previews/Native-HUD-Layout-Editor.png)
 
 [View the 2560 × 1080 layout](Previews/Native-HUD-Layout-Ultrawide.png) or [see the saved arrangement during the Velis encounter](Previews/Native-HUD-Layout-Combat.png).
+
+### Rally the party
+
+Press **G** or click **Rally party** beneath the portraits, then click a spot on the chamber floor. The Warden takes the forward point of the blue standard, the Mender takes the rear, and the two other casters hold the flanks. The count beneath the portraits tells you how many living companions have reached their places. They keep casting and can leave their places to evade attacks.
+
+Right-click or press **Esc** to cancel placement. Once the standard is planted, press **G** or click **Recall party** to resume following the Wizard. The order ends when you leave the chamber.
+
+[Watch the party rally against Vaelora](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Rally.mp4) · [See the formation in Glasswater Vault](Previews/Native-Rally-Formation.png)
 
 ### Reviving a companion
 

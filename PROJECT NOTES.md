@@ -1,5 +1,21 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — Rally standard and companion formations
+
+Press G in an expedition and click the floor to plant a blue standard. Four companions form up facing the nearest living enemy at the time of the order. The Warden takes the point, the Mender the rear, and the Evoker and Invoker the flanks. The party frame counts each living companion within 0.72 meters of their assigned position. The standard stays where the Wizard plants it. Near the edge of a chamber, the formation shifts inward to keep all four places on walkable ground. G recalls the party, and advancing to another chamber clears the order.
+
+The split blue pennon carries a silver wyrm on a brass staff. A floor mark follows the cursor during placement and a cloth and metal sound marks the plant. In ordinary formation around Vaelora, the companions now take account of her raised jaw and give the Wizard room to change sides.
+
+The command sits beneath the four portraits and moves with them in the layout editor. During placement it shows how to cancel. Once planted, the same control shows the arrival count and recalls the party. The layout takes its cue from the editable placement of group information in [World of Warcraft’s raid frames](https://worldofwarcraft.blizzard.com/en-us/news/24244455/).
+
+In early tests an ally could dodge a circle and step back into it just before impact. Companions under a rally order now check their path against overlapping circles, wait on safe ground, and return after impact. A regression places Vaelora’s five Falling Choir circles around the planted party, then tests the safe center of Echoing Bell. Separate checks cover the White Breath lane, Pearl Gaze, and the Warden changing to the far flank as the Wizard crosses the dragon.
+
+On the exported Windows build, three companions began inside Pearl Gaze and all four were clear before impact. One moved 2.78 meters away from their assigned position. The wall placements in Vaelora’s chamber left at least 1.58 meters between her jaw and the nearest companion, measured on the floor. The checks ran at 1280 × 720 and 1920 × 1080 in Vulkan Forward+ on a GeForce GTX 1650 with ray tracing off.
+
+The 1080p gameplay clip covers 5.8 seconds at 30 simulation frames per second. Vaelora stays in place for this capture and the party’s first casts are staggered. The Wizard plants the standard at 1.30 seconds. All four companions are in position 3.47 seconds later, with the longest journey covering 7.52 meters. All four cast during the sequence and the party deals 284 damage. The clip mixes the game’s shore ambience with the original plant sound at contact. Its final formation still shows all four companions above the action bar.
+
+The exported game cleared all 18 expeditions on Standard and High Tide, covering 48 chambers per difficulty. The Windows archive is 94,706,285 bytes. Its SHA-256 is `4d55d93bcb68f39e1848c3146cce085443da801bd8b92089d9fa97f4868ebb54`. Hardware ray tracing and RTX 4080 performance remain unmeasured.
+
 ## 12 December 2026 — Vaelora’s Rimeheart
 
 The Last Constellation has a new response to White Breath in all three phases. Vaelora aims at the Wizard and draws air between the scales of her jaw. If the Wizard starts inside the lane and leaves it before she exhales, the plates part for 2.8 seconds. Chain Lightning grounds the exposed heart once for 96 extra damage and 24 Dragonsong charge, in addition to the charge ordinarily gained from damage. Staying in the lane through an invulnerable dodge avoids the hit and leaves the scales closed.

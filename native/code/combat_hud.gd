@@ -41,8 +41,8 @@ var spell_facts: Array[Dictionary] = []
 func default_region_rect(id: String) -> Rect2:
 	match id:
 		"party":
-			# Leave the lowest row free for the contextual field revival channel.
-			return Rect2(19,15,254,295)
+			# The rally command and contextual revival channel travel with the party.
+			return Rect2(19,15,254,341)
 		"boss":
 			var half := boss_half_width()+35.
 			return Rect2(roundf(size.x*.5)-half,8.,half*2.,120.)

@@ -170,6 +170,7 @@ func paragraph(parent,text,size=18):
 	var l=label(text,size);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;parent.add_child(l);return l
 func open(which:String):
 	var previous: String = page
+	if game.rally.mode=="preview" or which=="result":game.rally.clear()
 	close();page=which;game.walk_target=null
 	if which=="layout":
 		layout_return_page=previous if previous in ["settings","pause"] else ""

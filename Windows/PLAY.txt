@@ -34,6 +34,9 @@ availability. The card also shows the equipped focus when it changes that abilit
 WASD or arrows move. Right-click a destination. Left-click to cast.
 Tab cycles enemy targets. Shift+Tab cycles backward.
 Space casts Mist Step. H drinks a tonic. Scroll to zoom.
+Press G or click Rally party beneath the portraits, then left-click the floor.
+The four companions gather at the standard, keep casting and evade attacks.
+Right-click or Esc cancels placement. G recalls a planted standard.
 Hold F beside a fallen companion for 1.8 seconds to revive them at 45% health.
 The party frames point toward fallen allies and show their distance. Movement, casting
 or incoming damage interrupts the channel.
