@@ -3,10 +3,11 @@ const World = preload("res://code/world.gd")
 const Magic = preload("res://code/magic.gd")
 const Hud = preload("res://code/hud.gd")
 const TargetPlate = preload("res://code/target_plate.gd")
+const HighTide = preload("res://code/high_tide.gd")
 const LOOKS = ["The Wanderer","The Winter Queen","The Stargazer","The Blind Oracle","The Fen Pilgrim","The Faceless Exile"]
 const MOUNTS = ["Ivory Drake","Veil Manta","Obsidian Seadrake"]
-const FOCI = ["Pilgrim’s Lens","Bellkeeper’s Silver","The Last Star"]
-const FOCUS_EFFECT = ["Starbolt restores 5 mana on hit.","Chain Lightning leaps between five targets.","Falling Star deals 2.5× damage to marked enemies."]
+const FOCI = ["Pilgrim’s Lens","Bellkeeper’s Silver","The Last Star","Tideglass Prism"]
+const FOCUS_EFFECT = ["Starbolt restores 5 mana on hit.","Chain Lightning leaps between five targets.","Falling Star deals 2.5× damage to marked enemies.","Hitting an enemy with Frostbind recharges Mist Step."]
 const SPELLS = ["Starbolt","Frostbind","Falling Star","Chain Lightning","Dragonsong","Mist Step","Crimson Tonic"]
 const SPELL_COSTS = [0,0,28,40,24,0,0,0]
 const SPELL_COOLDOWNS = [0.,.29,3.8,5.2,3.6,2.,2.15,.65]
@@ -26,10 +27,13 @@ var world=World.new()
 var magic=Magic.new()
 var hud=Hud.new()
 var target_plate=TargetPlate.new()
+var tide_wave=HighTide.new()
+var high_tide=false
+var run_finished=false
 var selected_enemy:Dictionary={}
 var pick_shapes:Dictionary={}
 var routes=[]
-var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"rt":false,"hud_scale":1}
+var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"tide_records":{},"rt":false,"hud_scale":1}
 var town=true
 var site=0
 var chamber=0
@@ -79,11 +83,14 @@ func _ready():
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--capture="):
 				save_path=arg.trim_prefix("--capture=").path_join("disposable-native-test.cfg")
-	profile.look=clampi(int(profile.look),0,5);profile.mount=clampi(int(profile.mount),0,2);profile.focus=clampi(int(profile.focus),0,2)
+	profile.look=clampi(int(profile.look),0,5);profile.mount=clampi(int(profile.mount),0,2)
+	profile.focus=clampi(int(profile.focus),0,FOCI.size()-1)
+	if not owns("equipment",profile.focus):profile.focus=0
 	profile.hud_scale=clampi(int(profile.hud_scale),0,2)
 	add_child(world);world.setup();add_child(magic);add_child(hud);hud.setup(self)
 	add_child(target_plate);target_plate.setup(self)
-	for key in ["bolt","frost","star","arc","dragon","step","tonic","chime","first_toll","return_toll"]:
+	add_child(tide_wave)
+	for key in ["bolt","frost","star","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -98,6 +105,13 @@ func load_profile():
 	var file=ConfigFile.new()
 	if file.load(save_path)==OK:
 		for k in profile.keys():profile[k]=file.get_value("wizard",k,profile[k])
+		var saved_records=file.get_value("wizard","tide_records",{})
+		profile.tide_records={}
+		if saved_records is Dictionary:
+			for route_id in routes.size():
+				var record=saved_records.get(str(route_id))
+				if record is Dictionary and int(record.get("clears",0))>0 and int(record.get("best_ms",0))>0:
+					profile.tide_records[str(route_id)]={"clears":int(record.clears),"best_ms":int(record.best_ms)}
 func save():
 	if QA and save_path.begins_with("user://"):return
 	var file=ConfigFile.new()
@@ -109,25 +123,38 @@ func sound(key):
 	var audio=AudioStreamPlayer.new();audio.stream=sfx[key];audio.volume_db=-12;audio.pitch_scale=rng.randf_range(.96,1.04)
 	add_child(audio);audio.finished.connect(audio.queue_free);audio.play()
 
+func release_audio() -> Array:
+	var clips={}
+	for clip in sfx.values():
+		clips[clip.get_instance_id()]=weakref(clip)
+	sfx.clear()
+	for child in get_children():
+		if child is AudioStreamPlayer:
+			if child.stream!=null:
+				clips[child.stream.get_instance_id()]=weakref(child.stream)
+			child.stop()
+			child.stream=null
+			child.queue_free()
+	return clips.values()
+
 func end_session(status:int=0) -> void:
 	if ending_session:return
 	ending_session=true
 	set_physics_process(false)
 	set_process_unhandled_input(false)
-	for child in get_children():
-		if child is AudioStreamPlayer:
-			child.stop()
-			child.stream=null
-	# Stopped voices retire on the audio thread. Leave the main loop running
-	# across its mix callbacks so Godot can release the playback resources.
-	var mix_period=AudioServer.get_time_to_next_mix()+AudioServer.get_time_since_last_mix()
-	var drain_time=maxf(.02,4.*mix_period+AudioServer.get_output_latency())
-	await get_tree().create_timer(drain_time,true,false,true).timeout
+	# AudioServer retires stopped voices on the mixer thread. Wait for actual
+	# clip release even when export, rendering or a fast replay stalls the mixer.
+	var clips=release_audio()
+	var deadline=Time.get_ticks_msec()+2500
+	while clips.any(func(clip):return clip.get_ref()!=null) and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
 	get_tree().quit(status)
 
 func owns(which:String,id:int):
 	if id==0:return true
-	if which=="equipment":return profile.clears.has("0" if id==1 else "17")
+	if which=="equipment":
+		if id==3:return not profile.tide_records.is_empty()
+		return (id==1 and can_enter_high_tide(0)) or (id==2 and can_enter_high_tide(17))
 	for key in profile.clears:
 		if (id==1 and int(key)<10) or (id==2 and int(key)>=10):return true
 	return false
@@ -147,6 +174,10 @@ func toggle_mount():
 
 func route():return routes[site]
 func room():return routes[site].rooms[chamber]
+func can_enter_high_tide(id:int)->bool:
+	return id>=0 and id<routes.size() and int(profile.clears.get(str(id),0))>0
+func tide_record(id:int)->Dictionary:
+	return profile.tide_records.get(str(id),{"clears":0,"best_ms":0})
 func boss_phase_thresholds()->Array:return VAELORA_PHASES if site==17 else BOSS_PHASES
 func boss_actor():
 	for e in enemies:
@@ -154,6 +185,7 @@ func boss_actor():
 	return {}
 
 func reset_stage(asset):
+	tide_wave.reset(high_tide and chamber>0)
 	selected_enemy={};pick_shapes.clear();target_plate.refresh()
 	hud.close();hazards.clear();bolts.clear();meteors.clear();magic.clear();dragon_pass={}
 	hud.toast("",0)
@@ -181,6 +213,7 @@ func animate(figure,clip):
 	var a=figure.get_node_or_null("Animator")
 	if a and a.has_animation(clip) and (a.current_animation!=clip or not a.is_playing()):a.play(clip,.11)
 func city():
+	high_tide=false
 	town=true;riding=false;hp=320.;mana=100.;charge=100.
 	reset_stage("lysmer")
 	var places=[Vector2(-9,-1),Vector2(-5,-3),Vector2(6,-1.7),Vector2(9,2),Vector2(-9,5.7),Vector2(4,5.9),Vector2(-3,6.1),Vector2(8,5.1),Vector2(2,-2.5),Vector2(-6,2.2),Vector2(-12.2,2.8),Vector2(12,1)]
@@ -190,8 +223,11 @@ func city():
 		if i in [0,2,3]:
 			a.mount=[0,2,3].find(i);var beast=world.instance("mount%d"%a.mount);a.node.add_child(beast);a.figure.position.y=1.02;animate(beast,"idle")
 		travelers.append(a)
-func join(id):
+func join(id:int,high_tide_requested:bool=false):
 	if id<0 or id>=routes.size():return
+	if high_tide_requested and not can_enter_high_tide(id):return
+	high_tide=high_tide_requested
+	run_finished=false
 	site=id;chamber=0;town=false;riding=false;run_clock=0.;hp=320.;mana=100.;charge=100.;potions=2
 	cooldowns.fill(0.);enter_room()
 func enter_room():
@@ -379,9 +415,14 @@ func cast(slot:int):
 			sound("bolt")
 		2:
 			magic.frost(target_pos);sound("frost")
+			var recharged=false
 			for e in enemies:
 				if e.hp>0 and e.node.position.distance_to(target_pos)<3.4:
 					e.frozen=.5 if e.boss else 1.65;e.mark=3.5;hit(e,47)
+					if profile.focus==3 and cooldowns[6]>0:
+						cooldowns[6]=0.
+						recharged=true
+			if recharged:hud.toast("Tideglass Prism   ·   Mist Step ready",1.3)
 		3:
 			magic.ring(target_pos,3.25,magic.palette.star,.63)
 			var body=magic.group(.70);body.position=target_pos+Vector3(-1.1,7.2,-.4);magic.shard(body,Vector3.ZERO,.78,.26,magic.palette.star,-.3)
@@ -551,6 +592,7 @@ func toll_escape(h, position: Vector3, goal: Vector3) -> Vector3:
 	return escape
 
 func fight(dt):
+	if run_finished:return
 	for i in range(bolts.size()-1,-1,-1):
 		var b=bolts[i];b.time-=dt
 		if b.target.hp>0:b.last=b.target.node.position+Vector3.UP*.79
@@ -602,8 +644,14 @@ func fight(dt):
 					goal=a.node.position+cross*(1 if lateral>=0 else -1)*(h.r+.55-absf(lateral));break
 			elif h.kind!="tide" and offset.length()<h.r and (h.kind!="bell" or offset.length()>h.r*.48):
 				goal=h.pos if h.kind=="bell" else h.pos+(offset.normalized() if offset.length()>.05 else Vector3.RIGHT)*(h.r+.4);break
-		if a.cast<=0 or evading_toll:move_actor(a,goal,3.2,dt)
-		if not evading_toll and a.wait<=0 and a.node.position.distance_to(foe.node.position)<14:
+		var evading=evading_toll
+		if high_tide:
+			var safe:Vector3=tide_wave.steer(self,a,goal)
+			if not safe.is_equal_approx(goal):
+				goal=safe
+				evading=evading or a.node.position.distance_squared_to(goal)>.015
+		if a.cast<=0 or evading:move_actor(a,goal,3.2,dt)
+		if not evading and a.wait<=0 and a.node.position.distance_to(foe.node.position)<14:
 			face(a.node,foe.node.position-a.node.position);animate(a.figure,"cast");a.cast=.45;a.wait=[1.43,2.1,1.31,1.53][a.slot]
 			var weak={"node":player,"hp":hp,"max_hp":320.}
 			if a.slot==1:
@@ -628,18 +676,36 @@ func fight(dt):
 		move_actor(e,goal,1.45 if e.boss else 2.04,dt)
 		if e.wait<=0:telegraph(e)
 	hazards_step(dt)
+	if high_tide:tide_wave.step(self,dt)
 	if hp<=0:
 		cancel_toll_counter()
+		run_finished=true
 		reward_note="Your discoveries are safe. Regroup in Lysmer or try the expedition again.";hud.open("result");return
 	if nearest(player.position,enemies).is_empty():
 		end_clock+=dt
 		if end_clock>1.0:
 			if chamber+1<route().rooms.size():chamber+=1;mana=minf(100,mana+26);enter_room()
 			else:
-				var first=not profile.clears.has(str(site));profile.clears[str(site)]=int(profile.clears.get(str(site),0))+1
-				reward_note="Victory in %d seconds.   •   %d of 18 expeditions cleared."%[roundi(run_clock),profile.clears.size()]
-				if first and site in [0,17]:reward_note+="\nRecovered "+FOCI[1 if site==0 else 2]+". Equip it in Lysmer."
+				run_finished=true
+				record_victory()
 				save();sound("chime");hud.open("result")
+
+func record_victory():
+	if high_tide:
+		var record=tide_record(site)
+		var elapsed=maxi(1,roundi(run_clock*1000.))
+		var previous:int=record.best_ms
+		reward_note=""
+		if not owns("equipment",3):reward_note="Recovered Tideglass Prism. Equip it in Lysmer."
+		elif previous>0 and elapsed<previous:reward_note="New personal best"
+		profile.tide_records[str(site)]={"clears":int(record.clears)+1,"best_ms":elapsed if previous==0 else mini(elapsed,previous)}
+		return
+	var first=not can_enter_high_tide(site)
+	profile.clears[str(site)]=int(profile.clears.get(str(site),0))+1
+	reward_note="Victory in %d seconds.   •   %d of 18 expeditions cleared."%[roundi(run_clock),profile.clears.size()]
+	if first:
+		reward_note+="\nHigh Tide unlocked for this expedition."
+		if site in [0,17]:reward_note+="\nRecovered "+FOCI[1 if site==0 else 2]+". Equip it in Lysmer."
 
 func test_game():
 	var trial=load("res://tests/trial.gd").new();add_child(trial);trial.run(self)

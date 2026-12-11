@@ -3,6 +3,7 @@ extends Control
 const WIZARDS = preload("res://art/wizards.webp")
 const MOUNTS = preload("res://art/abyss.webp")
 const JOURNAL = preload("res://art/expedition_journal.png")
+const FOCUS_ART = preload("res://art/arcane_foci.png")
 const INK = Color("#0c1116")
 const EDGE = Color("#817e70")
 const HIGHLIGHT = Color("#baab8a")
@@ -16,6 +17,7 @@ var items = []
 var dock_width := 0.0
 var wizard_look = -1
 var mount_type = -1
+var focus_id = -1
 var hero_name = ""
 var showing = false
 
@@ -65,17 +67,20 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
 func refresh():
 	var look = int(game.profile.look)
 	var mount = int(game.profile.mount)
+	var focus = int(game.profile.focus)
 	var name_now = str(game.profile.hero_name)
-	if look==wizard_look and mount==mount_type and name_now==hero_name:return
+	if look==wizard_look and mount==mount_type and focus==focus_id and name_now==hero_name:return
 	wizard_look=look
 	mount_type=mount
+	focus_id=focus
 	hero_name=name_now
 	var wizard_tile = Vector2((look%3)*512.,floori(look/3.)*512.)
 	items[1].art=WIZARDS
 	items[1].region=Rect2(wizard_tile+Vector2(185,0),Vector2(223,223))
-	# The actual staff of the selected Wizard supplies the equipment miniature.
-	items[2].art=WIZARDS
-	items[2].region=Rect2(wizard_tile+Vector2(330,0),Vector2(148,148))
+	var cell=Vector2(FOCUS_ART.get_size())*.5
+	items[2].art=FOCUS_ART
+	items[2].region=Rect2(cell*Vector2(focus%2,floori(focus/2.0)),cell)
+	items[2].tooltip_text="Equipment  [I]\nEquipped: "+game.FOCI[focus]
 	items[3].art=MOUNTS
 	items[3].region=Rect2(Vector2((mount%3)*512.+170.,16.),Vector2(305,305))
 	for item in items:item.queue_redraw()

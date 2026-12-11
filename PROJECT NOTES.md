@@ -1,5 +1,19 @@
 # Aetheria · Project notes
 
+## 11 December 2026 — High Tide and the Tideglass Prism
+
+Each Standard expedition victory unlocks an optional High Tide replay of that destination. Existing saves qualify from their recorded clears. The Expedition Journal shows the mode, its reward, the number of High Tide victories and the fastest clear for the selected destination. A defeat or abandoned run grants no reward. Retry preserves the selected mode. Clear times count active simulation time and exclude pauses.
+
+High Tide adds a moving wall of seawater to the existing encounters. Silver seams mark a 3.3-meter opening for 2.15 seconds before the crest travels across the floor. The opening stays in place after the warning and can be reached on foot. Each wave can hit an exposed Wizard once for 38 health. Mist Step can evade contact. The four companions steer toward the opening while live boss attacks continue. The surge reverses direction across the expedition. The water and its foam are animated 3D geometry with a native spatial shader. Two original synthesized water cues accompany the warning and the break.
+
+The first High Tide victory awards the Tideglass Prism. Equipping it in Lysmer makes a successful Frostbind hit recharge Mist Step. The four foci have original inventory portraits, acquisition hints and an equipment comparison. The harbor dock and spell tooltips reflect the equipped item. Existing saves retain their Wizard, foci, mounts and Standard progress.
+
+The exported Windows build completed all 18 Standard expeditions and all 18 High Tide expeditions, with 48 loaded chambers in each mode. A live wave crossed the arena in every High Tide run. The deterministic suite also exercised exposed and safe crossings, a reversed surge, pause, failure, retry, unlocks, older saves, best-time replacement and the actual Frostbind-to-Mist Step recharge. The five-position evasion probe placed the party at both walls and three interior points. The equipment panel, warning, moving wave, journal and result were inspected in the native 1920 × 1080 render.
+
+A separate real-time High Tide sample inside the Bell Diver encounter recorded 421 frames over 7.014 seconds at a reported 2560 × 1440 on the GTX 1650 with V-Sync on. The mean was 60.0 FPS, the median frame interval was 16.66 ms and the 95th percentile was 17.36 ms. This measures a short section of one encounter in Vulkan Forward+ with hardware ray tracing off. RTX 4080 performance and hardware-ray-traced output remain unverified. High Tide currently has one shared environmental modifier and one new equipment reward.
+
+The portable Windows archive is 80,834,821 bytes with SHA-256 `67078fa97ad287e8a8e1f7045a9da49c4f8ba3e69927298148bafafbd9622eea`.
+
 ## 11 December 2026 — The Bell Diver and the PC interface
 
 The last chamber of The Drowned Belfry now opens onto the sounding court. A broken bronze bell hangs above stepped quays, where cold window light catches patches of water on the paving. The Bell Diver carries a smaller bell over its slate-colored shell. Its asymmetric claws, articulated legs and calcified barnacles are modeled in 3D. A new original chitin texture follows each moving limb.

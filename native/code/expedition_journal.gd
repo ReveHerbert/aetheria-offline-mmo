@@ -11,6 +11,7 @@ const PEWTER = Color("#a8b8bf")
 const SILVER = Color("#d3c4a4")
 
 var selected_id := 0
+var selected_high_tide := false
 var _category := -1
 var _last := {0:0,10:10}
 var _scroll_positions := {}
@@ -22,6 +23,8 @@ var _dungeons := Button.new()
 var _raids := Button.new()
 var _close := Button.new()
 var _enter := Button.new()
+var _tide_toggle := CheckButton.new()
+var _tide_hint: Label
 var _art := TextureRect.new()
 var _hero := PanelContainer.new()
 var _destination: Label
@@ -77,18 +80,29 @@ func setup(hud) -> void:
 	var encounters := _text(subhead,"Encounters",19,true)
 	encounters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_record = _text(subhead,"",15,false,PEWTER)
+	_record.name = "HighTideRecord"
 	_encounters.add_theme_constant_override("separation", 2)
 	report.add_child(_encounters)
 	_rewards = _text(report,"",15,false,SILVER)
 	_rewards.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_rule(right)
+	var mode := _horizontal(right,12)
+	_button(_tide_toggle,"HighTideToggle","High Tide",Callable())
+	_tide_toggle.custom_minimum_size.x = 143
+	_tide_toggle.add_theme_stylebox_override("disabled",_surface("#111920","#35434c",7))
+	_tide_toggle.add_theme_color_override("font_disabled_color",Color("#86959d"))
+	_tide_toggle.toggled.connect(_set_high_tide)
+	mode.add_child(_tide_toggle)
+	_tide_hint = _text(mode,"",16,false,PEWTER)
+	_tide_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tide_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var foot := _horizontal(right,12)
-	var party := _text(foot,"Offline party of 5\nYour Wizard and four AI companions",16,false,PEWTER)
+	var party := _text(foot,"Your Wizard and four AI companions",16,false,PEWTER)
 	party.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(_enter,"EnterExpedition","Enter dungeon",_enter_expedition,true)
 	_enter.custom_minimum_size.x = 176
 	foot.add_child(_enter)
-	var stops := [_dungeons,_raids,_list,_enter,_close]
+	var stops := [_dungeons,_raids,_list,_tide_toggle,_enter,_close]
 	for i in stops.size():
 		stops[i].focus_next = stops[i].get_path_to(stops[(i+1)%stops.size()])
 		stops[i].focus_previous = stops[i].get_path_to(stops[posmod(i-1,stops.size())])
@@ -149,7 +163,7 @@ func _button(button: Button, key: String, caption: String, action: Callable, pri
 	button.add_theme_stylebox_override("hover",_surface("#293d46","#99aab0",7))
 	button.add_theme_stylebox_override("pressed",_surface("#34414a","#b2ac98",7))
 	button.add_theme_stylebox_override("focus",_focus_frame())
-	button.pressed.connect(action)
+	if action.is_valid(): button.pressed.connect(action)
 
 func _setup_list(parent: Control) -> void:
 	_list.name = "Destinations"
@@ -220,7 +234,7 @@ func _fit_window() -> void:
 	_hud.modal.offset_top = -extent.y*.5
 	_hud.modal.offset_right = extent.x*.5
 	_hud.modal.offset_bottom = extent.y*.5
-	_hero.custom_minimum_size.y = clampf(extent.y-410,148,280)
+	_hero.custom_minimum_size.y = clampf(extent.y-454,135,238)
 
 func select_category(start: int) -> void:
 	if start not in [0,10]: return
@@ -269,6 +283,15 @@ func _clear_record(count: int) -> String:
 	if count==0: return "Awaiting first clear"
 	return "%d clear%s" % [count,"" if count==1 else "s"]
 
+static func format_clear_time(ms: int) -> String:
+	var seconds := floori(maxi(0,ms)/1000.0)
+	return "%d:%02d.%02d" % [seconds/60,seconds%60,(maxi(0,ms)%1000)/10]
+
+func _set_high_tide(requested: bool) -> void:
+	selected_high_tide = requested and _game.can_enter_high_tide(selected_id)
+	_tide_toggle.set_pressed_no_signal(selected_high_tide)
+	_update_mode()
+
 func _room_name(room: Dictionary) -> String:
 	var boss := String(room.get("name",""))
 	if not boss.is_empty(): return boss
@@ -283,17 +306,16 @@ func _room_name(room: Dictionary) -> String:
 	return "  ·  ".join(names)
 
 func _show_destination(id: int) -> void:
+	if id != selected_id:
+		selected_high_tide = false
 	selected_id = id
 	_last[_category] = id
 	_hud.selection = id
 	var route: Dictionary = _game.routes[id]
 	var rooms: Array = route.rooms
-	var clears := int(_game.profile.clears.get(str(id),0))
 	_art.texture = _plates[int(rooms[0].map)]
 	_destination.text = route.name
-	_kind.text = "%s   ·   %d %s" % ["RAID" if id>=10 else "DUNGEON",rooms.size(),"CHAMBER" if rooms.size()==1 else "CHAMBERS"]
 	_lore.text = route.lore
-	_record.text = _clear_record(clears)
 	for old in _encounters.get_children():
 		_encounters.remove_child(old)
 		old.queue_free()
@@ -304,6 +326,33 @@ func _show_destination(id: int) -> void:
 		var foe := _text(row,_room_name(rooms[i]),17,false,Color("#eee6d4") if rooms[i].has("name") else PARCHMENT)
 		foe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		foe.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tide_toggle.disabled = not _game.can_enter_high_tide(id)
+	_list.focus_next = _list.get_path_to(_enter if _tide_toggle.disabled else _tide_toggle)
+	_enter.focus_previous = _enter.get_path_to(_list if _tide_toggle.disabled else _tide_toggle)
+	_set_high_tide(selected_high_tide)
+	_details.scroll_vertical = 0
+
+func _update_mode() -> void:
+	var id := selected_id
+	var raid := id >= 10
+	var rooms: int = _game.routes[id].rooms.size()
+	var clears := int(_game.profile.clears.get(str(id),0))
+	var category := "RAID" if raid else "DUNGEON"
+	if selected_high_tide: category += "   ·   HIGH TIDE"
+	_kind.text = "%s   ·   %d %s" % [category,rooms,"CHAMBER" if rooms==1 else "CHAMBERS"]
+	_tide_hint.text = "Clear this expedition on Standard to unlock." if _tide_toggle.disabled else "Reach the break in each crossing wave."
+	_tide_toggle.tooltip_text = _tide_hint.text
+	if selected_high_tide:
+		var record: Dictionary = _game.tide_record(id)
+		var victories := int(record.get("clears",0))
+		_record.text = "Best  %s   ·   %s" % [format_clear_time(int(record.best_ms)),_clear_record(victories)] if victories>0 else "Awaiting first High Tide clear"
+		var recovered: bool = _game.owns("equipment",3)
+		_rewards.text = "Recovered focus   Tideglass Prism" if recovered else "First High Tide victory   ·   Tideglass Prism"
+		_rewards.text += "\nFrostbind recharges Mist Step when it hits an enemy."
+		_rewards.visible = true
+		_enter.text = "Enter High Tide"
+		return
+	_record.text = _clear_record(clears)
 	var spoils := PackedStringArray()
 	if id in [0,17]:
 		var focus: String = _game.FOCI[1 if id==0 else 2]
@@ -314,10 +363,9 @@ func _show_destination(id: int) -> void:
 	_rewards.text = "    ·    ".join(spoils)
 	_rewards.visible = not spoils.is_empty()
 	_enter.text = "Enter raid" if id>=10 else "Enter dungeon"
-	_details.scroll_vertical = 0
 
 func _enter_expedition() -> void:
-	if _hud.page=="finder": _game.join(selected_id)
+	if _hud.page=="finder": _game.join(selected_id,selected_high_tide and _game.can_enter_high_tide(selected_id))
 
 func _close_journal() -> void:
 	_hud.close()

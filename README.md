@@ -38,6 +38,14 @@ The Expedition Journal lists the encounters, clears and first-clear rewards for 
 
 ![The Drowned Belfry in the Expedition Journal](Previews/Native-Expedition-Journal.png)
 
+### High Tide
+
+Clear an expedition on Standard to unlock **High Tide** for that destination. Select it in the journal to replay the same encounters while a wall of seawater crosses the arena. When you hear the water draw back, look for the two silver seams on the floor. Step between them to let the crest pass on either side. The next wave comes from the opposite direction. Your companions also seek the opening.
+
+Your first High Tide victory awards the **Tideglass Prism**. Press **I** in Lysmer to compare it with your current focus and equip it. When you wear the Prism, a Frostbind hit recharges Mist Step, letting you dodge, cast **2**, and dodge again. The journal tracks your fastest clear separately for each expedition. Your existing victories unlock the corresponding High Tide runs.
+
+![A wave crossing the arena during a High Tide expedition](Previews/Native-High-Tide-Crossing.png)
+
 ## Graphics
 
 The native renderer uses Godot Forward+ and Vulkan. Open **Esc → Graphics** to see the active GPU and enable hardware ray tracing on supported drivers. The Windows build was exercised on a GTX 1650 with ray tracing off. RTX 4080 performance and the hardware-traced image still need verification on a compatible device.

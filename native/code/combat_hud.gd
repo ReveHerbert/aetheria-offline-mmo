@@ -12,7 +12,7 @@ const BINDINGS = ["1", "2", "3", "4", "5", "Space", "H"]
 const DESCRIPTIONS = [
 	"Launch a starbolt. Hold the key to keep casting.",
 	"Freeze and mark enemies around the target.",
-	"Call down a star at the target's position.",
+	"Call down a star at the target's position. Shatter a Frostbind mark for extra damage.",
 	"Send lightning through nearby enemies.",
 	"Summon Aurel for a flyby. Damage builds Dragonsong charge.",
 	"Evade in your direction of travel.",
@@ -26,6 +26,7 @@ var globes = []
 var spells = []
 var boss = {}
 var active_tell = {}
+var tooltip_focus = -1
 
 func place(control: Control, anchor_x: float, anchor_y: float, rect: Rect2):
 	add_child(control)
@@ -69,15 +70,24 @@ func setup(realm, heading: Font, body: Font):
 			var id = 4 if i == 5 else 6
 			cell.art = UTILITY_ICONS
 			cell.region = Rect2((id%4)*w, floori(id/4.)*h, w, h)
-		cell.tooltip_text = game.SPELLS[i] + "  [" + cell.binding + "]\n" + DESCRIPTIONS[i]
-		if game.SPELL_COSTS[i+1] > 0:
-			cell.tooltip_text += "\n%d mana" % game.SPELL_COSTS[i+1]
 		cell.focus_mode = Control.FOCUS_NONE
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		cell.pressed.connect(game.cast.bind(i+1))
 		spells.append(cell)
+	refresh_tooltips()
+
+func refresh_tooltips():
+	tooltip_focus=game.profile.focus
+	var attuned_spell:int=[0,3,2,1][tooltip_focus]
+	for i in spells.size():
+		var details=PackedStringArray([game.SPELLS[i]+"  ["+BINDINGS[i]+"]",DESCRIPTIONS[i]])
+		if game.SPELL_COSTS[i+1]>0:details.append("%d mana"%game.SPELL_COSTS[i+1])
+		if i==attuned_spell:
+			details.append(game.FOCI[tooltip_focus]+"   ·   "+game.FOCUS_EFFECT[tooltip_focus])
+		spells[i].tooltip_text="\n".join(details)
 
 func refresh():
+	if tooltip_focus!=game.profile.focus:refresh_tooltips()
 	globes[0].set_value(game.hp, 320.)
 	globes[1].set_value(game.mana, 100.)
 	for i in spells.size():
@@ -170,8 +180,11 @@ func draw_party():
 func draw_location():
 	var right = size.x-27.
 	lettering(title_font,Vector2(right-295.,34.),295.,game.route().name,19,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
-	lettering(body_font,Vector2(right-240.,55.),240.,"Chamber %d of %d" % [game.chamber+1,game.route().rooms.size()],15,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
+	var chamber="Chamber %d of %d" % [game.chamber+1,game.route().rooms.size()]
+	lettering(body_font,Vector2(right-250.,55.),250.,("High Tide   ·   " if game.high_tide else "")+chamber,15,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(right-97.,65.),Vector2(right,65.),Color("#9d907378"),1.)
+	if game.high_tide and game.tide_wave.phase==&"warning":
+		lettering(body_font,Vector2(right-250.,87.),250.,"Incoming surge   %.1f s" % game.tide_wave.remaining,17,Color("#c6e5e9"),HORIZONTAL_ALIGNMENT_RIGHT)
 
 func draw_boss():
 	var half = clampf((size.x-740.)*.5,163.,257.)

@@ -177,8 +177,8 @@ func bell_trial():
 
 func run(game):
 	g=game
-	if "--bell-frames" in OS.get_cmdline_user_args():
-		await measure_belfry()
+	if "--bell-frames" in OS.get_cmdline_user_args() or "--tide-frames" in OS.get_cmdline_user_args():
+		await measure_belfry("--tide-frames" in OS.get_cmdline_user_args())
 		return
 	g.set_physics_process(false)
 	if "--target-qa" in OS.get_cmdline_user_args():
@@ -190,7 +190,14 @@ func run(game):
 	step(4);await snap("Lysmer")
 	key(KEY_C);check(g.hud.page=="wizard","Appearance");g.equip("wizard",5);g.hud.close()
 	key(KEY_M);check(g.riding,"Mount");key(KEY_M)
-	key(KEY_I);check(g.hud.page=="equipment" and not g.owns("equipment",1),"Starting inventory");g.hud.close()
+	key(KEY_I);check(g.hud.page=="equipment" and not g.owns("equipment",1),"Starting inventory")
+	var inventory=g.hud.modal.find_child("FocusReliquary",true,false)
+	inventory.inspect_focus(3)
+	var equip_button=inventory.find_child("EquipFocus",true,false)
+	check(equip_button.disabled and g.profile.focus==0 and inventory.find_child("FocusName",true,false).text=="Tideglass Prism","Inspecting a locked focus")
+	g.hud.close()
+	g.join(0,true)
+	check(g.town and not g.high_tide,"Direct challenge entry requires a standard victory")
 	var destination=g.world.ground_point(get_viewport().get_visible_rect().size*.54)
 	if destination!=null:
 		var click=InputEventMouseButton.new();click.button_index=MOUSE_BUTTON_RIGHT;click.pressed=true;click.position=get_viewport().get_visible_rect().size*.54
@@ -198,6 +205,7 @@ func run(game):
 	key(KEY_J);check(g.hud.page=="finder","Group finder")
 	var journal=g.hud.modal.find_child("ExpeditionJournal",true,false)
 	check(journal!=null,"Expedition journal present")
+	check(journal.find_child("HighTideToggle",true,false).disabled and not journal.selected_high_tide,"Fresh route is Standard")
 	await snap("Expedition-Journal")
 	journal.find_child("RaidTab",true,false).pressed.emit()
 	check(journal.find_child("Destinations",true,false).item_count==8,"Eight raid destinations")
@@ -221,19 +229,65 @@ func run(game):
 	await bell_trial()
 	g.join(17);step(76);check(g.enemies.size()==1 and g.hazards.any(func(h):return h.kind=="breath"),"Vaelora breath")
 	await snap("Vaelora-Inhale");step(58);await snap("Vaelora-White-Breath")
-	var routes_cleared=[]
-	var rooms_checked=0
-	for id in range(18):
-		g.join(id)
+	var standard=await clear_expeditions(false)
+	g.city();g.equip("equipment",1);check(g.profile.focus==1 and g.owns("equipment",2),"Foci recovered and equipped")
+	await high_tide_trial()
+	var challenges=await clear_expeditions(true)
+	g.city()
+	g.hud.open("equipment")
+	inventory=g.hud.modal.find_child("FocusReliquary",true,false)
+	inventory.inspect_focus(3)
+	check(not inventory.find_child("EquipFocus",true,false).disabled and g.profile.focus==1,"Earned focus can be compared before equipping")
+	await snap("Tideglass-Prism")
+	inventory.find_child("EquipFocus",true,false).pressed.emit()
+	check(g.profile.focus==3,"Tideglass Prism equipped from its comparison panel")
+	g.hud.close()
+	g.join(17,true)
+	g.cast(6)
+	step(13)
+	check("Tideglass Prism" in g.hud.fight_hud.spells[1].tooltip_text,"Frostbind tooltip reflects equipped focus")
+	check(g.cooldowns[6]>0,"Mist Step spent")
+	g.cast(2)
+	check(g.cooldowns[6]==0,"Tideglass Prism recharges Mist Step on a Frostbind hit")
+	g.cooldowns[6]=1.5
+	g.cast(2)
+	check(g.cooldowns[6]==1.5,"A rejected Frostbind does not recharge Mist Step")
+	g.city()
+	if not g.save_path.begins_with("user://"):
+		g.profile.focus=0;g.profile.look=0;g.profile.tide_records={};g.load_profile()
+		check(g.profile.focus==3 and g.profile.look==5 and g.profile.clears.size()==18 and g.profile.tide_records.size()==18,"Saved Wizard and High Tide records restored")
+		legacy_profile_trial()
+	check_tide_records()
+	g.hud.open("settings");check(g.hud.page=="settings","Graphics menu")
+	var scale_picker=g.hud.modal.find_child("CombatHudSize",true,false)
+	scale_picker.item_selected.emit(2)
+	check(is_equal_approx(g.hud.fight_hud.scale.x,1.15),"Large combat HUD")
+	scale_picker.item_selected.emit(1);g.hud.close()
+	g.join(17);g.hp=0;step(1);check(g.hud.page=="result","Defeat")
+	g.join(17);check(g.hp==320 and g.enemies.size()==1,"Retry")
+	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
+	g.end_session(0 if errors.is_empty() else 1)
+
+func clear_expeditions(challenge:bool)->Dictionary:
+	var cleared=[]
+	var rooms=0
+	var routes_with_crossing=[]
+	for id in g.routes.size():
+		g.join(id,challenge)
+		check(g.high_tide==challenge,"Expedition mode %d"%id)
 		var verified_chamber=-1
 		for frame in range(16000):
 			if g.hud.page=="result":break
 			if g.chamber!=verified_chamber:
 				verified_chamber=g.chamber
-				var scene_ok=is_instance_valid(g.world.stage) and g.world.stage.is_inside_tree() and g.world.stage.get_child_count()>0
-				check(scene_ok,"Playable environment loaded in %d, chamber %d"%[id,g.chamber+1])
-				if not scene_ok:break
-				rooms_checked+=1
+				var ok=is_instance_valid(g.world.stage) and g.world.stage.is_inside_tree() and g.world.stage.get_child_count()>0
+				check(ok,"Playable environment %d, chamber %d"%[id,g.chamber+1])
+				if not ok:break
+				rooms+=1
+			if challenge and g.tide_wave.phase!=&"idle":
+				g.walk_target=Vector3(g.tide_wave.gap_x,0,g.player.position.z)
+				if g.tide_wave.phase==&"crossing" and id not in routes_with_crossing:
+					routes_with_crossing.append(id)
 			g.held_basic=true
 			if frame%35==0:
 				if g.mana>66:g.cast(2);g.cast(3)
@@ -242,24 +296,97 @@ func run(game):
 				if g.hp<175:g.cast(7)
 			g._physics_process(1./60)
 			if frame%60==0:await get_tree().process_frame
-		check(g.hud.page=="result" and g.hp>0,"Expedition %d"%id)
-		if g.hp>0 and g.hud.page=="result":routes_cleared.append(id)
-	g.city();g.equip("equipment",1);check(g.profile.focus==1 and g.owns("equipment",2),"Foci recovered and equipped")
-	if not g.save_path.begins_with("user://"):
-		g.profile.focus=0;g.profile.look=0;g.load_profile()
-		check(g.profile.focus==1 and g.profile.look==5 and g.profile.clears.size()==18,"Saved Wizard restored")
-	g.hud.open("settings");check(g.hud.page=="settings","Graphics menu")
-	var scale_picker=g.hud.modal.find_child("CombatHudSize",true,false)
-	scale_picker.item_selected.emit(2)
-	check(is_equal_approx(g.hud.fight_hud.scale.x,1.15),"Large combat HUD")
-	scale_picker.item_selected.emit(1);g.hud.close()
-	g.join(17);g.hp=0;step(1);check(g.hud.page=="result","Defeat")
-	g.join(17);check(g.hp==320 and g.enemies.size()==1,"Retry")
-	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":routes_cleared,"rooms_checked":rooms_checked,"captures":captured,"failures":errors}))
-	g.end_session(0 if errors.is_empty() else 1)
+		var victory=g.hud.page=="result" and g.hp>0
+		check(victory,"Expedition %d, challenge %s"%[id,challenge])
+		if not victory:continue
+		cleared.append(id)
+		if challenge:
+			var record=g.tide_record(id)
+			check(record.clears==1 and record.best_ms==roundi(g.run_clock*1000),"High Tide victory record %d"%id)
+			check(int(g.profile.clears[str(id)])==1,"Separate Standard record %d"%id)
+			g.fight(1.0/60)
+			check(g.tide_record(id).clears==1,"One reward per clear %d"%id)
+			if id==0:
+				check("Tideglass Prism" in g.reward_note,"First challenge awards Tideglass Prism")
+				await snap("High-Tide-Victory")
+	return {"routes":cleared,"rooms":rooms,"crossings":routes_with_crossing}
 
-func measure_belfry():
-	g.join(0)
+func high_tide_trial():
+	check(g.sfx.has("surge_draw") and g.sfx.has("surge_break"),"Both surge audio cues are in the build")
+	g.hud.open("finder")
+	var journal=g.hud.modal.find_child("ExpeditionJournal",true,false)
+	journal.select_destination(0)
+	var toggle=journal.find_child("HighTideToggle",true,false)
+	check(not toggle.disabled and not toggle.button_pressed,"Standard victory unlocks High Tide")
+	toggle.button_pressed=true
+	journal.select_destination(1)
+	check(not journal.selected_high_tide,"New destination starts on Standard")
+	journal.select_destination(0)
+	toggle.button_pressed=true
+	await snap("High-Tide-Journal")
+	journal.find_child("EnterExpedition",true,false).pressed.emit()
+	check(g.high_tide,"Journal enters the selected challenge")
+	var wave=g.tide_wave
+	g.player.position=Vector3(0,0,1.0)
+	for ally in g.companions:ally.wait=1000.
+	for e in g.enemies:e.wait=1000.
+	step(250)
+	check(wave.phase==&"warning" and wave.direction==1,"First surge gives advance warning")
+	var before:float=wave.remaining
+	key(KEY_ESCAPE);step(20)
+	check(is_equal_approx(wave.remaining,before),"Paused surge countdown")
+	key(KEY_ESCAPE)
+	g.hud.refresh(0)
+	await snap("High-Tide-Warning")
+	step(191)
+	await snap("High-Tide-Crossing")
+	step(91)
+	check(g.hp==320-wave.DAMAGE,"Standing outside the break takes one hit")
+	for i in 390:
+		if wave.wave_index==2:break
+		step(1)
+	check(wave.phase==&"warning" and wave.direction==-1,"Return surge reverses direction")
+	g.walk_target=Vector3(wave.gap_x,0,g.player.position.z)
+	step(302)
+	check(g.hp==320-wave.DAMAGE,"Walking through the return break avoids damage")
+	g.hp=0;step(1)
+	check(g.hud.page=="result" and not g.owns("equipment",3) and g.tide_record(0).clears==0,"Defeat grants no record or focus")
+	g.hud.modal.find_child("RetryExpedition",true,false).pressed.emit()
+	check(g.high_tide and g.hp==320 and wave.wave_index==0,"Retry resets the surge and keeps challenge mode")
+	g.city()
+	check(not g.high_tide and wave.phase==&"idle","Capital clears the challenge state")
+
+func legacy_profile_trial():
+	var backup=g.save_path
+	g.save_path=backup.get_base_dir().path_join("disposable-before-high-tide.cfg")
+	var legacy=ConfigFile.new()
+	legacy.set_value("wizard","clears",{"0":2,"17":1})
+	legacy.set_value("wizard","focus",2)
+	legacy.set_value("wizard","look",4)
+	check(legacy.save(g.save_path)==OK,"Created legacy save fixture")
+	g.load_profile()
+	check(g.profile.focus==2 and g.profile.look==4 and g.can_enter_high_tide(0) and not g.can_enter_high_tide(1),"Existing clears grant access and preserve legacy equipment")
+	check(g.tide_record(0).clears==0 and not g.owns("equipment",3),"Legacy saves start without High Tide rewards")
+	g.save_path=backup
+	g.load_profile()
+
+func check_tide_records():
+	var previous:int=g.tide_record(17).best_ms
+	for slower in [true,false]:
+		g.join(17,true)
+		# Put only the final blow on a controlled clock to exercise both PB paths.
+		g.run_clock=previous/1000.+4.0 if slower else previous/2000.
+		for enemy in g.enemies:g.hit(enemy,enemy.hp)
+		step(62)
+		var record=g.tide_record(17)
+		var expected=previous if slower else roundi(g.run_clock*1000)
+		check(record.clears==(2 if slower else 3) and record.best_ms==expected,"Faster time replaces best, slower time only adds a clear")
+		check(("personal best" in g.reward_note)==(not slower),"Personal best notice reflects actual improvement")
+	g.city()
+
+func measure_belfry(challenge:bool):
+	if challenge:g.profile.clears["0"]=1
+	g.join(0,challenge)
 	g.chamber=g.route().rooms.size()-1
 	g.enter_room()
 	g.walk_target=Vector3(.3,0,.4)
@@ -279,5 +406,5 @@ func measure_belfry():
 		"fps":snappedf(frame_ms.size()*1000000.0/(last-start),.1),
 		"median_ms":snappedf(frame_ms[frame_ms.size()/2],.01),
 		"p95_ms":snappedf(frame_ms[ceili(.95*frame_ms.size())-1],.01)}
-	print("BELL_FRAME_SAMPLE ",JSON.stringify(sample))
+	print("HIGH_TIDE_FRAME_SAMPLE " if challenge else "BELL_FRAME_SAMPLE ",JSON.stringify(sample))
 	g.end_session()

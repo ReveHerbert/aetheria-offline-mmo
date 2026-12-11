@@ -4,6 +4,9 @@ Windows x64
 Keep Aetheria.exe and Aetheria.pck together. Launch Aetheria.exe.
 The game starts in Lysmer with your level 80 Wizard.
 Press J to choose an expedition. Four AI Wizards join you immediately.
+Finish a destination on Standard to unlock its High Tide challenge in the journal.
+Stay between the silver seams as the wave passes. Your first High Tide victory
+awards the Tideglass Prism. Equip it in Lysmer to recharge Mist Step on a Frostbind hit.
 
 1  Starbolt        Hold to fire. Hits restore mana.
 2  Frostbind       Freeze and mark a group.

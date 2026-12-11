@@ -7,7 +7,6 @@ var modal:PanelContainer
 var harbor_dock
 var fight_hud
 var notice_label
-var portrait=preload("res://art/grimoire.webp")
 var letters=preload("res://art/cinzel.ttf")
 var words=preload("res://art/sourcesans3.ttf")
 var silver=Color("#d4dfe8")
@@ -109,9 +108,10 @@ func open(which:String):
 			picker.item_selected.connect(set_combat_scale)
 			sizes.add_child(picker)
 		"result":
-			content.add_child(label("Expedition complete" if game.hp>0 else "The party has fallen",32,true))
-			paragraph(content,game.route().name,26);paragraph(content,game.reward_note)
-			content.add_child(button("Return to Lysmer",game.city));content.add_child(button("Enter again",func():game.join(game.site)));return
+			var result = preload("res://code/expedition_result.gd").new()
+			content.add_child(result)
+			result.setup(self)
+			return
 		"inspect":
 			var a=game.inspected;content.add_child(label(a.tag,31,true));paragraph(content,"Level 80 Wizard");paragraph(content,game.MOUNTS[a.mount] if a.mount>=0 else "Traveling on foot")
 		_:
@@ -127,12 +127,17 @@ func finder(content):
 	content.add_child(journal)
 	journal.setup(self)
 func character_menu(content,which):
-	var heading={"wizard":"The Wizard","equipment":"Arcane Foci","stable":"Stables"}[which]
+	if which=="equipment":
+		var reliquary=preload("res://code/focus_menu.gd").new()
+		content.add_child(reliquary)
+		reliquary.setup(self)
+		return
+	var heading="The Wizard" if which=="wizard" else "Stables"
 	content.add_child(label(heading,29,true))
 	var row=HBoxContainer.new();row.size_flags_vertical=Control.SIZE_EXPAND_FILL;row.add_theme_constant_override("separation",20);content.add_child(row)
-	var art=TextureRect.new();var list=game.LOOKS if which=="wizard" else game.MOUNTS if which=="stable" else game.FOCI
-	var selected=game.profile.look if which=="wizard" else game.profile.mount if which=="stable" else game.profile.focus
-	art.texture=atlas(preload("res://art/wizards.webp") if which=="wizard" else preload("res://art/abyss.webp") if which=="stable" else portrait,selected if which!="equipment" else [7,2,0][selected],3 if which!="equipment" else 4,2)
+	var art=TextureRect.new();var list=game.LOOKS if which=="wizard" else game.MOUNTS
+	var selected=game.profile.look if which=="wizard" else game.profile.mount
+	art.texture=atlas(preload("res://art/wizards.webp") if which=="wizard" else preload("res://art/abyss.webp"),selected,3,2)
 	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.custom_minimum_size=Vector2(236,245);row.add_child(art)
 	var choices=VBoxContainer.new();choices.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(choices)
 	if which=="wizard":
@@ -142,5 +147,4 @@ func character_menu(content,which):
 		var id=j;var owned=which=="wizard" or game.owns(which,j)
 		var b=button(("◆  " if selected==j else "")+list[j],func():game.equip(which,id);open(which))
 		b.disabled=not owned;choices.add_child(b)
-	if which=="equipment":paragraph(choices,game.FOCUS_EFFECT[selected]+"\nRecover Bellkeeper’s Silver in the Drowned Belfry and The Last Star from Vaelora.",16)
 	if which=="stable":choices.add_child(button("Dismount" if game.riding else "Ride",func():game.toggle_mount();close()))

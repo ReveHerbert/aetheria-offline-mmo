@@ -2,6 +2,12 @@
 
 The final art uses the built-in OpenAI image generation tool. This production set lives in `E:\Final Fantasy - Crystal Dominion\Aetheria\source\art`. All filenames below are relative to that folder unless otherwise specified. The game embeds the PNGs and separate font licenses at build time. The central artistic reference is `legion.png`, the creature sheet selected by the player. The gold winged title ornament, atmospheric particles, floor sigils, warning marks and interface are drawn in code.
 
+## Arcane foci
+
+The equipment panel reads four original relic portraits from `native/art/arcane_foci.png`. The built-in OpenAI image generator used this prompt.
+
+> A square 2 by 2 atlas of four original arcane relic inventory paintings for a severe gothic fantasy action RPG for adults. Exactly four separate square paintings, flush boundaries at the center both horizontally and vertically. Each relic is a single tangible museum-quality artifact from a cold maritime wizard order: physically believable aged metal, scratches, patina, hammered silver, restrained moon-blue reflections, shadowed neutral charcoal cloth or slate grounds, very close portrait, centered object, large silhouette readable in a tiny icon, beautiful realistic oil rendering. TOP LEFT: Pilgrim's Lens, a medieval oval smoky rock-crystal lens with a long pierced pewter handle on worn indigo cloth. TOP RIGHT: Bellkeeper's Silver, a heavy old two-pronged silver tuning fork engraved with wave scrolls hanging diagonally over a weathered foundry table. BOTTOM LEFT: The Last Star, a charcoal star-stone with luminous ice-white inclusions caught in a small open antique armillary cage, an orrery relic resting on a dark slab. BOTTOM RIGHT: Tideglass Prism, a single hewn triangular prism of storm-blue translucent sea glass held in a graceful pitch-dark silver talon bezel, tiny silver barnacles, a thin credible line of caustic light through the glass. Light parts separate the relic from the ground in every panel. No text, no labels, no numbers, no logos, no buttons, no interface, no outer frames or divisions, no neon, no cartoon, no crossover with any game IP. Four individual paintings to be cropped directly as game art.
+
 ## Bell Diver chitin
 
 The native model uses `native/art/bell_chitin.png` on its articulated shell, joints, claws and calcite deposits. The built-in OpenAI image generator produced the source texture using the following prompt.
