@@ -42,6 +42,12 @@ func setup() -> void:
 	add_child(revival)
 	revival.setup(get_parent())
 
+func raytracing_active() -> bool:
+	if not rt_supported or not is_instance_valid(rt_effect) or not rt_effect.enabled:
+		return false
+	var compositor = environment_node.compositor
+	return compositor != null and rt_effect in compositor.compositor_effects
+
 func set_raytracing(on:bool) -> bool:
 	if not rt_supported:return false
 	if on and not rt_effect:
@@ -54,7 +60,8 @@ func set_raytracing(on:bool) -> bool:
 	return true
 
 func instance(asset:String):
-	if not cached_scenes.has(asset):cached_scenes[asset]=load("res://assets/%s.scn"%asset)
+	if not cached_scenes.has(asset):
+		cached_scenes[asset]=preload("res://assets/glassvault.tscn") if asset=="glassvault" else load("res://assets/%s.scn"%asset)
 	chamber_assets[asset]=true
 	return cached_scenes[asset].instantiate()
 
@@ -75,21 +82,25 @@ func place(asset:String):
 			geometry.buffer=batch.get_meta("instance_buffer")
 			geometry.custom_aabb=AABB(Vector3(-32,-5,-25),Vector3(64,22,55))
 	var crypt = asset=="bellcrypt"
+	var vault = asset=="glassvault"
 	var env=environment_node.environment
 	env.fog_density=.0028 if asset=="lysmer" else .0045
-	env.ambient_light_energy=.42 if crypt else .61
-	env.volumetric_fog_enabled=crypt
-	if crypt:
-		env.volumetric_fog_density=.012
+	env.ambient_light_energy=.42 if crypt else .46 if vault else .61
+	env.volumetric_fog_enabled=crypt or vault
+	if crypt or vault:
+		env.volumetric_fog_density=.009 if vault else .012
 		env.volumetric_fog_albedo=Color("#96aebb")
 		env.volumetric_fog_length=39.0
 		env.volumetric_fog_anisotropy=.32
 		env.volumetric_fog_ambient_inject=.23
-		# High windows cast two overlapping pools across the water-worn slabs.
+	if crypt:
 		window_light(Vector3(-7.3,6.8,-7.8),Vector3(-2,0,.4),Color("#99c9e6"),5.8)
 		window_light(Vector3(3.2,7.3,-8.4),Vector3(5,0,.55),Color("#c1d9e3"),6.2)
+	if vault:
+		window_light(Vector3(-6,7,-8),Vector3(-1,0,0),Color("#a1c9d5"),5.4)
+		window_light(Vector3(5,7.6,-7.5),Vector3(3.4,0,-.2),Color("#c8d6cb"),6.2)
 	moon.rotation_degrees=Vector3(-41,-51,0) if crypt else Vector3(-53,-32,0)
-	moon.light_energy=1.5 if crypt else 2.1
+	moon.light_energy=1.5 if crypt else 1.41 if vault else 2.1
 	moon.light_volumetric_fog_energy=.26 if crypt else 1.0
 	sky_light.light_volumetric_fog_energy=.0
 

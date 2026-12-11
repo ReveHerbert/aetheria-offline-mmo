@@ -1,6 +1,7 @@
 extends VBoxContainer
 
 const MAP_ART = "res://art/expedition_journal.png"
+const GLASSWATER_PLATE = preload("res://art/glasswater_vault.png")
 const CREATURES = {
 	"C": ["Reef Warden", "Reef Wardens"], "J": ["Veil Medusa", "Veil Medusas"],
 	"S": ["Brine Serpent", "Brine Serpents"], "W": ["Ivory Wyrm", "Ivory Wyrms"],
@@ -255,7 +256,14 @@ func select_category(start: int) -> void:
 		var route: Dictionary = _game.routes[id]
 		var clears := int(_game.profile.clears.get(str(id),0))
 		var title: String = route.name + ("  ✓" if clears>0 else "")
-		var row := _list.add_item(title,_plates[int(route.rooms[0].map)])
+		var thumbnail = _plates[int(route.rooms[0].map)]
+		if id == 1:
+			thumbnail = AtlasTexture.new()
+			thumbnail.atlas = GLASSWATER_PLATE
+			var plate_size: Vector2 = GLASSWATER_PLATE.get_size()
+			thumbnail.region = Rect2(plate_size*Vector2(.47,.02),plate_size*Vector2(.47,.96))
+			thumbnail.filter_clip = true
+		var row := _list.add_item(title,thumbnail)
 		_list.set_item_tooltip(row,"%s\n%s"%[route.name,_clear_record(clears)])
 		if clears > 0: complete += 1
 	_tally.text = "%d of %d %s cleared" % [complete,end-start,"dungeons" if start==0 else "raids"]
@@ -313,9 +321,9 @@ func _show_destination(id: int) -> void:
 	_hud.selection = id
 	var route: Dictionary = _game.routes[id]
 	var rooms: Array = route.rooms
-	_art.texture = _plates[int(rooms[0].map)]
+	_art.texture = GLASSWATER_PLATE if id==1 else _plates[int(rooms[0].map)]
 	_destination.text = route.name
-	_lore.text = route.lore
+	_lore.text = "Velis keeps watch over the flooded observatory. Cast Frostbind when its pearl iris opens, or retreat beyond the circle before it strikes." if id==1 else route.lore
 	for old in _encounters.get_children():
 		_encounters.remove_child(old)
 		old.queue_free()

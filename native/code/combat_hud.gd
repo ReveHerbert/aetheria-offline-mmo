@@ -114,6 +114,9 @@ func refresh():
 			if hazard.e.node == boss.node and hazard.left > 0.:
 				active_tell = hazard
 				break
+	var open_eye: bool = active_tell.get("kind","")=="pearl_gaze" and active_tell.get("open",false)
+	var can_break: bool = open_eye and game.cooldowns[2]<=0. and game.mana>=game.SPELL_COSTS[2]
+	spells[1].set_opportunity(can_break)
 	queue_redraw()
 
 func lettering(font: Font, pos: Vector2, width: float, caption: String, height: int, color: Color, align=HORIZONTAL_ALIGNMENT_LEFT):
@@ -177,11 +180,17 @@ func draw_boss():
 	rhomb(Vector2(half+5.,52.),3.8,3.5,BRASS)
 	lettering(body_font,Vector2(-half+1.,76.),90.,"Phase "+["I","II","III"][boss.phase],15,SILVER)
 	lettering(body_font,Vector2(half-67.,76.),66.,"%d%%" % ceili(fraction*100.),15,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
-	var exposed_left = boss.get("shell_open_until",0.) - game.clock
+	var velis: bool = boss.get("velis",false)
+	var exposed_left = boss.get("exposed_until" if velis else "shell_open_until",0.) - game.clock
+	if velis and (exposed_left > 0. or active_tell.get("kind","")=="pearl_gaze"):
+		draw_pearl_cast(exposed_left)
+		draw_set_transform(Vector2.ZERO)
+		return
 	if exposed_left > 0. or not active_tell.is_empty():
 		var exposed = exposed_left > 0.
 		var left = exposed_left if exposed else active_tell.left
-		var fraction_left = left / (game.EXPOSED_SHELL_TIME if exposed else active_tell.max)
+		var exposure_time:float = game.GAZE_EXPOSED_TIME if velis else game.EXPOSED_SHELL_TIME
+		var fraction_left = left / (exposure_time if exposed else active_tell.max)
 		var progress = clampf(fraction_left if exposed else 1.-fraction_left,0.,1.)
 		var tint = Color("#a7d7d0") if exposed else Color("#e6bc9d")
 		var caption = "%s   %.1f s" % [boss.attack,ceilf(left*10.)/10.]
@@ -192,6 +201,42 @@ func draw_boss():
 			rhomb(Vector2(-82.,83.),2.5,2.5,tint)
 			rhomb(Vector2(82.,83.),2.5,2.5,tint)
 	draw_set_transform(Vector2.ZERO)
+
+func draw_pearl_cast(exposed_left: float):
+	var exposed := exposed_left > 0.
+	var opened: bool = exposed or active_tell.get("open",false)
+	var metal := Color("#b09a76")
+	var sea := Color("#a3cbc8")
+	var tint := sea if opened else metal
+	var frame := PackedVector2Array([Vector2(-122,76),Vector2(-115,69),Vector2(112,69),Vector2(122,79),Vector2(122,117),Vector2(115,124),Vector2(-114,124),Vector2(-122,116)])
+	draw_colored_polygon(frame,Color("#0c151bea"))
+	draw_polyline(frame+PackedVector2Array([frame[0]]),Color("#817b68bd"),1.,true)
+	# This lens shares its cast state with the 3D lids and bound spell.
+	var lens_center := Vector2(-103,86)
+	draw_arc(lens_center,9.,0.,TAU,32,tint.darkened(.24),1.2,true)
+	var height := 4.7 if opened else 1.2
+	var lens := PackedVector2Array([lens_center+Vector2(-7,0),lens_center+Vector2(-3,-height),lens_center+Vector2(3,-height),lens_center+Vector2(7,0),lens_center+Vector2(3,height),lens_center+Vector2(-3,height)])
+	draw_polyline(lens+PackedVector2Array([lens[0]]),tint,1.3,true)
+	if opened:
+		draw_circle(lens_center,1.7,tint)
+	var label := "Exposed Iris" if exposed else "Pearl Gaze"
+	var seconds:float = exposed_left if exposed else active_tell.left
+	lettering(title_font,Vector2(-84,90),144.,label,16,IVORY)
+	lettering(body_font,Vector2(62,90),49.,"%.1f s" % (ceilf(seconds*10.)/10.),16,tint,HORIZONTAL_ALIGNMENT_RIGHT)
+	var rail := Rect2(-109,98,220,4)
+	draw_rect(rail.grow(1.),Color("#4b5051"))
+	draw_rect(rail,SHADE)
+	var progress:float = seconds/game.GAZE_EXPOSED_TIME if exposed else 1.-seconds/game.GAZE_TIME
+	draw_rect(Rect2(rail.position,Vector2(rail.size.x*clampf(progress,0.,1.),4)),tint.darkened(.25))
+	if not exposed:
+		var latch:float = rail.position.x+rail.size.x*game.GAZE_OPEN_TIME_START/game.GAZE_TIME
+		draw_line(Vector2(latch,95),Vector2(latch,104),IVORY,1.)
+	var hint = "Iris sealed"
+	if exposed:
+		hint = "[3] Shatter the mark" if boss.mark>0. and game.cooldowns[3]<=0. and game.mana>=game.SPELL_COSTS[3] else "Gaze interrupted"
+	elif opened:
+		hint = "[2] Frostbind to interrupt" if spells[1].opportunity else "Leave the circle"
+	lettering(body_font,Vector2(-109,119),220.,hint,15,sea if opened else SILVER,HORIZONTAL_ALIGNMENT_CENTER)
 
 class SpellKey extends BaseButton:
 	var lettering: Font
@@ -205,6 +250,12 @@ class SpellKey extends BaseButton:
 	var unavailable = false
 	var charge = -1
 	var count = -1
+	var opportunity := false
+
+	func set_opportunity(on: bool):
+		if opportunity != on:
+			opportunity = on
+			queue_redraw()
 
 	func _ready():
 		mouse_entered.connect(queue_redraw)
@@ -249,9 +300,11 @@ class SpellKey extends BaseButton:
 	func _draw():
 		if lettering == null or art == null:return
 		var w = size.x
-		var edge = Color("#bfa071") if is_hovered() or button_pressed else Color("#817e70") if primary else Color("#656664")
+		var edge = Color("#b9e8e4") if opportunity else Color("#bfa071") if is_hovered() or button_pressed else Color("#817e70") if primary else Color("#656664")
 		var outer = PackedVector2Array([Vector2(3,0),Vector2(w-3,0),Vector2(w,3),Vector2(w,w-3),Vector2(w-3,w),Vector2(3,w),Vector2(0,w-3),Vector2(0,3)])
 		draw_colored_polygon(outer,Color("#111519"))
+		if opportunity:
+			draw_polyline(outer+PackedVector2Array([outer[0]]),Color("#8fcac4"),4.,true)
 		draw_polyline(outer+PackedVector2Array([outer[0]]),edge,1.35,true)
 		var image_rect = Rect2(3,3,w-6,w-6)
 		draw_texture_rect_region(art,image_rect,region,Color("#8a9297") if unavailable else Color.WHITE)

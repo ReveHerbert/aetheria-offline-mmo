@@ -2,6 +2,16 @@
 
 The final art uses the built-in OpenAI image generation tool. This production set lives in `E:\Final Fantasy - Crystal Dominion\Aetheria\source\art`. All filenames below are relative to that folder unless otherwise specified. The game embeds the PNGs and separate font licenses at build time. The central artistic reference is `legion.png`, the creature sheet selected by the player. The gold winged title ornament, atmospheric particles, floor sigils, warning marks and interface are drawn in code.
 
+## Glasswater Vault
+
+The native Expedition Journal uses `native/art/glasswater_vault.png` for Glasswater Vault. The creature rendered during the encounter is an independently modeled and animated 3D asset.
+
+> Ultra-wide horizontal 2.8:1 panoramic in-world expedition journal painting for an adult high fantasy PC action RPG. A single ancient crown jelly levitates over a drowned astronomical vault. It is an animal, compact fluted midnight navy semitranslucent bell, a single pearl-silver eye inset high in the sloping front of its hood, firm nacre lashes and dark pupil, four thick ruffled oral arms tapering down and a fringe of much finer wet threads. Naturalistic deep sea invertebrate anatomy, spectacular mother-of-pearl with restrained glints, translucent layered skin, minute imperfections. In the background: colossal tidal observatory of timeworn basalt and tarnished dark brass, salt-encrusted elliptical instruments and a flooded slate floor, high clerestory moonlight, pale reflected light. One sliver of pale glacial blue reveals the eye at the right half of frame. Sweeping tower forms and mist fill the left half, mostly dark quiet negative space for in-game text. Place the creature's hood and eye within the central horizontal 45 percent of the image height and in right half of the width, recognizable in an ultra-wide banner crop. Original finely painted dark romantic realism, controlled low-key composition and cold blue-gray palette, solemn and beautiful. No people, text, letters, logos, frames, or typography.
+
+The modeled outer bell uses `native/art/velis_bell.png` as its membrane color map.
+
+> Original realistic physically based game material color map for the exterior bell of a deep-sea crown jellyfish. A square, edge-to-edge seamless macro sample of the actual organic tissue, photographed flat in polarized diffuse light. Blue-black ink pigment diffuses into translucent slate-blue gelatin in cloudy irregular lobes, extremely fine silvery nacre grains suspended in the surface, occasional soft branching threadlike burgundy subdermal capillaries. Delicate radial-looking longitudinal fibers run mostly from top to bottom. Sea-worn natural tissue, adult high fantasy creature material, subtle varied microanatomy and beautiful irregular pearlescent grain. Dark overall, limited restrained contrast, neutral diffuse exposure. Flat repeatable albedo texture, evenly illuminated, no object silhouette, no shadow cast outside, no eyeballs, no scales, no text, no panels, no borders, no glossy directional highlight and no neon lines.
+
 ## Arcane foci
 
 The equipment panel reads four original relic portraits from `native/art/arcane_foci.png`. The built-in OpenAI image generator used this prompt.

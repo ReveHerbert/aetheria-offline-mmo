@@ -23,6 +23,11 @@ const FIRST_TOLL_TIME = 1.4
 const RETURN_TOLL_TIME = 1.12
 const EXPOSED_SHELL_TIME = 2.4
 const EXPOSED_SHATTER_MULTIPLIER = 1.5
+const GAZE_TIME = 2.4
+const GAZE_OPEN_TIME_START = .9
+const GAZE_RADIUS = 6.0
+const GAZE_DAMAGE = 72.0
+const GAZE_EXPOSED_TIME = 2.8
 const REVIVE_RANGE = 3.2
 const REVIVE_TIME = 1.8
 const REVIVE_HEALTH = .45
@@ -49,6 +54,7 @@ var companions=[]
 var enemies=[]
 var travelers=[]
 var hazards=[]
+var pearl_voice: AudioStreamPlayer
 var bolts=[]
 var meteors=[]
 var allies_root:Node3D
@@ -98,7 +104,7 @@ func _ready():
 	add_child(world);world.setup();add_child(magic);add_child(hud);hud.setup(self)
 	add_child(target_plate);target_plate.setup(self)
 	add_child(tide_wave)
-	for key in ["bolt","frost","star","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns"]:
+	for key in ["bolt","frost","star","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -126,10 +132,12 @@ func save():
 	for k in profile:file.set_value("wizard",k,profile[k])
 	file.save(save_path)
 
-func sound(key):
-	if ending_session or not sfx.has(key):return
-	var audio=AudioStreamPlayer.new();audio.stream=sfx[key];audio.volume_db=-12;audio.pitch_scale=rng.randf_range(.96,1.04)
+func sound(key, fixed_pitch: bool=false) -> AudioStreamPlayer:
+	if ending_session or not sfx.has(key):return null
+	var audio=AudioStreamPlayer.new();audio.stream=sfx[key];audio.volume_db=-12
+	audio.pitch_scale=1.0 if fixed_pitch else rng.randf_range(.96,1.04)
 	add_child(audio);audio.finished.connect(audio.queue_free);audio.play()
+	return audio
 
 func release_audio() -> Array:
 	var clips={}
@@ -175,8 +183,8 @@ func equip(which,id):
 		elif which=="stable":profile.mount=id;riding=true;rebuild_player()
 	save()
 func toggle_rt():
-	if world.set_raytracing(not bool(world.rt_effect)):
-		profile.rt=bool(world.rt_effect);save()
+	if world.set_raytracing(not world.raytracing_active()):
+		profile.rt=world.raytracing_active();save()
 func toggle_mount():
 	if town:riding=not riding;rebuild_player()
 
@@ -194,6 +202,7 @@ func boss_actor():
 
 func reset_stage(asset):
 	set_revive_held(false)
+	clear_pearl_gazes()
 	tide_wave.reset(high_tide and chamber>0)
 	selected_enemy={};pick_shapes.clear();target_plate.refresh()
 	hud.close();hazards.clear();bolts.clear();meteors.clear();magic.clear();dragon_pass={}
@@ -242,7 +251,12 @@ func join(id:int,high_tide_requested:bool=false):
 func enter_room():
 	var r=room()
 	var bell_crypt = site == 0 and r.get("name","") == "The Bell Diver"
-	reset_stage("bellcrypt" if bell_crypt else "sanctum" if site==17 else MAPS[int(r.map)])
+	var glasswater_vault = site == 1 and r.get("name","") == "Velis, Unblinking"
+	var stage_asset: String = MAPS[int(r.map)]
+	if bell_crypt:stage_asset="bellcrypt"
+	elif glasswater_vault:stage_asset="glassvault"
+	elif site==17:stage_asset="sanctum"
+	reset_stage(stage_asset)
 	for i in 4:
 		var look: int = (profile.look+i+1) % LOOKS.size()
 		var a=actor("wizard%d"%look,player.position+Vector3((i%2*2-1)*1.6,0,(i/2)*1.8-1),NAMES[(3+site+i)%12])
@@ -252,7 +266,11 @@ func enter_room():
 	for i in r.roster.length():
 		var kind=r.roster.substr(i,1);var is_boss=i==0 and r.get("name","")!=""
 		var tag=r.get("name","") if is_boss else {"C":"Reef Warden","J":"Veil Medusa","S":"Brine Serpent","W":"Ivory Wyrm","D":"Obsidian Drake"}[kind]
-		var asset = "belldiver" if bell_crypt and is_boss else "vaelora" if site==17 else "beast"+kind
+		var asset = "beast"+kind
+		if is_boss:
+			if glasswater_vault:asset="velis"
+			elif bell_crypt:asset="belldiver"
+			elif site==17:asset="vaelora"
 		var a=actor(asset,Vector3(4.4+i%2*2.7,0,-1.4+(i/2)*2.5),tag)
 		a.node.scale=Vector3.ONE*(1.55 if is_boss and asset.begins_with("beast") else 1.0)
 		a.pick_meshes=a.figure.find_children("*","MeshInstance3D",true,false)
@@ -262,6 +280,11 @@ func enter_room():
 			a.plate_height=maxf(a.plate_height,bounds.end.y-a.node.global_position.y)
 		a.bell_diver = asset == "belldiver"
 		if a.bell_diver:a.shell_open_until = 0.0
+		a.velis = asset == "velis"
+		if a.velis:
+			a.exposed_until = 0.0
+			a.gaze_breaks = 0
+			a.gaze_phase = -1
 		a.sounding = false
 		a.boss=is_boss;a.kind=kind;a.phase=0;a.cycle=0;a.mark=0.;a.frozen=0.;a.wait=.9+.46*i
 		a.max_hp=(3900. if site==17 else 1950. if site>=10 else 935.) if is_boss else (220.+12.*site)
@@ -386,6 +409,10 @@ func _notification(what):
 		held_basic=false;primary_keys.clear();input_mouse=false
 func _physics_process(dt):
 	if not is_instance_valid(player):return
+	# The glass overtone in this recording coincides with the iris opening.
+	if is_instance_valid(pearl_voice):
+		var paused: bool = hud.page != ""
+		if pearl_voice.stream_paused != paused:pearl_voice.stream_paused = paused
 	hud.refresh(dt)
 	if hud.page!="":
 		cancel_revive()
@@ -445,6 +472,7 @@ func cast(slot:int):
 			var recharged=false
 			for e in enemies:
 				if e.hp>0 and e.node.position.distance_to(target_pos)<3.4:
+					if e.velis:interrupt_pearl_gaze(e)
 					e.frozen=.5 if e.boss else 1.65;e.mark=3.5;hit(e,47)
 					if profile.focus==3 and cooldowns[6]>0:
 						cooldowns[6]=0.
@@ -476,6 +504,9 @@ func hit(enemy,n):
 	if enemy.hp<=0:
 		if is_same(selected_enemy,enemy):selected_enemy={}
 		if enemy.bell_diver:enemy.shell_open_until=0.0
+		if enemy.velis:
+			clear_pearl_gazes()
+			enemy.exposed_until = 0.0
 		enemy.node.visible=false;magic.ring(enemy.node.position,.79,Color("#92adbe"),.32)
 func hurt(pos:Vector3,amount:float,contains:Callable):
 	if contains.call(player.position):
@@ -578,7 +609,15 @@ func advance_revive(dt: float) -> void:
 func telegraph(e):
 	var r=room();var moves=r.get("score","KF") if e.boss else {"C":"K","J":"FO","D":"BF","W":"FU","S":"UW"}[e.kind]
 	if e.boss and e.phase>0:moves="WBU" if site==17 and e.phase==1 else r.get("last",moves)
+	if e.velis:
+		moves = "G" + moves
+		if e.gaze_phase != e.phase:
+			e.gaze_phase = e.phase
+			e.cycle = 0
 	var code=moves.substr(e.cycle%moves.length(),1);e.cycle+=1
+	if code == "G":
+		start_pearl_gaze(e)
+		return
 	if code == "T" and e.bell_diver:
 		start_toll(e, e.node.position, false)
 		e.wait = FIRST_TOLL_TIME + RETURN_TOLL_TIME + 2.0
@@ -612,6 +651,56 @@ func cancel_toll_counter():
 			e.shell_open_until=0.0
 			e.cast=0.0
 
+func start_pearl_gaze(e: Dictionary) -> void:
+	var center: Vector3 = e.node.position
+	face(e.node, player.position-center)
+	e.exposed_until = 0.0
+	e.attack = "Pearl Gaze"
+	e.cast = GAZE_TIME
+	e.wait = GAZE_TIME + 2.0
+	var animator: AnimationPlayer = e.figure.get_node("Animator")
+	animator.play("gaze", 0.0)
+	animator.pause()
+	animator.seek(0.0, true)
+	var marker = magic.pearl_gaze(center, GAZE_RADIUS)
+	marker.set_cast(0.0, GAZE_TIME, false)
+	hazards.append({"kind":"pearl_gaze", "e":e, "pos":center, "r":GAZE_RADIUS,
+		"inner":0.0, "left":GAZE_TIME, "max":GAZE_TIME, "open":false,
+		"marker":marker, "animator":animator})
+	pearl_voice = sound("pearl_draw", true)
+
+func interrupt_pearl_gaze(e: Dictionary) -> void:
+	for index in hazards.size():
+		var h = hazards[index]
+		if h.kind != "pearl_gaze" or not is_same(h.e,e) or not h.open or h.left<=0.0:
+			continue
+		hazards.remove_at(index)
+		h.marker.resolve(true)
+		h.animator.seek(h.animator.get_animation("gaze").length * .65, true)
+		e.gaze_breaks += 1
+		e.exposed_until = clock + GAZE_EXPOSED_TIME
+		e.cast = GAZE_EXPOSED_TIME
+		e.wait = maxf(e.wait, GAZE_EXPOSED_TIME)
+		e.attack = "Exposed Iris"
+		stop_pearl_draw()
+		sound("pearl_break")
+		return
+
+func stop_pearl_draw() -> void:
+	if is_instance_valid(pearl_voice):
+		pearl_voice.stop()
+		pearl_voice.queue_free()
+	pearl_voice = null
+
+func clear_pearl_gazes() -> void:
+	stop_pearl_draw()
+	for i in range(hazards.size()-1,-1,-1):
+		var h = hazards[i]
+		if h.kind == "pearl_gaze":
+			h.marker.hide()
+			h.marker.queue_free()
+			hazards.remove_at(i)
+
 func start_toll(e, center: Vector3, returning: bool, escaped_first: bool = false):
 	var duration = RETURN_TOLL_TIME if returning else FIRST_TOLL_TIME
 	var outer = RETURN_TOLL_RADIUS if returning else FIRST_TOLL_RADIUS
@@ -633,6 +722,22 @@ func hazards_step(dt):
 		if h.e.hp<=0:
 			if is_instance_valid(h.marker):h.marker.visible=false
 			hazards.remove_at(i)
+			continue
+		if h.kind=="pearl_gaze":
+			var elapsed := clampf(h.max-h.left,0.0,GAZE_TIME)
+			h.open = elapsed + .000001 >= GAZE_OPEN_TIME_START
+			h.marker.set_cast(elapsed, GAZE_TIME, h.open)
+			h.animator.seek(elapsed/GAZE_TIME * h.animator.get_animation("gaze").length, true)
+			if h.left <= .000001:
+				var center: Vector3 = h.pos
+				# At nonzero map coordinates a point exactly on the safe rim can
+				# round a few micrometers inward in the native Vector3.
+				hurt(center, GAZE_DAMAGE, func(at):return at.distance_to(center)+.00001<GAZE_RADIUS)
+				h.marker.resolve(false)
+				h.e.cast = 0.0
+				stop_pearl_draw()
+				sound("pearl_impact")
+				hazards.remove_at(i)
 			continue
 		if h.kind=="toll":
 			# Raise the crusher slowly, then drive it down into the sounding court.
@@ -684,7 +789,7 @@ func hazards_step(dt):
 			magic.ring(point,r,Color("#cf927e"),.26)
 		hazards.remove_at(i)
 
-func toll_escape(h, position: Vector3, goal: Vector3) -> Vector3:
+func ring_escape(h, position: Vector3, goal: Vector3) -> Vector3:
 	var offset: Vector3 = position - h.pos
 	var distance = offset.length()
 	var wanted = goal.distance_to(h.pos)
@@ -728,7 +833,8 @@ func fight(dt):
 		for e in enemies:
 			if e.hp>0 and e.node.position.distance_to(m.pos)<3.38:
 				var shatter=2.5 if e.mark>0 and profile.focus==2 else 2.0 if e.mark>0 else 1.0
-				if e.mark>0 and e.bell_diver and e.shell_open_until>clock and hp>0:
+				var exposed: bool = (e.bell_diver and e.shell_open_until>clock) or (e.velis and e.exposed_until>clock)
+				if e.mark>0 and exposed and hp>0:
 					shatter*=EXPOSED_SHATTER_MULTIPLIER
 				hit(e,106*shatter);e.mark=0
 		magic.frost(m.pos);sound("star");meteors.remove_at(i)
@@ -750,11 +856,11 @@ func fight(dt):
 		if foe.is_empty():continue
 		var spacing=Vector3((a.slot%2*2-1)*1.8,0,(a.slot/2)*1.9+.52)
 		var goal=foe.node.position+player.position.direction_to(foe.node.position)*-1.6 if a.slot==0 else player.position+spacing
-		var evading_toll=false
+		var evading=false
 		for h in hazards:
-			if h.kind=="toll":
-				var safe=toll_escape(h,a.node.position,goal)
-				evading_toll=a.node.position.distance_squared_to(safe)>.0025 and safe.distance_squared_to(goal)>.0025
+			if h.kind in ["toll","pearl_gaze"]:
+				var safe=ring_escape(h,a.node.position,goal)
+				evading=a.node.position.distance_squared_to(safe)>.0025 and safe.distance_squared_to(goal)>.0025
 				goal=safe
 				break
 			if h.left<=0 or h.left>.68:continue
@@ -765,7 +871,6 @@ func fight(dt):
 					goal=a.node.position+cross*(1 if lateral>=0 else -1)*(h.r+.55-absf(lateral));break
 			elif h.kind!="tide" and offset.length()<h.r and (h.kind!="bell" or offset.length()>h.r*.48):
 				goal=h.pos if h.kind=="bell" else h.pos+(offset.normalized() if offset.length()>.05 else Vector3.RIGHT)*(h.r+.4);break
-		var evading=evading_toll
 		if high_tide:
 			var safe:Vector3=tide_wave.steer(self,a,goal)
 			if not safe.is_equal_approx(goal):
@@ -801,6 +906,7 @@ func fight(dt):
 	if hp<=0:
 		cancel_revive()
 		cancel_toll_counter()
+		clear_pearl_gazes()
 		run_finished=true
 		reward_note="Your discoveries are safe. Regroup in Lysmer or try the expedition again.";hud.open("result");return
 	if nearest(player.position,enemies).is_empty():

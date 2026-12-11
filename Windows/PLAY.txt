@@ -8,6 +8,10 @@ Finish a destination on Standard to unlock its High Tide challenge in the journa
 Stay between the silver seams as the wave passes. Your first High Tide victory
 awards the Tideglass Prism. Equip it in Lysmer to recharge Mist Step on a Frostbind hit.
 
+Glasswater Vault ends with Velis, Unblinking. Frostbind (2) interrupts Pearl
+Gaze once its iris opens. Follow with Falling Star (3) during the exposure.
+If Frostbind is unavailable, step outside the copper rim before impact.
+
 1  Starbolt        Hold to fire. Hits restore mana.
 2  Frostbind       Freeze and mark a group.
 3  Falling Star    Shatter marked enemies.

@@ -5,6 +5,13 @@ var materials={}
 var toll_surface: PlaneMesh
 var toll_material: ShaderMaterial
 
+func pearl_gaze(pos: Vector3, radius: float) -> Node3D:
+	var sigil = preload("res://code/pearl_gaze.gd").new()
+	add_child(sigil)
+	sigil.setup(pos,radius)
+	flashes.append({"node":sigil,"left":INF,"pearl":true})
+	return sigil
+
 func _toll_mark(pos: Vector3, radius: float, inner: float, life: float, impact: bool) -> MeshInstance3D:
 	if toll_surface == null:
 		toll_surface = PlaneMesh.new()
@@ -103,6 +110,8 @@ func advance(dt:float):
 		if not is_instance_valid(f.node):
 			flashes.remove_at(i)
 			continue
+		if f.has("pearl") and f.node.advance(dt):
+			f.left = 0.
 		if f.has("toll_state"):
 			var state: Vector4 = f.toll_state
 			state.z = clampf(1.-f.left/f.max,0.,1.)

@@ -3,6 +3,7 @@ extends SceneTree
 var input_path = ProjectSettings.globalize_path("res://../work/native-bake/")
 var textures: Dictionary = {}
 var chitin_surfaces: Dictionary = {}
+var velis_surfaces: Dictionary = {}
 
 func _initialize() -> void:
 	for name in ["slate","dragonseal","scales","membrane","etching","wool"]:
@@ -34,6 +35,8 @@ func vec(a: Array) -> Vector3:
 	return Vector3(a[0],a[1],a[2])
 
 func surface(m: Dictionary, region: int) -> Material:
+	if str(m.role).begins_with("velis_"):
+		return velis_surface(m.role)
 	if m.role=="cast_bronze":
 		var bronze=ShaderMaterial.new()
 		bronze.shader=preload("res://code/cast_bronze.gdshader")
@@ -91,6 +94,34 @@ func surface(m: Dictionary, region: int) -> Material:
 		material.emission=material.albedo_color
 		material.emission_energy_multiplier=1.1
 	return material
+
+func velis_surface(role: String) -> Material:
+	if velis_surfaces.has(role):
+		return velis_surfaces[role]
+	if role == "velis_glass":
+		var glass := ShaderMaterial.new()
+		glass.shader = preload("res://code/velis_glass.gdshader")
+		glass.set_shader_parameter("membrane",load("res://art/velis_bell.png"))
+		velis_surfaces[role] = glass
+	elif role in ["velis_mesoglea","velis_flesh","velis_frill"]:
+		var organ := ShaderMaterial.new()
+		organ.shader = preload("res://code/velis_tissue.gdshader")
+		organ.set_shader_parameter("membrane",load("res://art/velis_bell.png"))
+		organ.set_shader_parameter("tissue_kind",["velis_mesoglea","velis_flesh","velis_frill"].find(role))
+		velis_surfaces[role] = organ
+	elif role == "velis_iris":
+		var lens := ShaderMaterial.new()
+		lens.shader = preload("res://code/velis_iris.gdshader")
+		velis_surfaces[role] = lens
+	else:
+		var tissue := StandardMaterial3D.new()
+		tissue.vertex_color_use_as_albedo = true
+		tissue.cull_mode = BaseMaterial3D.CULL_DISABLED
+		tissue.roughness = 0.46 if role == "velis_nacre" else 0.32
+		tissue.metallic = 0.25 if role == "velis_nacre" else 0.015
+		tissue.metallic_specular = 0.21 if role == "velis_nacre" else 0.16
+		velis_surfaces[role] = tissue
+	return velis_surfaces[role]
 
 func build_mesh(data: Dictionary) -> ArrayMesh:
 	var mesh=ArrayMesh.new()

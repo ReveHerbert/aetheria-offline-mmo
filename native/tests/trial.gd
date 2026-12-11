@@ -313,6 +313,14 @@ func bell_trial():
 
 func run(game):
 	g=game
+	var pearl_trial=preload("res://tests/pearl_gaze_trial.gd").new(self)
+	if "--gaze-live" in OS.get_cmdline_user_args():
+		var sample=await pearl_trial.live()
+		sample["failures"]=errors
+		sample["captures"]=captured
+		print("GAZE_LIVE ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--revive-live" in OS.get_cmdline_user_args():
 		var sample=await revive_live()
 		sample["failures"]=errors
@@ -320,10 +328,16 @@ func run(game):
 		print("REVIVE_LIVE ",JSON.stringify(sample))
 		g.end_session(0 if errors.is_empty() else 1)
 		return
-	if "--bell-frames" in OS.get_cmdline_user_args() or "--tide-frames" in OS.get_cmdline_user_args():
-		await measure_belfry("--tide-frames" in OS.get_cmdline_user_args())
+	var args = OS.get_cmdline_user_args()
+	if "--bell-frames" in args or "--tide-frames" in args or "--gaze-frames" in args:
+		await measure_encounter(1 if "--gaze-frames" in args else 0,"--tide-frames" in args)
 		return
 	g.set_physics_process(false)
+	if "--gaze-qa" in OS.get_cmdline_user_args():
+		await pearl_trial.regression()
+		print("GAZE_QA ",JSON.stringify({"captures":captured,"failures":errors}))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--revive-qa" in OS.get_cmdline_user_args():
 		await revive_trial()
 		print("REVIVE_QA ",JSON.stringify({"captures":captured,"failures":errors}))
@@ -376,6 +390,7 @@ func run(game):
 	await target_trial()
 	await bell_trial()
 	await revive_trial()
+	await pearl_trial.regression()
 	g.join(17);step(76);check(g.enemies.size()==1 and g.hazards.any(func(h):return h.kind=="breath"),"Vaelora breath")
 	await snap("Vaelora-Inhale");step(58);await snap("Vaelora-White-Breath")
 	var standard=await clear_expeditions(false)
@@ -617,12 +632,14 @@ func revive_live()->Dictionary:
 	if frame!=null:save_frame(frame,capture)
 	return sample
 
-func measure_belfry(challenge:bool):
+func measure_encounter(route_id:int,challenge:bool):
 	if challenge:g.profile.clears["0"]=1
-	g.join(0,challenge)
+	g.join(route_id,challenge)
 	g.chamber=g.route().rooms.size()-1
 	g.enter_room()
 	g.walk_target=Vector3(.3,0,.4)
+	var boss: Dictionary = g.boss_actor()
+	if route_id == 1: boss.wait = 3.5
 	await get_tree().create_timer(2.5).timeout
 	var frame_ms=PackedFloat64Array()
 	var start=Time.get_ticks_usec()
@@ -632,12 +649,22 @@ func measure_belfry(challenge:bool):
 		var now=Time.get_ticks_usec()
 		frame_ms.append(float(now-last)/1000.0)
 		last=now
+		if route_id==1 and boss.gaze_breaks==0 and g.hud.fight_hud.spells[1].opportunity:
+			key(KEY_2)
+			key(KEY_3)
 	frame_ms.sort()
-	var sample={"gpu":RenderingServer.get_video_adapter_name(),"rt":bool(g.world.rt_effect),
-		"size":str(get_viewport().get_texture().get_size()),"vsync":DisplayServer.window_get_vsync_mode(),
+	var sample={"gpu":RenderingServer.get_video_adapter_name(),"rt":g.world.raytracing_active(),"rt_supported":g.world.rt_supported,
+		"size":str(get_viewport().get_texture().get_size()),"window":str(DisplayServer.window_get_size()),
+		"vsync":DisplayServer.window_get_vsync_mode(),
 		"frames":frame_ms.size(),"seconds":float(last-start)/1000000.0,
 		"fps":snappedf(frame_ms.size()*1000000.0/(last-start),.1),
 		"median_ms":snappedf(frame_ms[frame_ms.size()/2],.01),
 		"p95_ms":snappedf(frame_ms[ceili(.95*frame_ms.size())-1],.01)}
-	print("HIGH_TIDE_FRAME_SAMPLE " if challenge else "BELL_FRAME_SAMPLE ",JSON.stringify(sample))
-	g.end_session()
+	if route_id==1:
+		sample.gaze_breaks=boss.gaze_breaks
+		sample.failures=[] if boss.gaze_breaks>0 else ["Pearl Gaze did not open during sample"]
+		print("VELIS_FRAME_SAMPLE ",JSON.stringify(sample))
+		g.end_session(0 if boss.gaze_breaks>0 else 1)
+	else:
+		print("HIGH_TIDE_FRAME_SAMPLE " if challenge else "BELL_FRAME_SAMPLE ",JSON.stringify(sample))
+		g.end_session()

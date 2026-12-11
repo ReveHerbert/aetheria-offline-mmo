@@ -35,6 +35,16 @@ If a Wizard falls, their party portrait shows the distance and a needle pointing
 
 [Watch the rescue during the Bell Diver encounter](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Field-Revival.mp4)
 
+### Glasswater Vault
+
+Select **Glasswater Vault** in the Expedition Journal. The last chamber opens onto a flooded observatory where Velis, Unblinking, guards a brass tidal instrument. Watch the pearl eye as the boss starts **Pearl Gaze**. When the lids part and the **2** key lights up, cast **Frostbind** to interrupt. Follow with **Falling Star (3)** while the iris is exposed for a stronger shatter.
+
+If Frostbind is on cooldown, cross the copper rim before the cast finishes or use **Mist Step (Space)** through the impact. The four companions also try to clear the circle.
+
+![Velis opening its pearl iris in Glasswater Vault](Previews/Native-Pearl-Gaze-Open.png)
+
+[Watch the interrupt and shatter in the Windows game](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Pearl-Gaze.mp4)
+
 ### The Drowned Belfry
 
 Press **J** in Lysmer and enter **The Drowned Belfry**. Beyond the flooded approaches, a deepwater crab carries a salvaged bell into the old sounding court. When the floor around its shell lights up, move outside the fracture. As soon as the first note sounds, step back inside the silver edge before the higher note strikes. Your four companions read the same warning and move with you.

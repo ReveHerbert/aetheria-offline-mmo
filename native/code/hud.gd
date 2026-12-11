@@ -93,7 +93,7 @@ func open(which:String):
 			content.add_child(label("Graphics",31,true));paragraph(content,RenderingServer.get_video_adapter_name())
 			var rt=game.world.rt_supported
 			paragraph(content,"Hardware ray tracing uses Vulkan to trace shadows, reflections, and indirect light." if rt else "Hardware ray tracing is unavailable on the active rendering device.")
-			var toggle=button("Hardware ray tracing   ·   "+("On" if game.world.rt_effect else "Off"),func():game.toggle_rt();open("settings"))
+			var toggle=button("Hardware ray tracing   ·   "+("On" if game.world.raytracing_active() else "Off"),func():game.toggle_rt();open("settings"))
 			toggle.disabled=not rt;content.add_child(toggle)
 			content.add_child(button("Toggle Fullscreen",func():DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)))
 			var sizes=HBoxContainer.new()

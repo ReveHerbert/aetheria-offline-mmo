@@ -10,7 +10,7 @@ const T=require(path.join(root,'source/vendor/three.min.js'));
 const source=name=>fs.readFileSync(path.join(root,name==='instances'?'source':'native/tools/models',name+'.js'),'utf8');
 const out=path.join(root,'work/native-bake');fs.mkdirSync(out,{recursive:true});
 const context=vm.createContext({THREE:T,TAU:Math.PI*2,W:1586,H:992,images:{dragonseal:{}},run:{site:-1},clamp:(v,a,b)=>Math.max(a,Math.min(v,b))});
-vm.runInContext(['sanctuary3d','belfry3d','court3d','dragon3d','belldiver3d','figures3d','instances'].map(source).join('\n'),context);
+vm.runInContext(['sanctuary3d','belfry3d','court3d','dragon3d','belldiver3d','velis3d','figures3d','instances'].map(source).join('\n'),context);
 const only = new Set((process.argv.find(arg=>arg.startsWith('--only='))?.slice(7)??'').split(',').filter(Boolean));
 if(!only.size)fs.writeFileSync(path.join(root,'native/assets/expeditions.json'),JSON.stringify(vm.runInContext('voyages',context)));
 const encode=array=>Buffer.from(array.buffer,array.byteOffset,array.byteLength).toString('base64');
@@ -50,7 +50,7 @@ function serialize(name,rootNode,actor=null){
   const a=g.attributes;const role=mat.userData.castBronze?'cast_bronze':mat.map?.image===context.images.dragonseal?'seal':
    mat.stencilWrite?'floor':mat.isMeshBasicMaterial?'light':actor?(actor.species||actor.mount>=0?'scales':'wool'):mat.metalness>.48?'metal':'stone';
   const rgb=mat.color?vec(mat.color):[1,1,1];
-  const m={role,rgb,metal:mat.metalness??0,rough:mat.roughness??.7,pos:encode(a.position.array),normal:encode(a.normal.array)};
+  const m={role:mat.userData.velisSurface||role,rgb,metal:mat.metalness??0,rough:mat.roughness??.7,pos:encode(a.position.array),normal:encode(a.normal.array)};
   if(name==='bellcrypt' && role==='floor')m.role='crypt_paving';
   if(a.color)m.color=encode(a.color.array);
   if(a.uv)m.uv=encode(a.uv.array);
@@ -73,12 +73,14 @@ function serialize(name,rootNode,actor=null){
  visit(rootNode);
  if(actor){
   const animations=[['idle',2.4],['walk',.84],['cast',.54],['breath',1.72]];
+  if(rootNode.userData.poseClip)animations.push(['gaze',2.4]);
   if(rootNode.userData.fallPose)animations.push(['fallen',.3]);
   for(const [clip,seconds] of animations){
-   const tracks=refs.map(()=>[]),count=clip==='fallen'?1:18;
+   const tracks=refs.map(()=>[]),count=clip==='fallen'?1:clip==='gaze'?32:18;
    for(let i=0;i<=count;i++){
     const u=i/count;actor.walk=clip==='walk'?u*2:0;actor.cast=clip==='cast'?Math.sin(Math.PI*u)*.26:0;
     rootNode.userData.animate(actor,seconds*u,true);
+    rootNode.userData.poseClip?.(clip,u);
     if(clip==='fallen'){
      rootNode.userData.fallPose();
      groundFallenFigure(rootNode)
@@ -92,6 +94,7 @@ function serialize(name,rootNode,actor=null){
  }
  fs.writeFileSync(path.join(out,name+'.json'),JSON.stringify({name,nodes,meshes,clips}));
 }
+if(!only.size||only.has('velis'))serialize('velis',context.sculptVelis(T),{species:'J'});
 for(const [name,props] of [...Array.from({length:6},(_,i)=>['wizard'+i,{look:i}]),
  ...['C','J','S','D','W'].map(species=>['beast'+species,{species}]),['vaelora',{species:'D',boss:true}],
  ['belldiver',{species:'C',boss:true,bellDiver:true}],
