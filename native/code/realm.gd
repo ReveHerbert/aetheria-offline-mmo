@@ -5,6 +5,7 @@ const Hud = preload("res://code/hud.gd")
 const TargetPlate = preload("res://code/target_plate.gd")
 const ShatterSigil = preload("res://code/shatter_sigil.gd")
 const HighTide = preload("res://code/high_tide.gd")
+const RimeEncounter = preload("res://code/rime_encounter.gd")
 const LOOKS = ["The Wanderer","The Winter Queen","The Stargazer","The Blind Oracle","The Fen Pilgrim","The Faceless Exile"]
 const MOUNTS = ["Ivory Drake","Veil Manta","Obsidian Seadrake"]
 const FOCI = ["Pilgrim’s Lens","Bellkeeper’s Silver","The Last Star","Tideglass Prism"]
@@ -32,6 +33,12 @@ const GAZE_OPEN_TIME_START = .9
 const GAZE_RADIUS = 6.0
 const GAZE_DAMAGE = 72.0
 const GAZE_EXPOSED_TIME = 2.8
+const RIME_OPEN_TIME = 2.8
+const RIME_DISCHARGE_TIME = .65
+const RIME_DAMAGE = 96.
+const RIME_CHARGE = 24.
+const BREATH_BACK = -.4
+const BREATH_REACH = 25.
 const REVIVE_RANGE = 3.2
 const REVIVE_TIME = 1.8
 const REVIVE_HEALTH = .45
@@ -59,6 +66,7 @@ var enemies=[]
 var travelers=[]
 var hazards=[]
 var pearl_voice: AudioStreamPlayer
+var rime_voice: AudioStreamPlayer
 var bolts=[]
 var meteors=[]
 var allies_root:Node3D
@@ -110,7 +118,7 @@ func _ready():
 	add_child(world);world.setup();add_child(magic);add_child(hud);hud.setup(self)
 	add_child(target_plate);target_plate.setup(self)
 	add_child(tide_wave)
-	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact"]:
+	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -212,6 +220,7 @@ func boss_actor():
 func reset_stage(asset):
 	set_revive_held(false)
 	clear_pearl_gazes()
+	stop_rime_inhale()
 	tide_wave.reset(high_tide and chamber>0)
 	selected_enemy={};pick_shapes.clear();target_plate.refresh()
 	hud.close();hazards.clear();bolts.clear();meteors.clear();magic.clear();dragon_pass={}
@@ -295,6 +304,8 @@ func enter_room():
 			a.gaze_breaks = 0
 			a.gaze_phase = -1
 		a.sounding = false
+		a.vaelora = asset == "vaelora"
+		if a.vaelora:RimeEncounter.setup(a)
 		a.shatter_sigil = null
 		a.boss=is_boss;a.kind=kind;a.phase=0;a.cycle=0;a.mark=0.;a.frozen=0.;a.wait=.9+.46*i
 		a.max_hp=(3900. if site==17 else 1950. if site>=10 else 935.) if is_boss else (220.+12.*site)
@@ -423,10 +434,12 @@ func _notification(what):
 		held_basic=false;primary_keys.clear();input_mouse=false
 func _physics_process(dt):
 	if not is_instance_valid(player):return
-	# The glass overtone in this recording coincides with the iris opening.
-	if is_instance_valid(pearl_voice):
-		var paused: bool = hud.page != ""
-		if pearl_voice.stream_paused != paused:pearl_voice.stream_paused = paused
+	# Held encounter sounds follow the paused cast clock.
+	var paused: bool = hud.page != ""
+	if is_instance_valid(pearl_voice) and pearl_voice.stream_paused != paused:
+		pearl_voice.stream_paused = paused
+	if is_instance_valid(rime_voice) and rime_voice.stream_paused != paused:
+		rime_voice.stream_paused = paused
 	hud.refresh(dt)
 	if hud.page!="":
 		cancel_revive()
@@ -446,7 +459,11 @@ func _physics_process(dt):
 		cancel_revive()
 		aim_last=direction.normalized();face(player,aim_last);player.position=bound(player.position+aim_last*(7.5 if riding else 4.65)*dt)
 	if cast_time<=0 and revive_ally.is_empty():animate(player.get_node("Figure"),"walk" if direction.length_squared()>.01 else "idle")
-	world.follow(player.position,dt,town)
+	var focus_offset := Vector3.ZERO
+	if selected_enemy.get("vaelora",false):
+		var to_dragon: Vector3 = selected_enemy.node.position-player.position
+		focus_offset = (to_dragon*.32).limit_length(2.4)
+	world.follow(player.position,dt,town,focus_offset)
 	if town:
 		for a in travelers:
 			a.wait-=dt
@@ -503,7 +520,19 @@ func cast(slot:int):
 			var seen=[];var e=target_enemy
 			for i in (5 if profile.focus==1 else 3):
 				if e.is_empty():break
-				var end:Vector3=e.node.position+Vector3.UP*.89;magic.arc(start,end,magic.palette.arc,.052 if i==0 else .03);seen.append(e.node);hit(e,76*pow(.85,i));start=end;e=nearest(e.node.position,enemies,7.3,seen)
+				var end:Vector3=e.node.position+Vector3.UP*.89
+				var damage := 76. * pow(.85,i)
+				if e.vaelora and e.rime_open_until>clock:
+					end=e.rime_fx.strike_point()
+					RimeEncounter.ground(e,self)
+					damage+=RIME_DAMAGE
+					magic.ground_rime(start,end,world.camera)
+				else:
+					magic.arc(start,end,magic.palette.arc,.052 if i==0 else .03)
+				seen.append(e.node)
+				hit(e,damage)
+				start=end
+				e=nearest(e.node.position,enemies,7.3,seen)
 		5:
 			charge=0.;sound("dragon");hud.toast("Dragonsong   ·   Aurel answers",1.8)
 			var beast=world.instance("beastW");allies_root.add_child(beast);beast.scale=Vector3.ONE*1.5
@@ -544,6 +573,7 @@ func hit(enemy,n):
 		if is_same(selected_enemy,enemy):selected_enemy={}
 		if enemy.shatter_sigil!=null:release_shatter_sigil(enemy)
 		if enemy.bell_diver:enemy.shell_open_until=0.0
+		if enemy.vaelora:cancel_rime_encounter(enemy)
 		if enemy.velis:
 			clear_pearl_gazes()
 			enemy.exposed_until = 0.0
@@ -679,9 +709,37 @@ func telegraph(e):
 	if kind=="starburst" or kind=="shards":
 		for i in [-1,1]:centers.append(point+Vector3(i*2.7,0,i*(.8 if kind=="starburst" else -.32)))
 	for center in centers:
-		var marker=magic.warning(center,direction,kind,radius,duration+(.98 if kind=="tide" else 0.))
-		hazards.append({"kind":kind,"pos":center,"aim":direction,"r":radius,"left":duration,"max":duration,"e":e,"marker":marker,"struck":[]})
+		var hazard={"kind":kind,"pos":center,"aim":direction,"r":radius,"left":duration,"max":duration,"e":e,"struck":[]}
+		if e.vaelora and kind=="breath":
+			RimeEncounter.begin(e)
+			stop_rime_inhale()
+			rime_voice=sound("rime_inhale",true)
+			hazard.rime_eligible=hp>0 and inside_breath(player.position,center,direction,radius)
+			hazard.marker=magic.rime_lane(center,direction,radius,BREATH_BACK,BREATH_REACH,duration)
+		else:
+			hazard.marker=magic.warning(center,direction,kind,radius,duration+(.98 if kind=="tide" else 0.))
+		hazards.append(hazard)
 	e.cast=duration;e.wait=duration+(2.0 if e.boss else rng.randf_range(1.8,3.1))
+
+func inside_breath(at: Vector3, origin: Vector3, aim: Vector3, radius: float) -> bool:
+	var offset := at-origin
+	var forward := offset.dot(aim)
+	return forward>BREATH_BACK and forward<BREATH_REACH and absf(offset.x*aim.z-offset.z*aim.x)<radius
+
+func cancel_rime_encounter(dragon: Dictionary) -> void:
+	stop_rime_inhale()
+	RimeEncounter.clear(dragon)
+	for i in range(hazards.size()-1,-1,-1):
+		var h = hazards[i]
+		if h.has("rime_eligible") and is_same(h.e,dragon):
+			if is_instance_valid(h.marker):h.marker.hide()
+			hazards.remove_at(i)
+
+func stop_rime_inhale() -> void:
+	if is_instance_valid(rime_voice):
+		rime_voice.stop()
+		rime_voice.queue_free()
+	rime_voice = null
 
 func cancel_toll_counter():
 	for h in hazards:
@@ -786,6 +844,8 @@ func hazards_step(dt):
 			var progress=clampf(1.0-h.left/h.max,0,1)
 			var pose=progress*.625 if progress<.8 else .5+(progress-.8)*2.5
 			h.animator.seek(pose*h.animator.get_animation("cast").length,true)
+		if h.has("rime_eligible"):
+			RimeEncounter.inhale(h.e,clampf(1.-h.left/h.max,0.,1.))
 		if h.left>0:continue
 		var point:Vector3=h.pos;var r:float=h.r
 		if h.kind=="toll":
@@ -813,7 +873,11 @@ func hazards_step(dt):
 		if h.kind=="breath":
 			var muzzle=h.e.figure.find_child("Muzzle",true,false);var start=h.e.node.position+Vector3.UP*1.55 if muzzle==null else muzzle.global_position
 			magic.exhale(start,aim);sound("frost")
-			hurt(point,46,func(at):var d=at-point;return d.dot(aim)>-.4 and d.dot(aim)<25 and absf(d.x*aim.z-d.z*aim.x)<r)
+			hurt(point,46,inside_breath.bind(point,aim,r))
+			if h.has("rime_eligible"):
+				stop_rime_inhale()
+				var earned: bool=h.rime_eligible and hp>0 and not inside_breath(player.position,point,aim,r)
+				RimeEncounter.release(h.e,self,earned)
 		elif h.kind=="tide":
 			var z=point.z-h.left*15.
 			if is_instance_valid(h.marker):h.marker.position.z=z
@@ -941,6 +1005,7 @@ func fight(dt):
 	for e in enemies:
 		if e.hp<=0:continue
 		e.frozen=maxf(0,e.frozen-dt);e.mark=maxf(0,e.mark-dt);e.cast-=dt;e.wait-=dt
+		if e.vaelora:RimeEncounter.advance(e,self)
 		if e.boss:
 			e.phase=0
 			for threshold in boss_phase_thresholds():
@@ -962,6 +1027,8 @@ func fight(dt):
 		cancel_revive()
 		cancel_toll_counter()
 		clear_pearl_gazes()
+		for enemy in enemies:
+			if enemy.vaelora:cancel_rime_encounter(enemy)
 		run_finished=true
 		reward_note="Your discoveries are safe. Regroup in Lysmer or try the expedition again.";hud.open("result");return
 	if nearest(player.position,enemies).is_empty():

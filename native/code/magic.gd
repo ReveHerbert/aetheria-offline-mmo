@@ -5,6 +5,30 @@ var materials={}
 var toll_surface: PlaneMesh
 var toll_material: ShaderMaterial
 var star_surface: PlaneMesh
+var lane_surface: PlaneMesh
+
+func ground_rime(start: Vector3, finish: Vector3, camera: Camera3D) -> void:
+	var filament = preload("res://code/rime_filament.gd").new()
+	add_child(filament)
+	filament.setup(start,finish,camera)
+	flashes.append({"node":filament,"left":INF,"rime_filament":true})
+
+func rime_lane(origin: Vector3, aim: Vector3, radius: float, back: float, reach: float, duration: float) -> Node3D:
+	if lane_surface == null:
+		var finish := ShaderMaterial.new()
+		finish.shader = preload("res://code/rime_lane.gdshader")
+		lane_surface = PlaneMesh.new()
+		lane_surface.size = Vector2(2.,2.)
+		lane_surface.material = finish
+	var lane := MeshInstance3D.new()
+	lane.mesh = lane_surface
+	lane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lane.position = origin + aim * ((back+reach)*.5) + Vector3.UP*.075
+	lane.rotation.y = atan2(aim.x,aim.z)
+	lane.scale = Vector3(radius,1.,(reach-back)*.5)
+	add_child(lane)
+	flashes.append({"node":lane,"left":duration,"max":duration,"rime_lane":true})
+	return lane
 
 func star_impact(pos: Vector3, radius: float) -> void:
 	if star_surface == null:
@@ -130,8 +154,12 @@ func advance(dt:float):
 			f.left = 0.
 		if f.has("shatter") and f.node.advance_burst(dt):
 			f.left = 0.
+		if f.has("rime_filament") and f.node.advance(dt):
+			f.left = 0.
 		if f.has("star_impact"):
 			f.node.set_instance_shader_parameter("elapsed",clampf(1.-f.left/f.max,0.,1.))
+		if f.has("rime_lane"):
+			f.node.set_instance_shader_parameter("inhale",clampf(1.-f.left/f.max,0.,1.))
 		if f.has("toll_state"):
 			var state: Vector4 = f.toll_state
 			state.z = clampf(1.-f.left/f.max,0.,1.)

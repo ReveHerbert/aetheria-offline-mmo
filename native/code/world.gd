@@ -117,8 +117,8 @@ func window_light(origin:Vector3, target:Vector3, tint:Color, energy:float):
 	shaft.light_volumetric_fog_energy=2.1
 	shaft.shadow_enabled=true
 
-func follow(position3:Vector3,dt:float,town:bool):
-	var target=position3+Vector3(0,.27,-.82)
+func follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO):
+	var target=position3+focus_offset+Vector3(0,.27,-.82)
 	var r=distance*(1 if town else 1.18)
 	var eye=target+Vector3(.095,.782,.617).normalized()*r
 	camera.global_position=camera.global_position.lerp(eye,1-exp(-11*dt)) if initialized else eye

@@ -64,6 +64,14 @@ If a Wizard falls, their party portrait shows the distance and a needle pointing
 
 [Watch the rescue during the Bell Diver encounter](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Field-Revival.mp4)
 
+### The Last Constellation
+
+Choose **Raids → The Last Constellation** in the Expedition Journal to face Vaelora. When she draws **White Breath**, the frost on the ground shows the path she has committed to. If you are in its path, step out before she exhales. **Mist Step (Space)** can carry you across the edge.
+
+On a clean evade, the scales beneath her jaw open for 2.8 seconds. Hit the exposed **Rimeheart** with **Chain Lightning (4)** for 96 extra damage and 24 additional points of Dragonsong charge. You can earn this once per opening in any of her three phases. The same charge meter powers **Dragonsong (5)**.
+
+[Watch the raid sequence](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Rimeheart.mp4) · [See the open Rimeheart](Previews/Native-Rimeheart-Open.png)
+
 ### Glasswater Vault
 
 Select **Glasswater Vault** in the Expedition Journal. The last chamber opens onto a flooded observatory where Velis, Unblinking, guards a brass tidal instrument. Watch the pearl eye as the boss starts **Pearl Gaze**. When the lids part and the **2** key lights up, cast **Frostbind** to interrupt. Follow with **Falling Star (3)** while the iris is exposed for a stronger shatter.

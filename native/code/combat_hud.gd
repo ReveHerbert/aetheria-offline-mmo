@@ -34,6 +34,7 @@ var layout_positions: Dictionary = {}
 var layout_preview := false
 var boss = {}
 var active_tell = {}
+var rime_card: Dictionary = {}
 var tooltip_focus = -1
 var spell_facts: Array[Dictionary] = []
 
@@ -201,12 +202,19 @@ func spell_detail(slot: int) -> Dictionary:
 				detail.description += " Wait for the iris to open to interrupt Pearl Gaze."
 		if slot == 2 and boss.get("exposed_until", 0.) > game.clock and boss.get("mark", 0.) > 0.:
 			detail.description += " Shattering the mark on the exposed iris deals 50% more damage."
+	if slot == 3 and not rime_card.is_empty():
+		match rime_card.state:
+			"breath":
+				if active_tell.get("rime_eligible", false):
+					detail.description += " Leaving the breath lane before impact exposes Vaelora’s Rimeheart."
+			"open":
+				detail.description += " Hitting Vaelora’s exposed Rimeheart deals %d extra damage and grants %d Dragonsong charge." % [game.RIME_DAMAGE, game.RIME_CHARGE]
 	return detail
 
-func cast_blocker(slot: int) -> String:
+func cast_blocker(slot: int, preview_layout := false) -> String:
 	if game.town:
 		return "Expeditions only"
-	if game.hud.page != "":
+	if game.hud.page != "" and not (preview_layout and game.hud.page == "layout"):
 		return "Paused"
 	if game.hp <= 0.:
 		return "Wizard is down"
@@ -265,7 +273,27 @@ func refresh():
 	var open_eye: bool = active_tell.get("kind","")=="pearl_gaze" and active_tell.get("open",false)
 	var can_break: bool = open_eye and (harbor_sample or (game.cooldowns[2]<=0. and game.mana>=game.SPELL_COSTS[2]))
 	spells[1].set_opportunity(can_break)
+	rime_card = rime_cue()
+	spells[3].set_opportunity(rime_card.get("actionable", false))
 	queue_redraw()
+
+func rime_cue() -> Dictionary:
+	if not boss.get("vaelora", false):
+		return {}
+	var seconds: float = boss.get("rime_grounded_until", 0.) - game.clock
+	if seconds > 0.:
+		return {"state":"grounded", "title":"Rimeheart grounded", "hint":"+%d lightning damage" % game.RIME_DAMAGE,
+				"seconds":seconds, "progress":1.0, "actionable":false}
+	seconds = boss.get("rime_open_until", 0.) - game.clock
+	if seconds > 0.:
+		var blocker := cast_blocker(3, layout_preview)
+		return {"state":"open", "title":"Rimeheart exposed", "hint":"[4] Chain Lightning" if blocker.is_empty() else blocker,
+				"seconds":seconds, "progress":clampf(seconds/game.RIME_OPEN_TIME, 0., 1.), "actionable":blocker.is_empty()}
+	if active_tell.get("kind", "") == "breath":
+		var inside: bool = game.inside_breath(game.player.position, active_tell.pos, active_tell.aim, active_tell.r)
+		return {"state":"breath", "title":"White Breath", "hint":"Leave the lane" if inside else "Stay clear of the lane",
+				"seconds":active_tell.left, "progress":clampf(1. - active_tell.left/active_tell.max, 0., 1.), "actionable":false}
+	return {}
 
 func lettering(font: Font, pos: Vector2, width: float, caption: String, height: int, color: Color, align=HORIZONTAL_ALIGNMENT_LEFT):
 	draw_string_outline(font, pos, caption, align, width, height, 3, Color("#080d11e8"))
@@ -332,10 +360,16 @@ func draw_boss():
 		rhomb(Vector2(at,47.),2.3,1.7,BRASS)
 	rhomb(Vector2(-half-5.,52.),3.8,3.5,BRASS)
 	rhomb(Vector2(half+5.,52.),3.8,3.5,BRASS)
-	lettering(body_font,Vector2(-half+1.,76.),90.,"Phase "+["I","II","III"][boss.phase],15,SILVER)
-	lettering(body_font,Vector2(half-67.,76.),66.,"%d%%" % ceili(fraction*100.),15,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
+	# Keep Phase III and the percentage outside the card at compact widths.
+	var flank: float = maxf(half,184.) if not rime_card.is_empty() else half
+	lettering(body_font,Vector2(-flank+1.,76.),90.,"Phase "+["I","II","III"][boss.phase],15,SILVER)
+	lettering(body_font,Vector2(flank-67.,76.),66.,"%d%%" % ceili(fraction*100.),15,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
 	var velis: bool = boss.get("velis",false)
 	var exposed_left = boss.get("exposed_until" if velis else "shell_open_until",0.) - game.clock
+	if not rime_card.is_empty():
+		draw_rime_cast()
+		draw_set_transform(Vector2.ZERO)
+		return
 	if velis and (exposed_left > 0. or active_tell.get("kind","")=="pearl_gaze"):
 		draw_pearl_cast(exposed_left)
 		draw_set_transform(Vector2.ZERO)
@@ -366,15 +400,49 @@ func pearl_followup(exposed_left: float) -> String:
 		return "[3] Shatter the mark"
 	return "Gaze interrupted"
 
+func draw_cast_frame(edge: Color) -> void:
+	var frame := PackedVector2Array([Vector2(-122,76),Vector2(-115,69),Vector2(112,69),Vector2(122,79),Vector2(122,117),Vector2(115,124),Vector2(-114,124),Vector2(-122,116)])
+	draw_colored_polygon(frame,Color("#0c151bea"))
+	draw_polyline(frame+PackedVector2Array([frame[0]]),edge,1.,true)
+
+func draw_rime_cast() -> void:
+	var casting: bool = rime_card.state == "breath"
+	var grounded: bool = rime_card.state == "grounded"
+	var frost := Color("#bed4e0")
+	var tint := Color("#d8b8a0") if casting else frost
+	draw_cast_frame(Color("#79858bbd"))
+	# The two plates pull away from the core when the throat opens.
+	var core := Vector2(-105,85)
+	var gap := 2. if casting else 5.
+	for side in [-1.,1.]:
+		var shoulder := core + Vector2(side*gap,0.)
+		var plate := PackedVector2Array([shoulder+Vector2(side*1.,-8.), shoulder+Vector2(side*5.,-5.),
+				shoulder+Vector2(side*4.,1.), shoulder+Vector2(-side,6.)])
+		draw_colored_polygon(plate, Color("#374651"))
+		draw_polyline(plate, tint, 1.15, true)
+	if grounded:
+		draw_polyline(PackedVector2Array([core+Vector2(3,-9),core+Vector2(-2,0),core+Vector2(2,0),core+Vector2(-3,9)]), IVORY, 1.7, true)
+	else:
+		rhomb(core, 1.5 if casting else 3.2, 4.5 if casting else 6.0, tint)
+	var title_size := 15 if rime_card.state == "open" else 16
+	lettering(title_font,Vector2(-89,90),200. if grounded else 169.,rime_card.title,title_size,IVORY)
+	if not grounded:
+		lettering(body_font,Vector2(80,90),31.,"%.1f s" % (ceilf(rime_card.seconds*10.)/10.),15,tint,HORIZONTAL_ALIGNMENT_RIGHT)
+	var rail := Rect2(-109,98,220,4)
+	draw_rect(rail.grow(1.),Color("#526069"))
+	draw_rect(rail,SHADE)
+	var fill := Rect2(rail.position,Vector2(rail.size.x*rime_card.progress,rail.size.y))
+	draw_rect(fill,tint.darkened(.28))
+	draw_line(fill.position, Vector2(fill.end.x,fill.position.y), tint, 1.)
+	lettering(body_font,Vector2(-109,119),220.,rime_card.hint,16,IVORY if rime_card.actionable else tint,HORIZONTAL_ALIGNMENT_CENTER)
+
 func draw_pearl_cast(exposed_left: float):
 	var exposed := exposed_left > 0.
 	var opened: bool = exposed or active_tell.get("open",false)
 	var metal := Color("#b09a76")
 	var sea := Color("#a3cbc8")
 	var tint := sea if opened else metal
-	var frame := PackedVector2Array([Vector2(-122,76),Vector2(-115,69),Vector2(112,69),Vector2(122,79),Vector2(122,117),Vector2(115,124),Vector2(-114,124),Vector2(-122,116)])
-	draw_colored_polygon(frame,Color("#0c151bea"))
-	draw_polyline(frame+PackedVector2Array([frame[0]]),Color("#817b68bd"),1.,true)
+	draw_cast_frame(Color("#817b68bd"))
 	# This lens shares its cast state with the 3D lids and bound spell.
 	var lens_center := Vector2(-103,86)
 	draw_arc(lens_center,9.,0.,TAU,32,tint.darkened(.24),1.2,true)

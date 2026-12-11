@@ -6,6 +6,9 @@ For a portable installation, run Play Portable.cmd from the extracted game folde
 It stores the Wizard save, Godot cache and temporary files in its own Player data folder.
 On the first portable launch it seeds the portable profile from an existing standard save.
 The game starts in Lysmer with your level 80 Wizard.
+In The Last Constellation, step out of Vaelora's White Breath before it lands.
+Her jaw plates open for 2.8 seconds after the evade. Hit the exposed Rimeheart
+with Chain Lightning (4) for 96 extra damage and 24 points of Dragonsong charge.
 Press J to choose an expedition. Four AI Wizards join you immediately.
 Finish a destination on Standard to unlock its High Tide challenge in the journal.
 Stay between the silver seams as the wave passes. Your first High Tide victory

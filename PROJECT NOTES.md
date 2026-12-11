@@ -1,5 +1,17 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — Vaelora’s Rimeheart
+
+The Last Constellation has a new response to White Breath in all three phases. Vaelora aims at the Wizard and draws air between the scales of her jaw. If the Wizard starts inside the lane and leaves it before she exhales, the plates part for 2.8 seconds. Chain Lightning grounds the exposed heart once for 96 extra damage and 24 Dragonsong charge, in addition to the charge ordinarily gained from damage. Staying in the lane through an invulnerable dodge avoids the hit and leaves the scales closed.
+
+A silver edge and frost veins on the paving follow the same locked direction and width as the damage check. The encounter frame shows whether the Wizard has cleared the lane, how long the heart will stay open and whether Chain Lightning is available. The combat bar lights **4** when the spell can be cast. The heart’s glacial surface sits between paired jaw plates on the animated skull. The filament ends at the cheek facing the camera, with splinters and a short discharge sound at the point of contact.
+
+During the screen review, a pale first version of the heart lost its surface detail and the wing could reach behind the encounter frame. The revised scutes use the dragon’s hide and normal textures around a deeper blue ice bed. Locking Vaelora now shifts the follow camera partway toward her, up to 2.4 meters, at the player’s chosen zoom and the existing oblique angle. Her body can occlude the cheek from the rear. Four AI companions still join the player in this single-boss raid.
+
+The exported Windows test exercised all three phases at 1280 × 720 and 1920 × 1080 on a GeForce GTX 1650 with ray tracing off. A 3.67-meter Mist Step cleared the locked breath lane. Chain Lightning spent 24 mana, dealt 172 damage and added 31.224 points of charge, including the 24-point Rimeheart bonus. A second strike dealt the ordinary 76. The test also covered expiration, resource blockers, pause, defeat, retry and ordinary dragon breath. The capture fixture delayed companion attacks to isolate the Wizard’s damage. Its 136 native frames are presented at 30 simulation frames per second with the game’s six event sounds synchronized to their cast and impact frames.
+
+The full suite cleared 18 Standard and 18 High Tide expeditions, covering 48 chambers in each mode. The verified Windows archive is 94,661,176 bytes with SHA-256 `f7e7bbc97a9baea5087bafc233130b36e5d06ea37f9be00aa9fb24f0f3e1d609`. Hardware ray tracing and RTX 4080 performance have yet to be verified on a supported device.
+
 ## 12 December 2026 — The Frostbind shatter window
 
 Frostbind fixes three hooked silver clasps around the feet of each marked creature. The inlaid ice contracts toward the creature as the mark expires. Each clasp splits in two when Falling Star consumes the mark. The fragments continue from the point of impact, with a wider spread when a boss’s shell or iris is exposed. A fractured pattern of starlight crosses the ground. A single ice crack sounds for the whole impact, even when several creatures shatter together.

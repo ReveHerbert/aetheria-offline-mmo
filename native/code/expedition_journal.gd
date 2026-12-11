@@ -323,7 +323,10 @@ func _show_destination(id: int) -> void:
 	var rooms: Array = route.rooms
 	_art.texture = GLASSWATER_PLATE if id==1 else _plates[int(rooms[0].map)]
 	_destination.text = route.name
-	_lore.text = "Velis keeps watch over the flooded observatory. Cast Frostbind when its pearl iris opens, or retreat beyond the circle before it strikes." if id==1 else route.lore
+	match id:
+		1: _lore.text = "Velis keeps watch over the flooded observatory. Cast Frostbind when its pearl iris opens, or retreat beyond the circle before it strikes."
+		17: _lore.text = "Vaelora guards the court alone through three phases. Bait White Breath and leave its path before she exhales. When the scales beneath her jaw part, strike the exposed Rimeheart with Chain Lightning."
+		_: _lore.text = route.lore
 	for old in _encounters.get_children():
 		_encounters.remove_child(old)
 		old.queue_free()
