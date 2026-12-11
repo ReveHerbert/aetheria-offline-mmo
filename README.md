@@ -1,57 +1,38 @@
-# Aetheria: Dragonsong
+# Aetheria · Dragonsong
 
-**Aetheria** is a serious, cold-toned fantasy action RPG prototype. Its offline realm recreates MMO rhythms with computer-controlled travelers and dungeon companions. The playable realm now uses a real Three.js 3D scene, high-angle oblique ARPG camera, free keyboard movement, and ground targeting by mouse. The renderer is bundled into the standalone game; it does not fetch code or art from a server.
+Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wizard. The harbor is home to twelve AI travelers and their mounts. Enter an expedition and four AI Wizards join you. Ten dungeons and eight raids are open from the start. In *The Last Constellation*, the party faces Vaelora alone through three phases.
 
-## Play
+## Play on Windows
 
-Open `Aetheria.html` in a Windows desktop browser with WebGL 2 enabled. Choose your Wizard's appearance and enter Lysmer at level 80. The Wizard is the only playable class. Visit the travelers and their mounts in the harbor, then press J to enter one of 10 dungeons or 8 raids with four AI companions. The final raid pits your party against a single dragon in three phases.
+[Download the Windows x64 game](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Aetheria-Windows-x64.zip), extract the archive to a folder, and launch `Aetheria.exe`. Keep `Aetheria.pck` beside it. The game runs offline after download.
 
-Character appearance, mounts, and expedition progress save in that browser's local storage. The original painted 2D campaign is kept separately in `archive/Aetheria-Classic-Campaign.html`; its checkpoint is independent from the realm profile.
+![Lysmer in the native Windows build](Previews/Native-Lysmer.png)
 
-## Controls
-
-| Action | Keyboard / mouse |
+| Control | Action |
 | --- | --- |
-| Move | WASD, arrow keys, or right-click the ground |
-| Zoom the overhead camera | Scroll the mouse wheel |
-| Inspect a traveler in Lysmer | Left-click the traveler |
-| Aim and cast Starbolt | Hold left mouse button |
-| Automatically cast at a nearby foe | Hold F |
-| Frost spell | Q |
-| Falling Star | E |
-| Call Aurel at full charge | R |
-| Dodge | Space |
-| Drink a health tonic | 1 |
-| Open the group finder in Lysmer | J |
-| Ride your selected mount | M |
-| Customize your Wizard | C |
-| Visit the stable | B |
-| Pause | Escape or P |
+| 1 | Hold for Starbolt. Hits restore mana. |
+| 2 | Frostbind freezes and marks a group. |
+| 3 | Falling Star shatters marked enemies. |
+| 4 | Chain Lightning leaps between nearby targets. |
+| 5 | Dragonsong calls Aurel at full charge. |
+| WASD, arrows, right mouse | Move |
+| Left mouse | Aim and cast Starbolt |
+| Space / H | Mist Step / Crimson Tonic |
+| Mouse wheel | Zoom the follow camera |
+| J / I | Expeditions / Equipment in Lysmer |
+| C / B / M | Wizard appearance / Stables / Mount |
+| Esc / F11 | Pause / Toggle fullscreen |
 
-## Project files
+Two bosses carry unique arcane foci. The Bell Diver's silver tuning fork gives Chain Lightning two more targets. Vaelora's Last Star increases Falling Star's damage against marked enemies. Equip a focus in Lysmer. The native save keeps your appearance, equipped focus, mount choice and victories between sessions.
 
-- `source/realm3d.js` manages the 3D scene, follow camera, and mouse targeting.
-- `source/court3d.js` builds the stone courts, water, and architecture.
-- `source/figures3d.js` models and animates Wizards, mounts, dragons, and aquatic creatures.
-- `source/spells3d.js` draws combat effects and the floor markings that warn of incoming attacks.
-- `source/vendor/three.min.js` is the locally bundled Three.js r160.1 runtime. Its MIT license is in the same directory.
-- `source/game.js`, `source/realm.js`, and `source/instances.js` contain combat, AI, capital systems, and expeditions.
-- `source/art/` contains the original illustrations; the 2D campaign is archived, while realm combat is rendered in 3D.
-- `Previews/` includes desktop captures of Lysmer, the Drowned Belfry, Vaelora, and Winter Tide.
-- Run `python -B tests/court3d.py` with Python, Playwright, and Chrome installed to verify offline movement, inspection, targeting, group entry, and 3D boss warnings. It writes captures and temporary browser data under `work/`.
+## Graphics
 
-## Build
+The native renderer uses Godot Forward+ and Vulkan. Open **Esc → Graphics** to see the active GPU and enable hardware ray tracing on supported drivers. The Windows build was exercised on a GTX 1650 with ray tracing off. RTX 4080 performance and the hardware-traced image still need verification on a compatible device.
 
-With Node.js installed, run this from the project folder:
+## Develop
 
-    node source/build.mjs
+Open `native/project.godot` in Godot 4.7.2. The playable scenes, animated models, materials, audio and expedition data are included. Install the matching Windows export templates and run `native/Build-Windows.ps1` with `-Godot` pointing to the editor executable. It writes the game to `Windows/`.
 
-The default output is the standalone `Aetheria.html`. To stage a separate review build:
+The native encounter and input checks run with `godot --headless --path native -- --qa`. They use a disposable profile. The higher-detail material sources and original illustrations live in `Art direction/` and `source/art/`. The original browser builds remain available in `Aetheria.html` and `archive/` for historical reference.
 
-    node source/build.mjs ../work/Shadow-Review.html
-
-The build embeds the code, runtime, fonts, audio, and artwork so the game can run offline from a local file.
-
-## Current visual status
-
-The playable 3D prototype uses a raised follow camera, moonlit stone courts, and animated procedural models. Several encounters share a layout. Character anatomy, dragon wings, materials, and movement still need a production art pass. Desktop performance on a dedicated GPU remains unmeasured.
+The Windows version is an early playable release. The characters use articulated procedural meshes. Several expeditions share architecture. See [project notes](PROJECT%20NOTES.md) for verified milestones.

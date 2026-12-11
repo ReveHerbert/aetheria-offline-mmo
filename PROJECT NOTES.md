@@ -1,5 +1,19 @@
 # Aetheria · Project notes
 
+## 11 December 2026 — Native Windows release
+
+The active game is now `Windows/Aetheria.exe` with its adjacent `Aetheria.pck`. The downloadable archive is `Aetheria-Windows-x64.zip` (70,682,823 bytes, SHA-256 `e08b31c5778e96fff9eec3a1e059e2b4203c0c505046b2bf0f1532933fcf6745`). Godot 4.7.2 runs the simulation, rendering, desktop input, sound, inventory, menus and saves. The project opens at `native/project.godot`. The earlier HTML releases and their browser checkpoints are archived separately.
+
+The five Wizard spells are Starbolt, Frostbind, Falling Star, Chain Lightning and Dragonsong on 1–5. The keypad also works. Space casts Mist Step and H drinks a tonic. In Lysmer, choose a name and one of six adult appearances, ride one of three unlockable mounts, and equip an arcane focus. Clearing the Drowned Belfry unlocks a five-target lightning chain. Vaelora drops a focus for a stronger marked-target shatter. Previous victories, appearance and equipment persist in the native profile.
+
+Lysmer gained a roofed guildhall and terraced quay. The final sanctuary has a broken orrery and arcades. Both use a carved dragon seal, physically shaded slate and navigable 3D terrain. The models use wool, etched metal, hide, and wing membrane materials. Vaelora has a separate neck, skull and lower jaw, swept horns, folded wings and a volumetric frost attack emitted from her mouth. Combat uses original synthesized sounds with a quiet harbor score.
+
+The exported Windows program ran offline using Vulkan Forward+ on an NVIDIA GeForce GTX 1650. Its automated input and fixed-step combat checks exercised all five spells, dodge, tonic, mouse movement, mounting, appearance, equipment, save/load, group entry, defeat and retry, and cleared all 18 expeditions. Desktop captures from the executable are in `Previews/Native-*.png`. The package passed per-file SHA-256 checks. These tests establish functionality. They do not measure real-time frame rates on an RTX 4080.
+
+The optional hardware ray tracing compositor checks Vulkan ray tracing pipeline support before activation. In this build it uses one sample per frame, up to two reflection bounces, indirect lighting and a denoiser. The GTX 1650 exercised the standard path and the unavailable setting. Hardware ray tracing output and frame times still need a supported GPU test. The integrated [MIT-licensed compositor](https://github.com/starstudio445-max/Godot-Ray-Tracing/tree/df7b386120eccd2547a0be16506e7cf5ee9a846a) is pinned at that revision. See the [Godot asset listing](https://godotengine.org/asset-library/asset/5657) for its renderer requirements.
+
+The largest artistic limitations remain the segmented character anatomy, short animation cycles and shared encounter architecture. Continue development in the native Windows project.
+
 ## 11 December 2026 — The courts of Lysmer
 
 The active PC build opens on a moonlit harbor of cut stone, cloth standards, lanterns, and water. A raised 51-degree camera follows the Wizard and supports mouse-wheel zoom. Mouse picking projects into the 3D scene for traveler inspection, ground orders, and enemy selection. Articulated Wizards wear layered robes, hoods, hats, or masks. Each of the three mounts carries a rider, and aquatic enemies now use models for their own species. Aurel enters the scene in flight when called.

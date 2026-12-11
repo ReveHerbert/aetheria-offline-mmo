@@ -1,0 +1,21 @@
+AETHERIA  |  DRAGONSONG
+Windows x64
+
+Keep Aetheria.exe and Aetheria.pck together. Launch Aetheria.exe.
+The game starts in Lysmer with your level 80 Wizard.
+Press J to choose an expedition. Four AI Wizards join you immediately.
+
+1  Starbolt        Hold to fire. Hits restore mana.
+2  Frostbind       Freeze and mark a group.
+3  Falling Star    Shatter marked enemies.
+4  Chain Lightning Strike nearby enemies in succession.
+5  Dragonsong      Call Aurel when the charge is full.
+
+WASD or arrows move. Right-click a destination. Left-click to cast.
+Space casts Mist Step. H drinks a tonic. Scroll to zoom.
+C opens Wizard appearance. I opens equipment. B opens stables. M mounts.
+Esc pauses. F11 switches fullscreen. Graphics settings show the active GPU.
+Hardware ray tracing is available when the Vulkan driver reports support.
+
+Native profiles save under the current Windows user's Godot app data.
+

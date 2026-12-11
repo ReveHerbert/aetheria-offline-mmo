@@ -1,0 +1,78 @@
+extends Node3D
+var flashes=[]
+var palette={"ice":Color("#92d4e5"),"star":Color("#dca96b"),"arc":Color("#b2cbfd"),"breath":Color("#c1e3ec")}
+var materials={}
+func material(color:Color,alpha:float=.93):
+	var key=str(color)+str(alpha)
+	if materials.has(key):return materials[key]
+	var m=StandardMaterial3D.new();m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color=Color(color,alpha);m.emission_enabled=true;m.emission=color;m.emission_energy_multiplier=.72;m.cull_mode=BaseMaterial3D.CULL_DISABLED
+	materials[key]=m;return m
+func mesh(parent,geometry,mat,pos):
+	var o=MeshInstance3D.new();o.mesh=geometry;o.material_override=mat;o.position=pos;o.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;parent.add_child(o);return o
+func rod(parent,a:Vector3,b:Vector3,width:float,color:Color):
+	var delta=b-a
+	if delta.length_squared()<.0001:return
+	var cylinder=CylinderMesh.new();cylinder.radial_segments=5;cylinder.rings=0;cylinder.top_radius=width*.69;cylinder.bottom_radius=width;cylinder.height=delta.length()
+	var o=mesh(parent,cylinder,material(color),a+delta*.5);o.quaternion=Quaternion(Vector3.UP,delta.normalized())
+func group(life:float):
+	var o=Node3D.new();add_child(o);flashes.append({"node":o,"left":life,"max":life});return o
+func arc(a:Vector3,b:Vector3,color:Color,width=.033):
+	var o=group(.19);var prev=a
+	var span=b-a;var lateral=Vector3(span.z,0,-span.x).normalized()
+	for i in range(1,11):
+		var u=i*.1;var spread=sin(u*PI)
+		var point=a.lerp(b,u)+Vector3.UP*spread*(.1+.25*sin(47*u))+lateral*sin(89*u)*spread*.22
+		rod(o,prev,point,width,color)
+		if i in [3,6]:rod(o,point,point+span*.07+Vector3.UP*.15+lateral*.28,width*.46,color)
+		prev=point
+func ring(p:Vector3,radius:float,color:Color,life:float):
+	var o=group(life);o.position=p
+	var torus=TorusMesh.new();torus.rings=56;torus.ring_segments=5;torus.inner_radius=radius-.035;torus.outer_radius=radius+.035
+	mesh(o,torus,material(color,.85),Vector3.UP*.047)
+	return o
+func shard(parent,where:Vector3,height:float,radius:float,color:Color,tilt:float):
+	var geo=CylinderMesh.new();geo.top_radius=0;geo.bottom_radius=radius;geo.height=height;geo.radial_segments=5;geo.rings=0
+	var obj=mesh(parent,geo,material(color,.78),where+Vector3.UP*height*.42);obj.rotation.z=tilt;return obj
+func frost(p:Vector3):
+	var o=ring(p,3.15,palette.ice,.65)
+	for i in 28:
+		var theta=i*2.399963;var radius=.48+2.55*sqrt((i+.5)/28.)
+		var h=.35+.95*absf(sin(i*12.67))
+		shard(o,Vector3(cos(theta)*radius,0,sin(theta)*radius),h,.07+.065*h,palette.ice,sin(theta)*.48)
+func warning(p:Vector3,aim:Vector3,kind:String,radius:float,life:float):
+	var color=Color("#b87861");var o=group(life);o.position=p
+	if kind=="breath":
+		var side=Vector3(aim.z,0,-aim.x)
+		for s in [-1,1]:rod(o,side*radius*s+Vector3.UP*.065,side*radius*s+aim*24+Vector3.UP*.065,.029,color)
+		var floor=PlaneMesh.new();floor.size=Vector2(radius*2,24)
+		var mark=mesh(o,floor,material(color,.13),aim*12+Vector3.UP*.044);mark.rotation.y=atan2(aim.x,aim.z)
+	elif kind=="tide":
+		for s in [-1,1]:
+			var floor=PlaneMesh.new();floor.size=Vector2(12,1.18)
+			mesh(o,floor,material(color,.30),Vector3(s*(radius+6),.075,0))
+	else:
+		ring(p,radius,color,life)
+		if kind=="bell":ring(p,radius*.48,Color("#d9c596"),life)
+	return o
+func exhale(a:Vector3,aim:Vector3):
+	var o=group(.60);var color=palette.breath;var side=Vector3(aim.z,0,-aim.x)
+	var vapor=ShaderMaterial.new();vapor.shader=preload("res://code/white_breath.gdshader")
+	vapor.set_shader_parameter("mouth_height",a.y)
+	var box=BoxMesh.new();box.size=Vector3(4.8,4.2,20)
+	var volume=mesh(o,box,vapor,a+aim*10.-Vector3.UP*1.8)
+	volume.rotation.y=atan2(aim.x,aim.z);o.set_meta("vapor",vapor)
+	for i in 29:
+		var u=(i+.5)/29.;var pos=a+aim*(1+u*18)+side*sin(i*9.41)*1.59;pos.y=.04
+		shard(o,pos,.2+absf(sin(i*3.82))*.7,.075,color,sin(i)*.56)
+func clear():
+	for v in flashes:
+		if is_instance_valid(v.node):v.node.free()
+	flashes.clear()
+func advance(dt:float):
+	for i in range(flashes.size()-1,-1,-1):
+		var f=flashes[i];f.left-=dt
+		if f.node.has_meta("vapor"):f.node.get_meta("vapor").set_shader_parameter("elapsed",f.max-f.left)
+		if f.left<=0:
+			if is_instance_valid(f.node):f.node.queue_free()
+			flashes.remove_at(i)
