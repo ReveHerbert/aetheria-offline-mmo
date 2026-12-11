@@ -10,7 +10,7 @@ const T=require(path.join(root,'source/vendor/three.min.js'));
 const source=name=>fs.readFileSync(path.join(root,name==='instances'?'source':'native/tools/models',name+'.js'),'utf8');
 const out=path.join(root,'work/native-bake');fs.mkdirSync(out,{recursive:true});
 const context=vm.createContext({THREE:T,TAU:Math.PI*2,W:1586,H:992,images:{dragonseal:{}},run:{site:-1},clamp:(v,a,b)=>Math.max(a,Math.min(v,b))});
-vm.runInContext(['sanctuary3d','belfry3d','court3d','dragon3d','belldiver3d','velis3d','figures3d','instances'].map(source).join('\n'),context);
+vm.runInContext(['sanctuary3d','belfry3d','court3d','dragon3d','belldiver3d','velis3d','wizardheads3d','wizardregalia3d','figures3d','instances'].map(source).join('\n'),context);
 const only = new Set((process.argv.find(arg=>arg.startsWith('--only='))?.slice(7)??'').split(',').filter(Boolean));
 if(!only.size)fs.writeFileSync(path.join(root,'native/assets/expeditions.json'),JSON.stringify(vm.runInContext('voyages',context)));
 const encode=array=>Buffer.from(array.buffer,array.byteOffset,array.byteLength).toString('base64');
@@ -50,7 +50,11 @@ function serialize(name,rootNode,actor=null){
   const a=g.attributes;const role=mat.userData.castBronze?'cast_bronze':mat.map?.image===context.images.dragonseal?'seal':
    mat.stencilWrite?'floor':mat.isMeshBasicMaterial?'light':actor?(actor.species||actor.mount>=0?'scales':'wool'):mat.metalness>.48?'metal':'stone';
   const rgb=mat.color?vec(mat.color):[1,1,1];
-  const m={role:mat.userData.velisSurface||role,rgb,metal:mat.metalness??0,rough:mat.roughness??.7,pos:encode(a.position.array),normal:encode(a.normal.array)};
+  const m={role:mat.userData.wizardSurface||mat.userData.velisSurface||role,rgb,metal:mat.metalness??0,rough:mat.roughness??.7,pos:encode(a.position.array),normal:encode(a.normal.array)};
+  if(name.startsWith('wizard') && role==='wool' && a.uv1){
+   m.role='wizard_regalia';
+   m.vestment=actor.look;
+  }
   if(name==='bellcrypt' && role==='floor')m.role='crypt_paving';
   if(a.color)m.color=encode(a.color.array);
   if(a.uv)m.uv=encode(a.uv.array);

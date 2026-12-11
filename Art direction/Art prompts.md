@@ -2,6 +2,16 @@
 
 The final art uses the built-in OpenAI image generation tool. This production set lives in `E:\Final Fantasy - Crystal Dominion\Aetheria\source\art`. All filenames below are relative to that folder unless otherwise specified. The game embeds the PNGs and separate font licenses at build time. The central artistic reference is `legion.png`, the creature sheet selected by the player. The gold winged title ornament, atmospheric particles, floor sigils, warning marks and interface are drawn in code.
 
+## The Wizard Atelier
+
+The original illustrations were produced with the built-in OpenAI image generator. The full-resolution sources are `Art direction/Wizard visage atlas.png`, `Art direction/Atelier chamber.png` and `Art direction/Wizard vestment weaves.png`. The shipped materials use `native/art/wizard_visages.webp`, `native/art/atelier_chamber.webp` and six individual `native/art/vestment_*.webp` swatches.
+
+The face atlas brief called for four registered frontal studies of mature adults in equal quadrants, with diffuse studio light, closed mouths, skin texture and visible age. The painterly skin is registered to modeled brows, cheeks, lids, nose and jaw. The medieval chamber illustration provides the architectural background behind the live, turnable, separately illuminated Wizard.
+
+The cloth material source was generated from this prompt.
+
+> Original technical cloth albedo texture atlas for six adult Wizard vestments in a serious, grounded cold-blue high fantasy PC game. Exactly three columns by two rows of equal square textile swatches, filled edge to edge, precisely aligned grid, six independent seamless repeatable textile designs. Orthographic macro of the weave, unlit diffuse surface, flat textile without swaying folds, no model, no silhouettes, no labels, no border gaps, no clothes illustration. Actual fine tiny linen threads and antique patinas, finely wrought subdued embroidery with spacious quiet grounds. Top left: weathered charcoal-silver wool, worn irregular close herringbone and tiny elegant stitched chevrons. Top center: blue-black queen's silk damask with desaturated antique silver thistle and pointed curling leaves in an airy quiet trellis of cabled thread. Top right: muted midnight-indigo astro-scholar's silk velvet, repeating spare premodern brass astrolabe medallions, diminutive stars and hairfine dotted arcs sewn in muted pewter. Bottom left: antique undyed ivory linen, nearly tone-on-tone scrollwork with aged silver twining thin tendrils. Bottom center: grey-green pilgrim's waxed linen with sparing geometric interlaced reeds, moss-thread diagonals, pale faded hems. Bottom right: dark onyx brocade, patinated gold tiny pointed arch and braided thorn motifs in a slow vertical repeat. Restrained medieval construction, proportionate woven designs, realistic thread bundles, high-frequency individual fibers, low contrast base with occasional vintage silver-gilt stitch highlights. Strong tonal and weave distinction between all six. Broad 3:2 palette sheet, each swatch readable when wrapped on draped 3D meshes, no text, no heraldic letters or logos.
+
 ## Cartographer's plate
 
 The built-in OpenAI image generation tool produced the engraving in `Art direction/Cartographer plate master.png`. The native interface displays the optimized `native/art/cartographer_plate.webp` behind the layout controls.

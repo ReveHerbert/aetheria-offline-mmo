@@ -319,6 +319,18 @@ func run(game):
 	g=game
 	var layout_trial=preload("res://tests/layout_trial.gd").new(self)
 	var layout_args=OS.get_cmdline_user_args()
+	var atelier_trial=preload("res://tests/atelier_trial.gd").new(self,layout_trial)
+	if "--atelier-qa" in layout_args:
+		if await layout_trial.prepare_window(layout_args):
+			await atelier_trial.run()
+		var sample=atelier_trial.report
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("ATELIER_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--layout-write" in layout_args or "--layout-read" in layout_args:
 		var persistence=await layout_trial.launch_persistence("--layout-read" in layout_args)
 		persistence["failures"]=errors
@@ -452,6 +464,7 @@ func run(game):
 	g.join(17);g.hp=0;step(1);check(g.hud.page=="result","Defeat")
 	g.join(17);check(g.hp==320 and g.enemies.size()==1,"Retry")
 	await layout_trial.run()
+	await atelier_trial.run()
 	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
 	g.end_session(0 if errors.is_empty() else 1)
 

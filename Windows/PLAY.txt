@@ -2,6 +2,9 @@ AETHERIA  |  DRAGONSONG
 Windows x64
 
 Keep Aetheria.exe and Aetheria.pck together. Launch Aetheria.exe.
+For a portable installation, run Play Portable.cmd from the extracted game folder.
+It stores the Wizard save, Godot cache and temporary files in its own Player data folder.
+On the first portable launch it seeds the portable profile from an existing standard save.
 The game starts in Lysmer with your level 80 Wizard.
 Press J to choose an expedition. Four AI Wizards join you immediately.
 Finish a destination on Standard to unlock its High Tide challenge in the journal.
@@ -25,6 +28,9 @@ Hold F beside a fallen companion for 1.8 seconds to revive them at 45% health.
 The party frames point toward fallen allies and show their distance. Movement, casting
 or incoming damage interrupts the channel.
 C opens Wizard appearance. I opens equipment. B opens stables. M mounts.
+In the Wizard Atelier, choose an appearance and drag the figure to rotate it.
+Portrait inspects the face. Full figure shows the robes. Cast previews a spell motion.
+Your chosen name and appearance save to the local Wizard profile.
 Esc pauses. F11 switches fullscreen. Graphics settings show the active GPU.
 Combat HUD size in Graphics adjusts the action bar, party and boss displays.
 F10 opens the combat layout editor in Lysmer or pauses an active encounter.

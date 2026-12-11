@@ -1,5 +1,15 @@
 # Aetheria · Project notes
 
+## 11 December 2026 — The Wizard Atelier and the six vestments
+
+Press C in Lysmer to dress and name a Wizard. The native atelier puts an instance of the player's articulated expedition figure inside a separate 3D viewport. Drag to turn it, switch between portrait and full figure, or try the casting animation. The name and selected appearance persist in the existing save.
+
+The six vestments have their own woven designs. The Stargazer wears an indigo astrolabe, the Winter Queen wears silver thistles, and the Wanderer wears weathered gray wool. The Oracle, Pilgrim and Exile wear ivory scrollwork, fen reeds and gold thorn embroidery. Original artwork supplies the facial color, textiles and atelier backdrop. Modeled fingers, beards, crowns, masks and layered collars carry the silhouettes into the field. The short curls and long beard still read as sculpted locks up close.
+
+The Windows export ran the atelier input sequence at 1920 × 1080 and 1280 × 720 using Vulkan on a GeForce GTX 1650. At each resolution it switched through all six looks, tested their return from a fallen pose, and cast in an expedition with four companions. The expedition suite cleared all 18 destinations on standard difficulty and all 18 on High Tide, checking 48 rooms per difficulty. With ray tracing off, a separate seven-second Velis encounter sample in a 1920 × 1080 window recorded a median frame time of 16.66 ms and a 95th percentile of 17.42 ms. This measurement covers a single encounter on that card. RTX 4080 performance and hardware ray tracing remain unmeasured.
+
+The optional Play Portable.cmd launcher keeps Godot user data and temporary files beside the extracted game. It seeds the portable profile from an existing standard save on first use when available. ZIP verification compared each archived file with its source. The Windows archive is 94,539,527 bytes, SHA-256 `88a76e327923e608dc48dd629cb8f725d3c05cd58ff687be8f82d27515ce7128`.
+
 ## 11 December 2026 — Combat layout editor and pause menu
 
 F10 opens the native layout editor. In Lysmer it previews the combat HUD using sample health, cooldowns and party portraits. In an expedition the current cast, resource state and encounter timer stay paused while the player edits. The party and its revival prompt, the boss and its cast alert, the expedition objective and the action bar each move as a unit. The belt carries the seven clickable controls, their cooldowns and both globes. Short combat notices follow the moved belt. Frames can overlap by choice. When frames sit close together, their labeled handles seek free space and remain selectable in the side panel.

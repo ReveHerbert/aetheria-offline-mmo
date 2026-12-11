@@ -4,6 +4,7 @@ var input_path = ProjectSettings.globalize_path("res://../work/native-bake/")
 var textures: Dictionary = {}
 var chitin_surfaces: Dictionary = {}
 var velis_surfaces: Dictionary = {}
+var wizard_surfaces: Dictionary = {}
 
 func _initialize() -> void:
 	for name in ["slate","dragonseal","scales","membrane","etching","wool"]:
@@ -35,6 +36,37 @@ func vec(a: Array) -> Vector3:
 	return Vector3(a[0],a[1],a[2])
 
 func surface(m: Dictionary, region: int) -> Material:
+	if str(m.role).begins_with("wizard_"):
+		var key: String = "%s_%d_%d"%[m.role,region,int(m.get("vestment",-1)) if region==3 else -1]
+		if not wizard_surfaces.has(key):
+			if m.role=="wizard_visage":
+				var face:=ShaderMaterial.new()
+				face.shader=preload("res://code/wizard_visage.gdshader")
+				face.set_shader_parameter("face_atlas",load("res://art/wizard_visages.webp"))
+				wizard_surfaces[key]=face
+			elif m.role in ["wizard_hair","wizard_wool"]:
+				var headwork:=ShaderMaterial.new()
+				headwork.shader=preload("res://code/wizard_headwork.gdshader")
+				headwork.set_shader_parameter("kind",0 if m.role=="wizard_hair" else 1)
+				headwork.set_shader_parameter("weave",textures.wool)
+				wizard_surfaces[key]=headwork
+			elif m.role=="wizard_regalia":
+				var fabric:=ShaderMaterial.new()
+				fabric.shader=preload("res://code/wizard_regalia.gdshader")
+				fabric.set_shader_parameter("weave",textures.wool)
+				if region==3:
+					fabric.set_shader_parameter("brocade",load("res://art/vestment_%d.webp"%int(m.vestment)))
+				fabric.set_shader_parameter("surface_kind",region)
+				wizard_surfaces[key]=fabric
+			else:
+				var surface_mat:=StandardMaterial3D.new()
+				surface_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+				surface_mat.vertex_color_use_as_albedo=true
+				surface_mat.roughness=m.rough
+				surface_mat.metallic=m.metal
+				surface_mat.metallic_specular=.22 if m.role=="wizard_skin" else .45
+				wizard_surfaces[key]=surface_mat
+		return wizard_surfaces[key]
 	if str(m.role).begins_with("velis_"):
 		return velis_surface(m.role)
 	if m.role=="cast_bronze":

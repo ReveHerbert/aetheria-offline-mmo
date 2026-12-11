@@ -150,7 +150,16 @@ func open(which:String):
 		"finder":
 			finder(content)
 			return
-		"wizard","equipment","stable":character_menu(content,which)
+		"wizard":
+			modal.offset_left=-515.
+			modal.offset_right=515.
+			modal.offset_top=-307.
+			modal.offset_bottom=307.
+			var atelier=preload("res://code/wizard_atelier.gd").new()
+			content.add_child(atelier)
+			atelier.setup(self)
+			return
+		"equipment","stable":character_menu(content,which)
 		"settings":
 			content.add_child(label("Graphics",31,true));paragraph(content,RenderingServer.get_video_adapter_name())
 			var rt=game.world.rt_supported
@@ -193,19 +202,15 @@ func character_menu(content,which):
 		content.add_child(reliquary)
 		reliquary.setup(self)
 		return
-	var heading="The Wizard" if which=="wizard" else "Stables"
-	content.add_child(label(heading,29,true))
+	content.add_child(label("Stables",29,true))
 	var row=HBoxContainer.new();row.size_flags_vertical=Control.SIZE_EXPAND_FILL;row.add_theme_constant_override("separation",20);content.add_child(row)
-	var art=TextureRect.new();var list=game.LOOKS if which=="wizard" else game.MOUNTS
-	var selected=game.profile.look if which=="wizard" else game.profile.mount
-	art.texture=atlas(preload("res://art/wizards.webp") if which=="wizard" else preload("res://art/abyss.webp"),selected,3,2)
+	var art=TextureRect.new();var list=game.MOUNTS
+	var selected=game.profile.mount
+	art.texture=atlas(preload("res://art/abyss.webp"),selected,3,2)
 	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.custom_minimum_size=Vector2(236,245);row.add_child(art)
 	var choices=VBoxContainer.new();choices.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(choices)
-	if which=="wizard":
-		var field=LineEdit.new();field.text=game.profile.hero_name;field.placeholder_text="Wizard name";field.max_length=16;choices.add_child(field)
-		field.text_changed.connect(func(value):game.profile.hero_name=value.strip_edges() if not value.strip_edges().is_empty() else "Aster";game.save())
 	for j in list.size():
-		var id=j;var owned=which=="wizard" or game.owns(which,j)
+		var id=j;var owned=game.owns("stable",j)
 		var b=button(("◆  " if selected==j else "")+list[j],func():game.equip(which,id);open(which))
 		b.disabled=not owned;choices.add_child(b)
-	if which=="stable":choices.add_child(button("Dismount" if game.riding else "Ride",func():game.toggle_mount();close()))
+	choices.add_child(button("Dismount" if game.riding else "Ride",func():game.toggle_mount();close()))

@@ -316,7 +316,8 @@ func run() -> Dictionary:
 	var path: String = game.save_path
 	var profile: Dictionary = game.profile.duplicate(true)
 	var zoom: float = game.world.distance
-	game.save_path = OS.get_user_data_dir().path_join("disposable-hud-layout-%d-%d.cfg" % [OS.get_process_id(), Time.get_ticks_usec()])
+	var scratch_dir:=path.get_base_dir() if not path.begins_with("user://") else OS.get_user_data_dir()
+	game.save_path = scratch_dir.path_join("disposable-hud-layout-%d-%d.cfg" % [OS.get_process_id(), Time.get_ticks_usec()])
 	game.city()
 	game.profile.hud_layout = {}
 	combat.set_layout({})

@@ -6,6 +6,8 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 
 [Download the Windows x64 game](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Aetheria-Windows-x64.zip), extract the archive to a folder, and launch `Aetheria.exe`. Keep `Aetheria.pck` beside it. The game runs offline after download.
 
+To keep the Wizard save, Godot cache and temporary files on the same drive as the game, launch **Play Portable.cmd** from the extracted folder. It creates a private **Player data** folder. On the first portable launch it copies an existing standard Wizard save when one is available. Subsequent portable launches use the portable copy.
+
 ![Wizard combat interface during the Bell Diver encounter](Previews/Native-Bell-Diver-Exposed.png)
 
 | Control | Action |
@@ -27,6 +29,14 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 | Esc / F11 | Pause / Toggle fullscreen |
 
 Two bosses carry unique arcane foci. The Bell Diver's silver tuning fork gives Chain Lightning two more targets. Vaelora's Last Star increases Falling Star's damage against marked enemies. Equip a focus in Lysmer. The native save keeps your appearance, equipped focus, mount choice and victories between sessions.
+
+### The Wizard Atelier
+
+Press **C** in Lysmer to see your Wizard in the atelier. Choose one of six appearances and drag the figure to turn it. **Portrait** brings the camera up to the face, **Full figure** shows the robes and staff, and **Cast** plays the casting motion. The atelier displays the same animated 3D model you take into the expedition. Your name and appearance save with your Wizard.
+
+![The Wanderer's live 3D portrait in the Lysmer atelier](Previews/Native-Wizard-Atelier-Wanderer.png)
+
+[The Stargazer in the atelier](Previews/Native-Wizard-Atelier-Stargazer.png) · [The same Wizard casting in the Drowned Belfry](Previews/Native-Wizard-Regalia-Field.png)
 
 ### Arrange the combat interface
 

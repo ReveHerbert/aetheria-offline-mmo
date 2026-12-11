@@ -13,7 +13,7 @@ function realmFigure(T,a,hero,familiar,grain){
   const col=new T.Color(c);g.scale(...scale);if(q)g.applyQuaternion(q);
   g.translate(...pos);
   const {position,normal}=g.attributes;
-  const clothTint=[0x334d60,0x596f81,0x303754,0x455757,0x303c45,0x202731,0x172b3b,0x5c6e7c,shade].includes(c);
+  const clothTint=WIZARD_WEAVE.has(c)||[0x334d60,0x596f81,0x303754,0x455757,0x303c45,0x202731,0x172b3b,0x5c6e7c,shade].includes(c);
   const metalTint=[metal,bronze,iron,0xd4d8c8,0xc0ad81,0xa3adb0].includes(c);
   const wingTint=[0x546876,0x42778a,0x423742].includes(c);
   const region=a.bellDiver?bellDiverRegion(c):clothTint?3:metalTint?2:wingTint?1:a.species||a.mount>=0?0:4;
@@ -54,9 +54,9 @@ function realmFigure(T,a,hero,familiar,grain){
   m.position.set(...pos);m.scale.y=1.65;node.add(m);return m
  }
  function wizard(parent,look,ride){
-  const gown=[0x334d60,0x596f81,0x303754,0x455757,0x303c45,0x202731][look];
-  const edge=hero?0xc0ad81:look%2?metal:0x9b865e;
-  const trim=hero?0xd4d8c8:0xa3adb0;
+  const colors=WIZARD_REGALIA[look];
+  const gown=colors.robe,edge=colors.edge,trim=colors.trim;
+  const tailoring={T,shape,shaft,sweep,oval,cloth};
   const b=pivot(parent,0,ride?.79:0,ride?-.12:0);
   // Keep the original material coordinates while giving the coat, neck and
   // forearms real hinge points. The upright meshes meet beneath the belt.
@@ -73,34 +73,23 @@ function realmFigure(T,a,hero,familiar,grain){
   cloth(b,[[1.014,.21,.186],[1.094,.208,.18]],iron,.01);
   cloth(b,[[1.02,.216,.19],[1.037,.216,.19]],edge);
   const cloak=pivot(b.node,0,1.52,-.122);
-  cloth(cloak,[[hem-1.49,.53,.215,-.285,.056],[hem-1.41,.51,.21,-.255],[ -.71,.311,.144,-.138],[-.2,.325,.134,-.026],[.014,.32,.115],[.093,.165,.082]],look===1?0x5c6e7c:0x172b3b,.093);
+  cloth(cloak,[[hem-1.49,.53,.215,-.285,.056],[hem-1.41,.51,.21,-.255],[ -.71,.311,.144,-.138],[-.2,.325,.134,-.026],[.014,.32,.115],[.093,.165,.082]],colors.cape,.093);
+  dressWizard(look,b,coat,cloak,hem,tailoring);
   for(const s of [-1,1]){
    if(!ride){
     const boot=pivot(coat.node,s*.139,.55-hipY,.018);
     boot.node.userData.restoreFromFall=true;
-    shaft(boot,[0,0,0],[0,-.389,.035],.088,.069,0x343135);
-    oval(boot,[0,-.452,.09],[.096,.098,.199],0x383338,-.07);
-    shaft(boot,[0,-.26,.013],[0,-.228,.01],.093,.092,0x766957);
+    sculptWizardBoot(look,s,boot,tailoring);
     animated.push((t,m,w)=>{boot.node.rotation.x=s*w*.53;boot.node.position.y=.55-hipY+Math.max(0,s*w)*.051});
     fallenLimbs.push(()=>{
      boot.node.rotation.set(s<0?.93:.14,s*.18,s<0?-.2:.09);
      boot.node.position.z=s<0?.21:.045
     });
    }
-   sweep(b,[[s*.116,1.54,.166],[s*.078,1.27,.191],[s*.065,1.06,.186]],.012,edge);
-   sweep(coat,[[s*.065,1.06,.186],[s*.112,.69,.245],[s*.173,hem+.08,.319]],.012,edge);
-   sweep(cloak,[[s*.19,.01,-.099],[s*.11,-.19,-.165],[0,-.32,-.205]],.012,edge);
-   oval(b,[s*.278,1.469,.008],[.152,.105,.198],iron);
-   for(let i=0;i<3;i++){
-    const X=s*(.267+i*.048),Y=1.552-i*.053;
-    shaft(b,[X,Y,.16],[s*(.355+i*.06),Y+.066,-.138],.073,.008,i===1?edge:trim,6)
-   }
    const arm=pivot(b.node,s*.293,1.465,.011);
    const forearm=hinge(arm.node,s*.087,-.326,-.06);
    shaft(arm,[0,0,0],[s*.087,-.326,-.06],.113,.092,gown);
-   shaft(forearm,[s*.087,-.326,-.06],[s*.133,-.398,.204],.099,.14,gown);
-   shaft(forearm,[s*.13,-.39,.175],[s*.134,-.398,.203],.14,.145,edge);
-   oval(forearm,[s*.148,-.39,.258],[.061,.079,.084],iron);
+   sculptWizardHand(look,s,forearm,tailoring);
    if(s===1){
     const staff=pivot(forearm.node,-s*.087,.326,.06);
     root.userData.fallStaff=staff.node;
@@ -129,36 +118,7 @@ function realmFigure(T,a,hero,familiar,grain){
    });
    animated.push((t,m,walk,cast)=>{arm.node.rotation.x=-cast*(s===1?.96:1.32)+walk*s*.16;arm.node.rotation.z=s*(.08+cast*.21)})
   }
-  oval(b,[0,1.615,-.015],[.259,.088,.212],look===0?0x94948c:iron);
-  oval(head,[0,1.735,.017],[.122,.158,.131],look===5?iron:0xa48d7a);
-  if(look<4){
-   shaft(head,[0,1.79,.139],[0,1.709,.184],.021,.028,0x927c6c);
-   for(const s of [-1,1]){
-    shaft(head,[s*.012,1.76,.154],[s*.105,1.776,.11],.018,.012,look===0?bone:iron);
-    oval(head,[s*.05,1.741,.136],[.023,.008,.01],shade);
-    sweep(head,[[s*.108,1.8,.025],[s*.128,1.716,-.048],[s*.17,1.593,-.078],[s*.177,1.488,-.121]],.036,look===0?bone:0x635749)
-   }
-  }
-  if(look===0||look===4){
-   for(let i=-3;i<=3;i++){
-    const x=i*.034;
-    shaft(head,[x,1.693,.122-Math.abs(x)*.32],[x*.65,1.315+Math.abs(x)*1.3,.227],.049,.005,i%2?0xa9a89f:bone)
-   }
-  }
-  if(look===0||look===2){
-   cloth(head,[[1.799,.368,.343,-.035,-.028],[1.825,.359,.326,-.045,-.035],[1.86,.17,.159,-.023],[1.992,.123,.116,-.053],[2.12,.071,.077,-.13],[2.19,.031,.04,-.23],[2.192,.001,.001,-.335]],gown,.039);
-   cloth(head,[[1.84,.184,.174,-.029],[1.864,.178,.169,-.029]],edge)
-  }else if(look===1||look===3){
-   oval(head,[0,1.736,-.082],[.152,.22,.152],look===1?bone:shade);
-   for(let i=-3;i<=3;i++){
-    const x=i*.047;shaft(head,[x,1.797,.141-Math.abs(x)*.7],[x*1.52,2.104-Math.abs(x)*.92,-.095],.038,0,edge)
-   }
-   if(look===3)oval(head,[0,1.755,.063],[.146,.053,.108],iron)
-  }else{
-   cloth(head,[[1.54,.237,.204,-.044],[1.755,.17,.166,-.026],[1.892,.129,.15,-.034],[1.987,.036,.048,-.118],[2,.005,.01,-.166]],shade,.041);
-   oval(head,[0,1.732,.14],[.119,.162,.065],look===5?0x65727a:0x353c3e);
-   shaft(head,[0,1.851,.194],[0,1.59,.204],.028,.004,edge)
-  }
+  sculptWizardHead(T,head,look);
   animated.push((t,m,walk,cast)=>{cloak.node.rotation.x=(m?.045*Math.cos(t*2.7):0)+Math.abs(walk)*.125;b.node.rotation.x=cast*.09;b.node.position.y=(ride?.79:0)+(m?.012*Math.sin(2*t):0)+Math.abs(walk)*.019})
   if(!ride){
    function fabricStretch(panel){
