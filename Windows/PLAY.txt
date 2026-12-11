@@ -27,6 +27,9 @@ or incoming damage interrupts the channel.
 C opens Wizard appearance. I opens equipment. B opens stables. M mounts.
 Esc pauses. F11 switches fullscreen. Graphics settings show the active GPU.
 Combat HUD size in Graphics adjusts the action bar, party and boss displays.
+F10 opens the combat layout editor in Lysmer or pauses an active encounter.
+Drag frames or select one with Tab. Arrow keys move it one pixel in the layout.
+Shift plus an arrow moves it ten. Enter applies the layout. Esc discards edits.
 Hardware ray tracing is available when the Vulkan driver reports support.
 
 Native profiles save under the current Windows user's Godot app data.

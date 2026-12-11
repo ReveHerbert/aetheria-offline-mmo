@@ -46,7 +46,7 @@ var last_fall_frame := -1
 var selected_enemy:Dictionary={}
 var pick_shapes:Dictionary={}
 var routes=[]
-var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"tide_records":{},"rt":false,"hud_scale":1}
+var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"tide_records":{},"rt":false,"hud_scale":1,"hud_layout":{}}
 var town=true
 var site=0
 var chamber=0
@@ -97,6 +97,8 @@ func _ready():
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--capture="):
 				save_path=arg.trim_prefix("--capture=").path_join("disposable-native-test.cfg")
+		if "--layout-read" in OS.get_cmdline_user_args() and not save_path.begins_with("user://"):
+			load_profile()
 	profile.look=clampi(int(profile.look),0,5);profile.mount=clampi(int(profile.mount),0,2)
 	profile.focus=clampi(int(profile.focus),0,FOCI.size()-1)
 	if not owns("equipment",profile.focus):profile.focus=0
@@ -119,6 +121,9 @@ func load_profile():
 	var file=ConfigFile.new()
 	if file.load(save_path)==OK:
 		for k in profile.keys():profile[k]=file.get_value("wizard",k,profile[k])
+		profile.hud_layout=Hud.CombatHud.sanitize_layout(file.get_value("wizard","hud_layout",{}))
+		if is_instance_valid(hud.fight_hud) and not is_instance_valid(hud.layout_editor):
+			hud.fight_hud.set_layout(profile.hud_layout)
 		var saved_records=file.get_value("wizard","tide_records",{})
 		profile.tide_records={}
 		if saved_records is Dictionary:
@@ -354,7 +359,7 @@ func _unhandled_input(event):
 	if event is InputEventKey and not event.echo:
 		var key=event.physical_keycode
 		if key == KEY_F:
-			set_revive_held(event.pressed)
+			if hud.page=="" or not event.pressed:set_revive_held(event.pressed)
 			return
 		var basic=key in [KEY_1,KEY_KP_1]
 		if basic and not event.pressed:
@@ -362,11 +367,15 @@ func _unhandled_input(event):
 		if not event.pressed:return
 		if key==KEY_ESCAPE:
 			if hud.page=="result":city()
+			elif hud.page=="layout":hud.finish_layout()
 			elif hud.page!="":hud.close()
 			else:
 				cancel_revive()
 				cancel_toll_counter()
 				hud.open("pause")
+			return
+		if key==KEY_F10 and hud.page in ["","settings","pause"]:
+			hud.open("layout")
 			return
 		if hud.page!="":return
 		if key==KEY_F11:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)

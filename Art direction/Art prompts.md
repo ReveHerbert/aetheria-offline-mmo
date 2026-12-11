@@ -2,6 +2,12 @@
 
 The final art uses the built-in OpenAI image generation tool. This production set lives in `E:\Final Fantasy - Crystal Dominion\Aetheria\source\art`. All filenames below are relative to that folder unless otherwise specified. The game embeds the PNGs and separate font licenses at build time. The central artistic reference is `legion.png`, the creature sheet selected by the player. The gold winged title ornament, atmospheric particles, floor sigils, warning marks and interface are drawn in code.
 
+## Cartographer's plate
+
+The built-in OpenAI image generation tool produced the engraving in `Art direction/Cartographer plate master.png`. The native interface displays the optimized `native/art/cartographer_plate.webp` behind the layout controls.
+
+> Use case: stylized-concept. A finished, textless engraving for an ancient astronomer's brass drafting table, a narrow horizontal header illustration for a serious cold-blue PC fantasy RPG. Landscape panorama. The left 60% is quiet near-black midnight-blue slate with fine natural grain, artwork fades seamlessly into it. On the right, a hand-crafted mariner's astrolabe lies in shallow relief on the slate, its engraved concentric star scales, a single forked rotating alidade, knurled brass pivot and graduated radial marks formed of dark gunmetal and worn pale bronze. Off-axis detail, touching the right edge, readable in a very shallow horizontal crop across the center. Distant engraved meridian arcs, silvery desaturated sidelight, delicately affixed by a few discreet rivets. Beautifully modeled tangible instruments, patinated metal, close-up art direction of a museum antiquity from a mystical tidal observatory. A functional game panel will overprint its own title on the left. Zero letters, words, numbers, glyphs that look like lettering, fonts, portraits, overt glow, gems, logos, borders or painted typography. Full-bleed, panoramic three to one composition.
+
 ## Glasswater Vault
 
 The native Expedition Journal uses `native/art/glasswater_vault.png` for Glasswater Vault. The creature rendered during the encounter is an independently modeled and animated 3D asset.

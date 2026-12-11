@@ -1,11 +1,14 @@
 extends CanvasLayer
 const CombatHud = preload("res://code/combat_hud.gd")
 const HarborDock = preload("res://code/harbor_dock.gd")
+const LayoutEditor = preload("res://code/hud_layout_editor.gd")
 var game
 var base=Control.new()
 var modal:PanelContainer
 var harbor_dock
 var fight_hud
+var layout_editor
+var layout_return_page := ""
 var notice_label
 var letters=preload("res://art/cinzel.ttf")
 var words=preload("res://art/sourcesans3.ttf")
@@ -41,6 +44,7 @@ func setup(owner_game):
 	fight_hud.setup(game,letters,words)
 	base.resized.connect(apply_combat_scale)
 	apply_combat_scale()
+	fight_hud.set_layout(game.profile.hud_layout)
 	fight_hud.visible=false
 	notice_label=label("",17);notice_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;anchor(notice_label,.5,1,-580,-157,580,-123)
 	harbor_dock=HarborDock.new()
@@ -48,10 +52,25 @@ func setup(owner_game):
 	harbor_dock.setup(game,letters,words,open)
 func toast(text:String,seconds=3.0):
 	notice_label.text=text;notice_clock=seconds
+	position_notice()
+
+func position_notice():
+	if not is_instance_valid(notice_label):return
+	var center_x: float = base.size.x*.5
+	var top: float = base.size.y-157.
+	if not game.town and game.profile.hud_layout.has("belt"):
+		var belt_box: Rect2 = fight_hud.get_transform() * fight_hud.region_rect("belt")
+		center_x=belt_box.get_center().x
+		top=belt_box.position.y-36. if belt_box.position.y>=36. else belt_box.end.y+2.
+	var width := minf(base.size.x, maxf(120., words.get_string_size(notice_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+20.))
+	notice_label.size=Vector2(width,34.)
+	notice_label.position=Vector2(clampf(center_x-width*.5,0.,maxf(0.,base.size.x-width)),clampf(top,0.,maxf(0.,base.size.y-34.)))
+
 func apply_combat_scale():
 	var factor:float=[.85,1.0,1.15][game.profile.hud_scale]
 	fight_hud.scale=Vector2.ONE*factor
 	fight_hud.size=base.size/factor
+	position_notice()
 
 func set_combat_scale(index:int):
 	game.profile.hud_scale=index
@@ -61,23 +80,66 @@ func set_combat_scale(index:int):
 func refresh(dt):
 	notice_clock-=dt
 	if notice_clock<=0:notice_label.text=""
-	fight_hud.visible=not game.town and page==""
+	fight_hud.visible=(not game.town and page=="") or page=="layout"
 	harbor_dock.visible=game.town and page==""
 	notice_label.visible=page==""
 	if harbor_dock.visible:
 		harbor_dock.refresh()
-	elif fight_hud.visible:
+	elif fight_hud.visible and page!="layout":
 		fight_hud.refresh()
 func close():
+	if is_instance_valid(layout_editor):
+		layout_editor.hide()
+		base.remove_child(layout_editor)
+		layout_editor.queue_free()
+		layout_editor=null
+		fight_hud.set_layout(game.profile.hud_layout)
+		fight_hud.set_layout_preview(false)
+		position_notice()
+		layout_return_page=""
 	if is_instance_valid(modal):
 		modal.hide()
 		modal.queue_free()
 		modal=null
 	page=""
+
+func finish_layout():
+	var previous := layout_return_page
+	close()
+	if previous.is_empty():
+		refresh(0.)
+	else:
+		open(previous)
+		var entry = modal.find_child("EditCombatLayout",true,false)
+		if entry:entry.grab_focus()
+
+func save_layout(draft: Dictionary):
+	game.profile.hud_layout=CombatHud.sanitize_layout(draft)
+	game.save()
+	finish_layout()
+
+func layout_button():
+	var entry=button("Edit HUD Layout",func():open("layout"))
+	entry.name="EditCombatLayout"
+	return entry
+
 func paragraph(parent,text,size=18):
 	var l=label(text,size);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;parent.add_child(l);return l
 func open(which:String):
+	var previous: String = page
 	close();page=which;game.walk_target=null
+	if which=="layout":
+		layout_return_page=previous if previous in ["settings","pause"] else ""
+		game.set_revive_held(false)
+		game.primary_keys.clear()
+		game.held_basic=false
+		game.input_mouse=false
+		fight_hud.set_layout_preview(true)
+		refresh(0.)
+		layout_editor=LayoutEditor.new()
+		base.add_child(layout_editor)
+		layout_editor.setup(self,fight_hud,game.profile.hud_layout.duplicate(true),save_layout,finish_layout)
+		return
 	refresh(0)
 	modal=PanelContainer.new();anchor(modal,.5,.5,-415,-264,415,264)
 	modal.add_theme_stylebox_override("panel",style(Color("#0c141ff5"),Color("#7d7a69")))
@@ -107,6 +169,7 @@ func open(which:String):
 			picker.select(game.profile.hud_scale)
 			picker.item_selected.connect(set_combat_scale)
 			sizes.add_child(picker)
+			content.add_child(layout_button())
 		"result":
 			var result = preload("res://code/expedition_result.gd").new()
 			content.add_child(result)
@@ -114,15 +177,11 @@ func open(which:String):
 			return
 		"inspect":
 			var a=game.inspected;content.add_child(label(a.tag,31,true));paragraph(content,"Level 80 Wizard");paragraph(content,game.MOUNTS[a.mount] if a.mount>=0 else "Traveling on foot")
-		_:
-			content.add_child(label("Aetheria",34,true));paragraph(content,"Dragonsong",22)
-			paragraph(content,"1  Starbolt     2  Frostbind     3  Falling Star     4  Chain Lightning     5  Dragonsong")
-			paragraph(content,"WASD or right-click to move. Hold 1 or the left mouse button to cast. Space for Mist Step. H for a tonic.")
-			if not game.town:
-				paragraph(content,"Approach a fallen companion and hold F to revive them. Stand still and avoid damage until the channel finishes.")
-			content.add_child(button("Graphics",func():open("settings")))
-			if not game.town:content.add_child(button("Return to Lysmer",game.city))
-			content.add_child(button("Quit to Desktop",func():game.end_session()))
+		"pause":
+			var pause_menu=preload("res://code/pause_menu.gd").new()
+			content.add_child(pause_menu)
+			pause_menu.setup(self)
+			return
 	content.add_child(button("Back    Esc",close))
 func finder(content):
 	var journal=preload("res://code/expedition_journal.gd").new()

@@ -9,6 +9,8 @@ const SILVER = Color("#a5b4b8")
 const PEWTER = Color("#626d6e")
 const BRASS = Color("#a18a62")
 const SHADE = Color("#070c11")
+const REGIONS = ["party", "boss", "objective", "belt"]
+const BELT_SIZE = Vector2(666,131)
 const BINDINGS = ["1", "2", "3", "4", "5", "Space", "H"]
 const DESCRIPTIONS = [
 	"Launch a starbolt. Hold the key to keep casting.",
@@ -26,20 +28,71 @@ var body_font: Font
 var globes = []
 var spells = []
 var party_frames = PartyFrames.new()
+var belt = Control.new()
+var layout_positions: Dictionary = {}
+var layout_preview := false
 var boss = {}
 var active_tell = {}
 var tooltip_focus = -1
 
-func place(control: Control, anchor_x: float, anchor_y: float, rect: Rect2):
-	add_child(control)
-	control.anchor_left = anchor_x
-	control.anchor_right = anchor_x
-	control.anchor_top = anchor_y
-	control.anchor_bottom = anchor_y
-	control.offset_left = rect.position.x
-	control.offset_top = rect.position.y
-	control.offset_right = rect.end.x
-	control.offset_bottom = rect.end.y
+func default_region_rect(id: String) -> Rect2:
+	match id:
+		"party":
+			# Leave the lowest row free for the contextual field revival channel.
+			return Rect2(19,15,254,295)
+		"boss":
+			var half := boss_half_width()+35.
+			return Rect2(roundf(size.x*.5)-half,8.,half*2.,120.)
+		"objective":
+			return Rect2(size.x-325.,10.,300.,82.)
+		"belt":
+			return Rect2(Vector2((size.x-BELT_SIZE.x)*.5,size.y-BELT_SIZE.y),BELT_SIZE)
+	return Rect2()
+
+func boss_half_width() -> float:
+	return clampf((size.x-740.)*.5,163.,257.)
+
+func region_rect(id: String) -> Rect2:
+	var rect := default_region_rect(id)
+	if layout_positions.has(id):
+		var travel := (size-rect.size).max(Vector2.ZERO)
+		rect.position = (travel * Vector2(layout_positions[id])).round().min(travel)
+	return rect
+
+static func sanitize_layout(values: Variant) -> Dictionary:
+	var valid := {}
+	if values is Dictionary:
+		for id in REGIONS:
+			var p = values.get(id)
+			if p is Vector2 and p.is_finite():
+				valid[id] = p.clamp(Vector2.ZERO, Vector2.ONE)
+	return valid
+
+func set_layout(values: Dictionary) -> void:
+	layout_positions = sanitize_layout(values)
+	arrange_regions()
+
+func set_region_origin(id: String, origin: Vector2) -> Vector2:
+	if id not in REGIONS or not origin.is_finite():
+		return Vector2.ZERO
+	var travel := (size-default_region_rect(id).size).max(Vector2.ZERO)
+	var p := origin.clamp(Vector2.ZERO, travel)
+	var normalized := Vector2(p.x/travel.x if travel.x>0. else 0., p.y/travel.y if travel.y>0. else 0.)
+	layout_positions[id] = normalized
+	arrange_regions()
+	return normalized
+
+func arrange_regions() -> void:
+	var party := region_rect("party")
+	party_frames.position = party.position
+	party_frames.size = party.size
+	belt.position = region_rect("belt").position
+	queue_redraw()
+
+func add_to_belt(control: Control, rect: Rect2) -> void:
+	belt.add_child(control)
+	control.position = rect.position + Vector2(BELT_SIZE.x*.5,BELT_SIZE.y)
+	control.size = rect.size
 
 func setup(realm, heading: Font, body: Font):
 	game = realm
@@ -49,18 +102,24 @@ func setup(realm, heading: Font, body: Font):
 	# hud.gd sizes this root in logical pixels for the selected combat scale.
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	party_frames.name = "PartyFrames"
-	place(party_frames, 0., 0., Rect2(19,15,254,336))
+	add_child(party_frames)
 	party_frames.setup(game,title_font,body_font)
+	belt.name = "ActionBar"
+	belt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	belt.size = BELT_SIZE
+	add_child(belt)
+	resized.connect(arrange_regions)
+	arrange_regions()
 	for i in 2:
 		var globe = VitalGlobe.new()
-		place(globe, .5, 1., Rect2(-333 if i == 0 else 207, -131, 126, 126))
+		add_to_belt(globe, Rect2(-333 if i == 0 else 207, -131, 126, 126))
 		globe.configure(i == 1)
 		globes.append(globe)
 	for i in 7:
 		var cell = SpellKey.new()
 		var primary = i < 5
 		var rect = Rect2(-149 + 61*i, -86, 54, 75) if primary else Rect2(-200 if i == 5 else 160, -67, 40, 56)
-		place(cell, .5, 1., rect)
+		add_to_belt(cell, rect)
 		cell.lettering = title_font
 		cell.figures = body_font
 		cell.binding = BINDINGS[i]
@@ -81,6 +140,15 @@ func setup(realm, heading: Font, body: Font):
 		spells.append(cell)
 	refresh_tooltips()
 
+func set_layout_preview(on: bool) -> void:
+	layout_preview = on
+	party_frames.set_layout_preview(on)
+	for cell in spells:
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
+	for globe in globes:
+		globe.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_PASS
+	refresh()
+
 func refresh_tooltips():
 	tooltip_focus=game.profile.focus
 	var attuned_spell:int=[0,3,2,1][tooltip_focus]
@@ -94,10 +162,12 @@ func refresh_tooltips():
 func refresh():
 	party_frames.refresh()
 	if tooltip_focus!=game.profile.focus:refresh_tooltips()
-	globes[0].set_value(game.hp, 320.)
-	globes[1].set_value(game.mana, 100.)
+	var harbor_sample: bool = layout_preview and game.town
+	globes[0].set_value(256. if harbor_sample else game.hp, 320.)
+	globes[1].set_value(74. if harbor_sample else game.mana, 100.)
 	for i in spells.size():
 		var locked = game.mana < game.SPELL_COSTS[i+1]
+		var cooldown: float = game.cooldowns[i+1]
 		var charge = -1
 		var count = -1
 		if i == 4:
@@ -106,7 +176,12 @@ func refresh():
 		if i == 6:
 			count = game.potions
 			locked = count <= 0 or game.hp >= 320.
-		spells[i].update_state(game.cooldowns[i+1], game.SPELL_COOLDOWNS[i+1], locked, charge, count)
+		if harbor_sample:
+			cooldown = 1.6 if i == 3 else 0.
+			charge = 71 if i == 4 else -1
+			count = 2 if i == 6 else -1
+			locked = i == 4
+		spells[i].update_state(cooldown, game.SPELL_COOLDOWNS[i+1], locked, charge, count)
 	boss = game.boss_actor()
 	active_tell = {}
 	if not boss.is_empty() and boss.cast > 0.:
@@ -114,8 +189,11 @@ func refresh():
 			if hazard.e.node == boss.node and hazard.left > 0.:
 				active_tell = hazard
 				break
+	if layout_preview and boss.is_empty():
+		boss = {"tag":game.routes[1].rooms.back().name,"hp":708.,"max_hp":935.,"phase":0,"velis":true}
+		active_tell = {"kind":"pearl_gaze","open":true,"left":1.2}
 	var open_eye: bool = active_tell.get("kind","")=="pearl_gaze" and active_tell.get("open",false)
-	var can_break: bool = open_eye and game.cooldowns[2]<=0. and game.mana>=game.SPELL_COSTS[2]
+	var can_break: bool = open_eye and (harbor_sample or (game.cooldowns[2]<=0. and game.mana>=game.SPELL_COSTS[2]))
 	spells[1].set_opportunity(can_break)
 	queue_redraw()
 
@@ -127,7 +205,7 @@ func rhomb(center: Vector2, half_width: float, half_height: float, tint: Color):
 	draw_colored_polygon(PackedVector2Array([center+Vector2.UP*half_height, center+Vector2.RIGHT*half_width, center+Vector2.DOWN*half_height, center+Vector2.LEFT*half_width]), tint)
 
 func _draw():
-	if game == null or game.town:
+	if game == null or (game.town and not layout_preview):
 		return
 	draw_belt()
 	draw_location()
@@ -135,7 +213,7 @@ func _draw():
 		draw_boss()
 
 func draw_belt():
-	var center = Vector2(roundf(size.x*.5), size.y)
+	var center = belt.position + Vector2(BELT_SIZE.x*.5,BELT_SIZE.y)
 	draw_set_transform(center)
 	var outer = PackedVector2Array([Vector2(-259,-14),Vector2(-217,-57),Vector2(-156,-57),Vector2(-151,-78),Vector2(151,-78),Vector2(156,-57),Vector2(217,-57),Vector2(259,-14),Vector2(210,-9),Vector2(156,-11),Vector2(144,-5),Vector2(-144,-5),Vector2(-156,-11),Vector2(-210,-9)])
 	draw_colored_polygon(outer, Color("#101519"))
@@ -149,18 +227,24 @@ func draw_belt():
 	draw_set_transform(Vector2.ZERO)
 
 func draw_location():
-	var right = size.x-27.
-	lettering(title_font,Vector2(right-295.,34.),295.,game.route().name,19,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
-	var chamber="Chamber %d of %d" % [game.chamber+1,game.route().rooms.size()]
+	var rect := region_rect("objective")
+	draw_set_transform(rect.position - Vector2(0.,10.))
+	var right := rect.size.x-2.
+	var harbor_sample: bool = layout_preview and game.town
+	var route: Dictionary = game.routes[1] if harbor_sample else game.route()
+	lettering(title_font,Vector2(right-295.,34.),295.,route.name,19,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
+	var chamber="Chamber %d of %d" % [route.rooms.size() if harbor_sample else game.chamber+1,route.rooms.size()]
 	lettering(body_font,Vector2(right-250.,55.),250.,("High Tide   ·   " if game.high_tide else "")+chamber,15,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(right-97.,65.),Vector2(right,65.),Color("#9d907378"),1.)
 	if game.high_tide and game.tide_wave.phase==&"warning":
 		lettering(body_font,Vector2(right-250.,87.),250.,"Incoming surge   %.1f s" % game.tide_wave.remaining,17,Color("#c6e5e9"),HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_set_transform(Vector2.ZERO)
 
 func draw_boss():
-	var half = clampf((size.x-740.)*.5,163.,257.)
+	var half = boss_half_width()
 	var w = 2.*half
-	draw_set_transform(Vector2(roundf(size.x*.5),0))
+	var rect := region_rect("boss")
+	draw_set_transform(rect.position+Vector2(rect.size.x*.5,-8.))
 	lettering(title_font,Vector2(-half-35.,37.),w+70.,boss.tag,25,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
 	var outer = PackedVector2Array([Vector2(-half-9.,52.),Vector2(-half,46.),Vector2(half,46.),Vector2(half+9.,52.),Vector2(half,58.),Vector2(-half,58.)])
 	draw_colored_polygon(outer,Color("#211f20"))

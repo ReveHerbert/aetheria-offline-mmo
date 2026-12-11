@@ -27,6 +27,7 @@ var body: Font
 var _portrait_uvs: Array[PackedVector2Array] = []
 var _last_state: Array = []
 var _candidate: Dictionary = {}
+var _sample_party: Array = []
 
 func setup(realm, heading_font: Font, body_font: Font):
 	game = realm
@@ -38,6 +39,17 @@ func setup(realm, heading_font: Font, body_font: Font):
 		for p in ARCH:
 			coords.append((face.position+p*face.size)/PORTRAITS.get_size())
 		_portrait_uvs.append(coords)
+
+func set_layout_preview(on: bool) -> void:
+	_sample_party.clear()
+	if on and game.town:
+		for i in game.ROLES.size():
+			_sample_party.append({
+				"tag":game.NAMES[4+i], "role":game.ROLES[i], "slot":i,
+				"look":(game.profile.look+i+1) % FACES.size(),
+				"hp":[82.,96.,63.,100.][i], "max_hp":100.
+			})
+	queue_redraw()
 
 func ground_offset(ally: Dictionary) -> Vector3:
 	var offset: Vector3 = ally.node.global_position-game.player.global_position
@@ -85,20 +97,21 @@ func draw_portrait(box: Rect2, look: int, tint: Color, rim: Color):
 	draw_line(box.position+Vector2(1.,box.size.y+2.),box.end+Vector2(-1.,2.),rim.darkened(.3),1.)
 
 func _draw():
-	if game == null or game.town or _last_state.is_empty():
+	if game == null or (game.town and _sample_party.is_empty()) or _last_state.is_empty():
 		return
 	draw_portrait(Rect2(1,0,45,51),game.profile.look,Color.WHITE,BRASS)
 	inscription(heading,Vector2(56,24),195.,game.profile.hero_name,22,IVORY)
 	inscription(body,Vector2(57,44),166.,"Level 80 Wizard",15,SILVER)
 	draw_line(Vector2(57,51),Vector2(173,51),Color("#8b8473ad"),1.)
 	var any_fallen := false
-	for ally in game.companions:
+	var party = _sample_party if not _sample_party.is_empty() else game.companions
+	for ally in party:
 		draw_set_transform(Vector2(0,FIRST_ROW+ROW_STEP*ally.slot))
 		draw_companion(ally)
 		any_fallen = any_fallen or ally.hp<=0.
 	draw_set_transform(Vector2.ZERO)
 	if any_fallen:
-		draw_set_transform(Vector2(0,FIRST_ROW+ROW_STEP*game.companions.size()+1.))
+		draw_set_transform(Vector2(0,FIRST_ROW+ROW_STEP*party.size()+1.))
 		draw_rescue()
 		draw_set_transform(Vector2.ZERO)
 

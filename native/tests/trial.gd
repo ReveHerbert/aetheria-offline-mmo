@@ -1,6 +1,7 @@
 extends Node
 var errors=[]
 var captured=[]
+var expected_capture_pixels := Vector2i.ZERO
 var g
 func check(ok:bool,what:String):
 	if not ok:
@@ -14,6 +15,9 @@ func capture_path(label:String)->String:
 			return arg.trim_prefix("--capture=").path_join(label+".png")
 	return ""
 func save_frame(frame:Image,path:String):
+	if expected_capture_pixels != Vector2i.ZERO and frame.get_size() != expected_capture_pixels:
+		check(false, "%s rendered at %s, expected %s" % [path.get_file(), frame.get_size(), expected_capture_pixels])
+		return
 	check(frame.save_png(path)==OK,"Save "+path.get_file())
 	captured.append(path)
 func snap(label:String):
@@ -313,6 +317,24 @@ func bell_trial():
 
 func run(game):
 	g=game
+	var layout_trial=preload("res://tests/layout_trial.gd").new(self)
+	var layout_args=OS.get_cmdline_user_args()
+	if "--layout-write" in layout_args or "--layout-read" in layout_args:
+		var persistence=await layout_trial.launch_persistence("--layout-read" in layout_args)
+		persistence["failures"]=errors
+		print("LAYOUT_PROFILE ",JSON.stringify(persistence))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
+	if "--layout-qa" in OS.get_cmdline_user_args():
+		if await layout_trial.prepare_window(layout_args):
+			await layout_trial.run()
+		var layout_sample=layout_trial.report
+		layout_sample["gpu"]=RenderingServer.get_video_adapter_name()
+		layout_sample["captures"]=captured
+		layout_sample["failures"]=errors
+		print("LAYOUT_QA ",JSON.stringify(layout_sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	var pearl_trial=preload("res://tests/pearl_gaze_trial.gd").new(self)
 	if "--gaze-live" in OS.get_cmdline_user_args():
 		var sample=await pearl_trial.live()
@@ -429,6 +451,7 @@ func run(game):
 	scale_picker.item_selected.emit(1);g.hud.close()
 	g.join(17);g.hp=0;step(1);check(g.hud.page=="result","Defeat")
 	g.join(17);check(g.hp==320 and g.enemies.size()==1,"Retry")
+	await layout_trial.run()
 	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
 	g.end_session(0 if errors.is_empty() else 1)
 

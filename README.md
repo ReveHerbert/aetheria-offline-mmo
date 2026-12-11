@@ -23,9 +23,20 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 | Mouse wheel | Zoom the follow camera |
 | J / I | Expeditions / Equipment in Lysmer |
 | C / B / M | Wizard appearance / Stables / Mount |
+| F10 | Arrange the combat interface |
 | Esc / F11 | Pause / Toggle fullscreen |
 
 Two bosses carry unique arcane foci. The Bell Diver's silver tuning fork gives Chain Lightning two more targets. Vaelora's Last Star increases Falling Star's damage against marked enemies. Equip a focus in Lysmer. The native save keeps your appearance, equipped focus, mount choice and victories between sessions.
+
+### Arrange the combat interface
+
+Press **F10** in Lysmer to preview the party frames, encounter alerts, expedition objective and action bar. In an expedition, F10 pauses the encounter at its current cast. Drag a frame by its outline or select it in the side panel. **Tab** cycles through frames, the arrow keys move the selected frame one logical pixel, and **Shift + arrows** move it ten. The arrow at the top of the panel moves the controls to the opposite side.
+
+Choose **Apply** or press **Enter** to save this layout with your Wizard. **Esc** discards your edits. **Restore defaults** previews the original arrangement and takes effect when you apply. You can also reach the editor from **Esc → Edit HUD Layout**.
+
+![Positioning the combat frames in Lysmer](Previews/Native-HUD-Layout-Editor.png)
+
+[View the 2560 × 1080 layout](Previews/Native-HUD-Layout-Ultrawide.png) or [see the saved arrangement during the Velis encounter](Previews/Native-HUD-Layout-Combat.png).
 
 ### Reviving a companion
 
