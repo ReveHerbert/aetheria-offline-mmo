@@ -2,19 +2,34 @@ extends Node3D
 const World = preload("res://code/world.gd")
 const Magic = preload("res://code/magic.gd")
 const Hud = preload("res://code/hud.gd")
+const TargetPlate = preload("res://code/target_plate.gd")
 const LOOKS = ["The Wanderer","The Winter Queen","The Stargazer","The Blind Oracle","The Fen Pilgrim","The Faceless Exile"]
 const MOUNTS = ["Ivory Drake","Veil Manta","Obsidian Seadrake"]
 const FOCI = ["Pilgrim’s Lens","Bellkeeper’s Silver","The Last Star"]
 const FOCUS_EFFECT = ["Starbolt restores 5 mana on hit.","Chain Lightning leaps between five targets.","Falling Star deals 2.5× damage to marked enemies."]
 const SPELLS = ["Starbolt","Frostbind","Falling Star","Chain Lightning","Dragonsong","Mist Step","Crimson Tonic"]
+const SPELL_COSTS = [0,0,28,40,24,0,0,0]
+const SPELL_COOLDOWNS = [0.,.29,3.8,5.2,3.6,2.,2.15,.65]
+const VAELORA_PHASES = [.67,.32]
+const BOSS_PHASES = [.48]
 const NAMES = ["Aveline","Corven","Miriel","Theon","Isolde","Silas","Lirien","Edran","Yvaine","Rowan","Veyra","Berenice"]
 const ROLES = ["Warden","Mender","Evoker","Invoker"]
 const MAPS = ["belfry","frost","stars","lysmer","reef","eclipse"]
+const FIRST_TOLL_RADIUS = 4.2
+const RETURN_TOLL_INNER = 3.2
+const RETURN_TOLL_RADIUS = 6.65
+const FIRST_TOLL_TIME = 1.4
+const RETURN_TOLL_TIME = 1.12
+const EXPOSED_SHELL_TIME = 2.4
+const EXPOSED_SHATTER_MULTIPLIER = 1.5
 var world=World.new()
 var magic=Magic.new()
 var hud=Hud.new()
+var target_plate=TargetPlate.new()
+var selected_enemy:Dictionary={}
+var pick_shapes:Dictionary={}
 var routes=[]
-var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"rt":false}
+var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"rt":false,"hud_scale":1}
 var town=true
 var site=0
 var chamber=0
@@ -46,6 +61,7 @@ var held_basic=false
 var input_mouse=false
 var primary_keys=[]
 var sfx={}
+var ending_session=false
 var clock=0.
 var QA=false
 var rng=RandomNumberGenerator.new()
@@ -53,6 +69,7 @@ var dragon_pass={}
 var save_path="user://lysmer.cfg"
 
 func _ready():
+	get_tree().auto_accept_quit=false
 	QA="--qa" in OS.get_cmdline_user_args()
 	TranslationServer.set_locale("en_US")
 	rng.seed=48171 if QA else Time.get_unix_time_from_system()
@@ -63,8 +80,10 @@ func _ready():
 			if arg.begins_with("--capture="):
 				save_path=arg.trim_prefix("--capture=").path_join("disposable-native-test.cfg")
 	profile.look=clampi(int(profile.look),0,5);profile.mount=clampi(int(profile.mount),0,2);profile.focus=clampi(int(profile.focus),0,2)
+	profile.hud_scale=clampi(int(profile.hud_scale),0,2)
 	add_child(world);world.setup();add_child(magic);add_child(hud);hud.setup(self)
-	for key in ["bolt","frost","star","arc","dragon","step","tonic","chime"]:
+	add_child(target_plate);target_plate.setup(self)
+	for key in ["bolt","frost","star","arc","dragon","step","tonic","chime","first_toll","return_toll"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -86,9 +105,25 @@ func save():
 	file.save(save_path)
 
 func sound(key):
-	if not sfx.has(key):return
+	if ending_session or not sfx.has(key):return
 	var audio=AudioStreamPlayer.new();audio.stream=sfx[key];audio.volume_db=-12;audio.pitch_scale=rng.randf_range(.96,1.04)
 	add_child(audio);audio.finished.connect(audio.queue_free);audio.play()
+
+func end_session(status:int=0) -> void:
+	if ending_session:return
+	ending_session=true
+	set_physics_process(false)
+	set_process_unhandled_input(false)
+	for child in get_children():
+		if child is AudioStreamPlayer:
+			child.stop()
+			child.stream=null
+	# Stopped voices retire on the audio thread. Leave the main loop running
+	# across its mix callbacks so Godot can release the playback resources.
+	var mix_period=AudioServer.get_time_to_next_mix()+AudioServer.get_time_since_last_mix()
+	var drain_time=maxf(.02,4.*mix_period+AudioServer.get_output_latency())
+	await get_tree().create_timer(drain_time,true,false,true).timeout
+	get_tree().quit(status)
 
 func owns(which:String,id:int):
 	if id==0:return true
@@ -112,13 +147,16 @@ func toggle_mount():
 
 func route():return routes[site]
 func room():return routes[site].rooms[chamber]
+func boss_phase_thresholds()->Array:return VAELORA_PHASES if site==17 else BOSS_PHASES
 func boss_actor():
 	for e in enemies:
 		if e.boss and e.hp>0:return e
 	return {}
 
 func reset_stage(asset):
+	selected_enemy={};pick_shapes.clear();target_plate.refresh()
 	hud.close();hazards.clear();bolts.clear();meteors.clear();magic.clear();dragon_pass={}
+	hud.toast("",0)
 	walk_target=null;primary_keys.clear();held_basic=false;input_mouse=false;cast_time=0.;dodge_time=0.;invulnerable=0.;end_clock=0.
 	companions.clear();travelers.clear();enemies.clear()
 	if is_instance_valid(allies_root):allies_root.free()
@@ -152,25 +190,34 @@ func city():
 		if i in [0,2,3]:
 			a.mount=[0,2,3].find(i);var beast=world.instance("mount%d"%a.mount);a.node.add_child(beast);a.figure.position.y=1.02;animate(beast,"idle")
 		travelers.append(a)
-	hud.toast("Lysmer   ·   J opens Expeditions",3)
 func join(id):
 	if id<0 or id>=routes.size():return
 	site=id;chamber=0;town=false;riding=false;run_clock=0.;hp=320.;mana=100.;charge=100.;potions=2
 	cooldowns.fill(0.);enter_room()
 func enter_room():
-	var r=room();reset_stage("sanctum" if site==17 else MAPS[int(r.map)])
+	var r=room()
+	var bell_crypt = site == 0 and r.get("name","") == "The Bell Diver"
+	reset_stage("bellcrypt" if bell_crypt else "sanctum" if site==17 else MAPS[int(r.map)])
 	for i in 4:
 		var a=actor("wizard%d"%((profile.look+i+1)%6),player.position+Vector3((i%2*2-1)*1.6,0,(i/2)*1.8-1),NAMES[(3+site+i)%12])
 		a.role=ROLES[i];a.max_hp=370. if i==0 else 240.;a.hp=a.max_hp;a.slot=i;companions.append(a)
 	for i in r.roster.length():
 		var kind=r.roster.substr(i,1);var is_boss=i==0 and r.get("name","")!=""
 		var tag=r.get("name","") if is_boss else {"C":"Reef Warden","J":"Veil Medusa","S":"Brine Serpent","W":"Ivory Wyrm","D":"Obsidian Drake"}[kind]
-		var a=actor("vaelora" if site==17 else "beast"+kind,Vector3(4.4+i%2*2.7,0,-1.4+(i/2)*2.5),tag)
-		a.node.scale=Vector3.ONE*(1.55 if is_boss and site!=17 else 1.0)
+		var asset = "belldiver" if bell_crypt and is_boss else "vaelora" if site==17 else "beast"+kind
+		var a=actor(asset,Vector3(4.4+i%2*2.7,0,-1.4+(i/2)*2.5),tag)
+		a.node.scale=Vector3.ONE*(1.55 if is_boss and asset.begins_with("beast") else 1.0)
+		a.pick_meshes=a.figure.find_children("*","MeshInstance3D",true,false)
+		a.plate_height=0.0
+		for part:MeshInstance3D in a.pick_meshes:
+			var bounds:AABB=part.global_transform*part.get_aabb()
+			a.plate_height=maxf(a.plate_height,bounds.end.y-a.node.global_position.y)
+		a.bell_diver = asset == "belldiver"
+		if a.bell_diver:a.shell_open_until = 0.0
+		a.sounding = false
 		a.boss=is_boss;a.kind=kind;a.phase=0;a.cycle=0;a.mark=0.;a.frozen=0.;a.wait=.9+.46*i
 		a.max_hp=(3900. if site==17 else 1950. if site>=10 else 935.) if is_boss else (220.+12.*site)
 		a.hp=a.max_hp;enemies.append(a)
-	hud.toast(r.get("name",route().name) if r.get("name","")!="" else route().name,2.3)
 func nearest(pos,list,reach=INF,skip=[]):
 	var best={};var d=reach
 	for a in list:
@@ -191,6 +238,44 @@ func move_actor(a,goal,speed,dt):
 	if d.length()>.002:face(a.node,d);animate(a.figure,"walk")
 	else:animate(a.figure,"idle")
 
+func cycle_target(direction:int):
+	var living=enemies.filter(func(e):return e.hp>0)
+	if living.is_empty():selected_enemy={};return
+	var current=living.find(selected_enemy)
+	if current<0:
+		selected_enemy=living.front() if direction>0 else living.back()
+	else:
+		selected_enemy=living[posmod(current+direction,living.size())]
+
+func pick_enemy(screen:Vector2)->Dictionary:
+	var origin:Vector3=world.camera.project_ray_origin(screen)
+	var direction:Vector3=world.camera.project_ray_normal(screen)
+	var closest={}
+	var best=INF
+	for e in enemies:
+		if e.hp<=0:continue
+		for part:MeshInstance3D in e.pick_meshes:
+			var inverse=part.global_transform.affine_inverse()
+			var start=inverse*origin
+			var aim=(inverse.basis*direction).normalized()
+			if part.get_aabb().intersects_ray(start,aim)==null:continue
+			var mesh=part.mesh
+			if not pick_shapes.has(mesh):pick_shapes[mesh]=mesh.generate_triangle_mesh()
+			var triangles:TriangleMesh=pick_shapes[mesh]
+			if not triangles:continue
+			var hit=triangles.intersect_ray(start,aim)
+			if hit.is_empty():continue
+			var distance=origin.distance_squared_to(part.to_global(hit.position))
+			if distance<best:best=distance;closest=e
+	return closest
+
+func _input(event):
+	# Capture Tab before the GUI focus navigator, but let menus use it normally.
+	if town or hud.page!="" or hp<=0:return
+	if event is InputEventKey and event.physical_keycode==KEY_TAB and event.pressed and not event.echo:
+		cycle_target(-1 if event.shift_pressed else 1)
+		get_viewport().set_input_as_handled()
+
 func _unhandled_input(event):
 	if event is InputEventKey and not event.echo:
 		var key=event.physical_keycode
@@ -201,7 +286,9 @@ func _unhandled_input(event):
 		if key==KEY_ESCAPE:
 			if hud.page=="result":city()
 			elif hud.page!="":hud.close()
-			else:hud.open("pause")
+			else:
+				cancel_toll_counter()
+				hud.open("pause")
 			return
 		if hud.page!="":return
 		if key==KEY_F11:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -230,8 +317,12 @@ func _unhandled_input(event):
 				for a in travelers:
 					if world.camera.unproject_position(a.node.position+Vector3.UP*1.1).distance_to(event.position)<45:
 						inspected=a;hud.open("inspect");return
-			else:input_mouse=true;cast(1)
+			else:
+				selected_enemy=pick_enemy(event.position)
+				input_mouse=true;cast(1)
 func _notification(what):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST:
+		end_session()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		held_basic=false;primary_keys.clear();input_mouse=false
 func _physics_process(dt):
@@ -265,56 +356,58 @@ func _physics_process(dt):
 
 func cast(slot:int):
 	if town or hud.page!="" or hp<=0 or slot<1 or slot>7 or cooldowns[slot]>0 or dodge_time>0:return
-	var target_enemy={}
-	var cursor=world.ground_point(get_viewport().get_mouse_position())
-	if cursor!=null and not held_basic:target_enemy=nearest(cursor,enemies,3.8)
+	var target_enemy=selected_enemy
+	if target_enemy.is_empty():
+		var cursor=world.ground_point(get_viewport().get_mouse_position())
+		if cursor!=null and not held_basic:target_enemy=nearest(cursor,enemies,3.8)
 	if target_enemy.is_empty():target_enemy=nearest(player.position,enemies)
 	var target_pos:Vector3=target_enemy.node.position if not target_enemy.is_empty() else player.position+aim_last*5
-	var costs=[0,0,28,40,24,0,0,0]
-	if mana<costs[slot]:hud.toast("Not enough mana",.9);return
+	if mana<SPELL_COSTS[slot]:hud.toast("Not enough mana",.9);return
 	if slot<=5 and target_enemy.is_empty():return
 	if slot==5 and charge<100:hud.toast("Dragonsong is charging",.8);return
 	if slot==7 and (potions<=0 or hp>=320):return
-	mana-=costs[slot]
+	mana-=SPELL_COSTS[slot]
+	cooldowns[slot]=SPELL_COOLDOWNS[slot]
 	if slot<=5:
 		face(player,target_pos-player.position);animate(player.get_node("Figure"),"cast");cast_time=.53
 	var start:Vector3=player.position+Vector3.UP*1.48
 	match slot:
 		1:
-			cooldowns[1]=.29
 			var spark=magic.group(1.7)
 			magic.shard(spark,Vector3.ZERO,.21,.062,Color("#d3f0ff"),.3);spark.position=start
 			bolts.append({"body":spark,"target":target_enemy,"pos":start,"last":target_pos+Vector3.UP*.77,"time":1.5})
 			sound("bolt")
 		2:
-			cooldowns[2]=3.8;magic.frost(target_pos);sound("frost")
+			magic.frost(target_pos);sound("frost")
 			for e in enemies:
 				if e.hp>0 and e.node.position.distance_to(target_pos)<3.4:
 					e.frozen=.5 if e.boss else 1.65;e.mark=3.5;hit(e,47)
 		3:
-			cooldowns[3]=5.2;magic.ring(target_pos,3.25,magic.palette.star,.63)
+			magic.ring(target_pos,3.25,magic.palette.star,.63)
 			var body=magic.group(.70);body.position=target_pos+Vector3(-1.1,7.2,-.4);magic.shard(body,Vector3.ZERO,.78,.26,magic.palette.star,-.3)
 			meteors.append({"left":.57,"pos":target_pos,"body":body});sound("star")
 		4:
-			cooldowns[4]=3.6;sound("arc")
+			sound("arc")
 			var seen=[];var e=target_enemy
 			for i in (5 if profile.focus==1 else 3):
 				if e.is_empty():break
 				var end:Vector3=e.node.position+Vector3.UP*.89;magic.arc(start,end,magic.palette.arc,.052 if i==0 else .03);seen.append(e.node);hit(e,76*pow(.85,i));start=end;e=nearest(e.node.position,enemies,7.3,seen)
 		5:
-			cooldowns[5]=2.;charge=0.;sound("dragon");hud.toast("Dragonsong   ·   Aurel answers",1.8)
+			charge=0.;sound("dragon");hud.toast("Dragonsong   ·   Aurel answers",1.8)
 			var beast=world.instance("beastW");allies_root.add_child(beast);beast.scale=Vector3.ONE*1.5
-			dragon_pass={"node":beast,"left":1.8,"center":target_pos,"struck":false};animate(beast,"cast")
+			dragon_pass={"node":beast,"left":1.8,"center":target_pos,"struck":false,"target":selected_enemy};animate(beast,"cast")
 		6:
-			cooldowns[6]=2.15;invulnerable=.52;dodge_time=.17
+			invulnerable=.52;dodge_time=.17
 			if walk_target!=null:aim_last=player.position.direction_to(walk_target)
 			face(player,aim_last);walk_target=null;magic.ring(player.position,.85,magic.palette.ice,.38);sound("step")
 		7:
-			hp=minf(320,hp+160);potions-=1;cooldowns[7]=.65;magic.ring(player.position,.7,Color("#c88580"),.4);sound("tonic")
+			hp=minf(320,hp+160);potions-=1;magic.ring(player.position,.7,Color("#c88580"),.4);sound("tonic")
 func hit(enemy,n):
 	if enemy.hp<=0:return
 	enemy.hp-=n;charge=minf(100.,charge+n*.042)
 	if enemy.hp<=0:
+		if is_same(selected_enemy,enemy):selected_enemy={}
+		if enemy.bell_diver:enemy.shell_open_until=0.0
 		enemy.node.visible=false;magic.ring(enemy.node.position,.79,Color("#92adbe"),.32)
 func hurt(pos:Vector3,amount:float,contains:Callable):
 	if invulnerable<=0 and contains.call(player.position):
@@ -326,6 +419,10 @@ func telegraph(e):
 	var r=room();var moves=r.get("score","KF") if e.boss else {"C":"K","J":"FO","D":"BF","W":"FU","S":"UW"}[e.kind]
 	if e.boss and e.phase>0:moves="WBU" if site==17 and e.phase==1 else r.get("last",moves)
 	var code=moves.substr(e.cycle%moves.length(),1);e.cycle+=1
+	if code == "T" and e.bell_diver:
+		start_toll(e, e.node.position, false)
+		e.wait = FIRST_TOLL_TIME + RETURN_TOLL_TIME + 2.0
+		return
 	var kind={"B":"breath","T":"bell","W":"tide","K":"claw","U":"undertow","O":"starburst","F":"shards","X":"choir"}[code]
 	e.attack={"B":"White Breath","T":"Echoing Bell","W":"Winter Tide","K":"Breaking Shell","U":"Undertow","O":"Starburst","F":"Shard Fan","X":"Falling Choir"}[code]
 	var point:Vector3=player.position
@@ -346,12 +443,66 @@ func telegraph(e):
 		var marker=magic.warning(center,direction,kind,radius,duration+(.98 if kind=="tide" else 0.))
 		hazards.append({"kind":kind,"pos":center,"aim":direction,"r":radius,"left":duration,"max":duration,"e":e,"marker":marker,"struck":[]})
 	e.cast=duration;e.wait=duration+(2.0 if e.boss else rng.randf_range(1.8,3.1))
+
+func cancel_toll_counter():
+	for h in hazards:
+		if h.kind=="toll":h.counter_ready=false
+	for e in enemies:
+		if e.bell_diver and e.shell_open_until>clock:
+			e.shell_open_until=0.0
+			e.cast=0.0
+
+func start_toll(e, center: Vector3, returning: bool, escaped_first: bool = false):
+	var duration = RETURN_TOLL_TIME if returning else FIRST_TOLL_TIME
+	var outer = RETURN_TOLL_RADIUS if returning else FIRST_TOLL_RADIUS
+	var inner = RETURN_TOLL_INNER if returning else 0.0
+	e.shell_open_until = 0.0
+	e.attack = "Returning Toll" if returning else "First Toll"
+	e.cast = duration
+	e.sounding = true
+	var animator:AnimationPlayer=e.figure.get_node("Animator")
+	animator.play("cast",0)
+	animator.pause()
+	var marker = magic.create_toll(center, outer, inner, duration)
+	var counter_ready = escaped_first if returning else hp>0 and player.position.distance_squared_to(center)<outer*outer
+	hazards.append({"kind":"toll", "pos":center, "r":outer, "inner":inner, "left":duration, "max":duration, "e":e, "marker":marker, "animator":animator, "counter_ready":counter_ready})
+
 func hazards_step(dt):
 	for i in range(hazards.size()-1,-1,-1):
 		var h=hazards[i];h.left-=dt
-		if h.e.hp<=0:hazards.remove_at(i);continue
+		if h.e.hp<=0:
+			if is_instance_valid(h.marker):h.marker.visible=false
+			hazards.remove_at(i)
+			continue
+		if h.kind=="toll":
+			# Raise the crusher slowly, then drive it down into the sounding court.
+			var progress=clampf(1.0-h.left/h.max,0,1)
+			var pose=progress*.625 if progress<.8 else .5+(progress-.8)*2.5
+			h.animator.seek(pose*h.animator.get_animation("cast").length,true)
 		if h.left>0:continue
-		var point:Vector3=h.pos;var aim:Vector3=h.aim;var r:float=h.r
+		var point:Vector3=h.pos;var r:float=h.r
+		if h.kind=="toll":
+			var inner:float=h.inner
+			hurt(point, 46 if inner==0 else 56, func(at):
+				var distance = point.distance_squared_to(at)
+				return distance >= inner*inner and distance < r*r)
+			if is_instance_valid(h.marker):h.marker.visible=false
+			magic.toll_impact(point,r,inner)
+			sound("first_toll" if inner==0 else "return_toll")
+			hazards.remove_at(i)
+			var player_distance=point.distance_squared_to(player.position)
+			if inner==0:
+				start_toll(h.e,point,true,h.counter_ready and hp>0 and player_distance>=r*r)
+			else:
+				h.e.sounding=false
+				if h.counter_ready and hp>0 and player_distance<inner*inner:
+					h.e.shell_open_until=clock+EXPOSED_SHELL_TIME
+					h.e.cast=EXPOSED_SHELL_TIME
+					h.e.wait=maxf(h.e.wait,EXPOSED_SHELL_TIME)
+					h.e.attack="Exposed Shell · 2 → 3"
+					h.animator.seek(h.animator.get_animation("cast").length*.5,true)
+			continue
+		var aim:Vector3=h.aim
 		if h.kind=="breath":
 			var muzzle=h.e.figure.find_child("Muzzle",true,false);var start=h.e.node.position+Vector3.UP*1.55 if muzzle==null else muzzle.global_position
 			magic.exhale(start,aim);sound("frost")
@@ -372,6 +523,33 @@ func hazards_step(dt):
 			hurt(point,28,func(at):return at.distance_to(point)<r)
 			magic.ring(point,r,Color("#cf927e"),.26)
 		hazards.remove_at(i)
+
+func toll_escape(h, position: Vector3, goal: Vector3) -> Vector3:
+	var offset: Vector3 = position - h.pos
+	var distance = offset.length()
+	var wanted = goal.distance_to(h.pos)
+	var outer: float = h.r + 0.32
+	var inner: float = maxf(0.0, h.inner - 0.32)
+	if distance >= outer and wanted >= outer:
+		# A retreat on the opposite side would cross the fracture.
+		var crossing = Geometry3D.get_closest_point_to_segment(h.pos,position,goal) if position.distance_squared_to(goal)>0.001 else position
+		if crossing.distance_to(h.pos) >= outer:return goal
+	if inner>0 and distance<inner and wanted<inner:return goal
+	var direction = offset.normalized() if distance>0.01 else Vector3.LEFT
+	var escape = position
+	var shortest = INF
+	# A wall can cut off the radial exit. Select the nearest reachable point.
+	for i in 12:
+		var edge = bound(h.pos + direction.rotated(Vector3.UP,i*TAU/12)*outer)
+		var travel = position.distance_squared_to(edge)
+		if edge.distance_to(h.pos)>h.r+0.12 and travel<shortest:
+			escape=edge
+			shortest=travel
+	if inner>0:
+		var refuge=bound(h.pos+direction*minf(distance,inner))
+		if position.distance_squared_to(refuge)<shortest:return refuge
+	return escape
+
 func fight(dt):
 	for i in range(bolts.size()-1,-1,-1):
 		var b=bolts[i];b.time-=dt
@@ -388,10 +566,14 @@ func fight(dt):
 		if m.left>0:continue
 		for e in enemies:
 			if e.hp>0 and e.node.position.distance_to(m.pos)<3.38:
-				hit(e,106*(2.5 if e.mark>0 and profile.focus==2 else 2. if e.mark>0 else 1.));e.mark=0
+				var shatter=2.5 if e.mark>0 and profile.focus==2 else 2.0 if e.mark>0 else 1.0
+				if e.mark>0 and e.bell_diver and e.shell_open_until>clock and hp>0:
+					shatter*=EXPOSED_SHATTER_MULTIPLIER
+				hit(e,106*shatter);e.mark=0
 		magic.frost(m.pos);sound("star");meteors.remove_at(i)
 	if not dragon_pass.is_empty():
 		var d=dragon_pass;d.left-=dt;var u=1-d.left/1.8
+		if not d.struck and not d.target.is_empty() and d.target.hp>0:d.center=d.target.node.position
 		d.node.position=d.center+Vector3(lerpf(-12,12,u),3.7+sin(u*PI)*1.3,-1.7+u*3.4);face(d.node,Vector3(1,-.04,.16))
 		if u>.43 and not d.struck:
 			d.struck=true
@@ -405,7 +587,13 @@ func fight(dt):
 		if foe.is_empty():continue
 		var spacing=Vector3((a.slot%2*2-1)*1.8,0,(a.slot/2)*1.9+.52)
 		var goal=foe.node.position+player.position.direction_to(foe.node.position)*-1.6 if a.slot==0 else player.position+spacing
+		var evading_toll=false
 		for h in hazards:
+			if h.kind=="toll":
+				var safe=toll_escape(h,a.node.position,goal)
+				evading_toll=a.node.position.distance_squared_to(safe)>.0025 and safe.distance_squared_to(goal)>.0025
+				goal=safe
+				break
 			if h.left<=0 or h.left>.68:continue
 			var offset:Vector3=a.node.position-h.pos
 			if h.kind=="breath":
@@ -414,8 +602,8 @@ func fight(dt):
 					goal=a.node.position+cross*(1 if lateral>=0 else -1)*(h.r+.55-absf(lateral));break
 			elif h.kind!="tide" and offset.length()<h.r and (h.kind!="bell" or offset.length()>h.r*.48):
 				goal=h.pos if h.kind=="bell" else h.pos+(offset.normalized() if offset.length()>.05 else Vector3.RIGHT)*(h.r+.4);break
-		if a.cast<=0:move_actor(a,goal,3.2,dt)
-		if a.wait<=0 and a.node.position.distance_to(foe.node.position)<14:
+		if a.cast<=0 or evading_toll:move_actor(a,goal,3.2,dt)
+		if not evading_toll and a.wait<=0 and a.node.position.distance_to(foe.node.position)<14:
 			face(a.node,foe.node.position-a.node.position);animate(a.figure,"cast");a.cast=.45;a.wait=[1.43,2.1,1.31,1.53][a.slot]
 			var weak={"node":player,"hp":hp,"max_hp":320.}
 			if a.slot==1:
@@ -430,14 +618,18 @@ func fight(dt):
 	for e in enemies:
 		if e.hp<=0:continue
 		e.frozen=maxf(0,e.frozen-dt);e.mark=maxf(0,e.mark-dt);e.cast-=dt;e.wait-=dt
-		if e.boss:e.phase=2 if site==17 and e.hp<e.max_hp*.32 else 1 if e.hp<e.max_hp*(.67 if site==17 else .48) else 0
-		if e.cast>0 or e.frozen>0:continue
+		if e.boss:
+			e.phase=0
+			for threshold in boss_phase_thresholds():
+				if e.hp<e.max_hp*threshold:e.phase+=1
+		if e.cast>0 or e.frozen>0 or e.sounding:continue
 		var target=companions[0].node.position if companions[0].hp>0 and e.cycle%3!=1 else player.position
 		var goal=e.node.position if e.node.position.distance_to(target)<2.9 else target
 		move_actor(e,goal,1.45 if e.boss else 2.04,dt)
 		if e.wait<=0:telegraph(e)
 	hazards_step(dt)
 	if hp<=0:
+		cancel_toll_counter()
 		reward_note="Your discoveries are safe. Regroup in Lysmer or try the expedition again.";hud.open("result");return
 	if nearest(player.position,enemies).is_empty():
 		end_clock+=dt

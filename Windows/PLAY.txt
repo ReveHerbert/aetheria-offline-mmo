@@ -12,9 +12,11 @@ Press J to choose an expedition. Four AI Wizards join you immediately.
 5  Dragonsong      Call Aurel when the charge is full.
 
 WASD or arrows move. Right-click a destination. Left-click to cast.
+Tab cycles enemy targets. Shift+Tab cycles backward.
 Space casts Mist Step. H drinks a tonic. Scroll to zoom.
 C opens Wizard appearance. I opens equipment. B opens stables. M mounts.
 Esc pauses. F11 switches fullscreen. Graphics settings show the active GPU.
+Combat HUD size in Graphics adjusts the action bar, party and boss displays.
 Hardware ray tracing is available when the Vulkan driver reports support.
 
 Native profiles save under the current Windows user's Godot app data.

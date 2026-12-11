@@ -6,7 +6,7 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 
 [Download the Windows x64 game](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Aetheria-Windows-x64.zip), extract the archive to a folder, and launch `Aetheria.exe`. Keep `Aetheria.pck` beside it. The game runs offline after download.
 
-![Lysmer in the native Windows build](Previews/Native-Lysmer.png)
+![Wizard combat interface during the Bell Diver encounter](Previews/Native-Bell-Diver-Exposed.png)
 
 | Control | Action |
 | --- | --- |
@@ -17,6 +17,7 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 | 5 | Dragonsong calls Aurel at full charge. |
 | WASD, arrows, right mouse | Move |
 | Left mouse | Aim and cast Starbolt |
+| Tab / Shift+Tab | Cycle enemy targets forward or backward |
 | Space / H | Mist Step / Crimson Tonic |
 | Mouse wheel | Zoom the follow camera |
 | J / I | Expeditions / Equipment in Lysmer |
@@ -25,9 +26,23 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 
 Two bosses carry unique arcane foci. The Bell Diver's silver tuning fork gives Chain Lightning two more targets. Vaelora's Last Star increases Falling Star's damage against marked enemies. Equip a focus in Lysmer. The native save keeps your appearance, equipped focus, mount choice and victories between sessions.
 
+### The Drowned Belfry
+
+Press **J** in Lysmer and enter **The Drowned Belfry**. Beyond the flooded approaches, a deepwater crab carries a salvaged bell into the old sounding court. When the floor around its shell lights up, move outside the fracture. As soon as the first note sounds, step back inside the silver edge before the higher note strikes. Your four companions read the same warning and move with you.
+
+Escaping both blows from inside the first fracture exposes the Bell Diver's shell for 2.4 seconds. Cast **2** to apply Frostbind, then **3** so Falling Star lands before the shell closes. The shatter deals 50% more damage during that opening.
+
+![The Bell Diver and the first fracture in the native Windows build](Previews/Native-Bell-Diver-First-Toll.png)
+
+The Expedition Journal lists the encounters, clears and first-clear rewards for each destination. Select **Dungeons** or **Raids**, choose a destination with the mouse or arrow keys, and enter with your party.
+
+![The Drowned Belfry in the Expedition Journal](Previews/Native-Expedition-Journal.png)
+
 ## Graphics
 
 The native renderer uses Godot Forward+ and Vulkan. Open **Esc → Graphics** to see the active GPU and enable hardware ray tracing on supported drivers. The Windows build was exercised on a GTX 1650 with ray tracing off. RTX 4080 performance and the hardware-traced image still need verification on a compatible device.
+
+**Combat HUD size** in the same menu changes the size of the party frames, spell bar, resource globes and boss warnings. Choose Compact, Standard or Large. The game saves this setting with your Wizard.
 
 ## Develop
 

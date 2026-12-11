@@ -8,6 +8,8 @@ var initialized=false
 var rt_effect
 var rt_supported=false
 var cached_scenes={}
+var chamber_assets={}
+var stage_asset=""
 var moon:DirectionalLight3D
 var sky_light:OmniLight3D
 
@@ -49,10 +51,18 @@ func set_raytracing(on:bool) -> bool:
 
 func instance(asset:String):
 	if not cached_scenes.has(asset):cached_scenes[asset]=load("res://assets/%s.scn"%asset)
+	chamber_assets[asset]=true
 	return cached_scenes[asset].instantiate()
 
 func place(asset:String):
 	if is_instance_valid(stage):stage.free()
+	# Release old scenery and unused actors while keeping the party's animations
+	# available when they move directly into the next chamber.
+	for key in cached_scenes.keys():
+		if not chamber_assets.has(key) or (key==stage_asset and key!=asset):
+			cached_scenes.erase(key)
+	chamber_assets.clear()
+	stage_asset=asset
 	stage=instance(asset);add_child(stage);initialized=false
 	for batch in stage.find_children("*","MultiMeshInstance3D",true,false):
 		var geometry:MultiMesh=batch.multimesh
@@ -60,7 +70,37 @@ func place(asset:String):
 			geometry.instance_count=int(batch.get_meta("instance_total"))
 			geometry.buffer=batch.get_meta("instance_buffer")
 			geometry.custom_aabb=AABB(Vector3(-32,-5,-25),Vector3(64,22,55))
-	environment_node.environment.fog_density=.0028 if asset=="lysmer" else .0045
+	var crypt = asset=="bellcrypt"
+	var env=environment_node.environment
+	env.fog_density=.0028 if asset=="lysmer" else .0045
+	env.ambient_light_energy=.42 if crypt else .61
+	env.volumetric_fog_enabled=crypt
+	if crypt:
+		env.volumetric_fog_density=.012
+		env.volumetric_fog_albedo=Color("#96aebb")
+		env.volumetric_fog_length=39.0
+		env.volumetric_fog_anisotropy=.32
+		env.volumetric_fog_ambient_inject=.23
+		# High windows cast two overlapping pools across the water-worn slabs.
+		window_light(Vector3(-7.3,6.8,-7.8),Vector3(-2,0,.4),Color("#99c9e6"),5.8)
+		window_light(Vector3(3.2,7.3,-8.4),Vector3(5,0,.55),Color("#c1d9e3"),6.2)
+	moon.rotation_degrees=Vector3(-41,-51,0) if crypt else Vector3(-53,-32,0)
+	moon.light_energy=1.5 if crypt else 2.1
+	moon.light_volumetric_fog_energy=.26 if crypt else 1.0
+	sky_light.light_volumetric_fog_energy=.0
+
+func window_light(origin:Vector3, target:Vector3, tint:Color, energy:float):
+	var shaft=SpotLight3D.new()
+	stage.add_child(shaft)
+	shaft.position=origin
+	shaft.look_at(target,Vector3.UP)
+	shaft.light_color=tint
+	shaft.light_energy=energy
+	shaft.spot_range=21.0
+	shaft.spot_attenuation=.66
+	shaft.spot_angle=24.0
+	shaft.light_volumetric_fog_energy=2.1
+	shaft.shadow_enabled=true
 
 func follow(position3:Vector3,dt:float,town:bool):
 	var target=position3+Vector3(0,.27,-.82)

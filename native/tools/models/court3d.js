@@ -241,8 +241,8 @@ function realmCourt(T,scene,xOf,zOf,unit){
    put('block',[x,.003,z+s*(width*.5+.053)],[width,.026,.103],0x786f5e,metal)
   }
  }
- function setMap(k,limits,sanctuary){
-  const key=k+(sanctuary?10:0);
+ function setMap(k,limits,sanctuary,bellcrypt=false){
+  const key=k+(sanctuary?10:0)+(bellcrypt?20:0);
   if(key===current)return;
   current=key;clear();seed=82633+k*71;
   const town=k===3,ice=k===1||k===5;
@@ -253,6 +253,10 @@ function realmCourt(T,scene,xOf,zOf,unit){
   scene.fog.color.setHex([0x354858,0x506984,0x505872,0x35526d,0x244f55,0x414967][k]);
   water.uniforms.tint.value.setHex([0x173849,0x285875,0x2b405b,0x204763,0x164f57,0x232e51][k]);
   buildFloor(l,r,N,S,k);
+  if(bellcrypt){
+   buildDrownedBelfry(T,{stage,put,link,lantern,metal,masonry,north:N,south:S,left:l,right:r});
+   flush();return
+  }
   if(town||sanctuary){
    seal(town?-.15:0,town?1.293:0,town?8.2:8.6);
    buildSanctuary(T,{put,link,lancet,standards,stone,metal,masonry,glint,left:l,right:r,north:N,south:S,town})

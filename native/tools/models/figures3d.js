@@ -16,11 +16,12 @@ function realmFigure(T,a,hero,familiar,grain){
   const clothTint=[0x334d60,0x596f81,0x303754,0x455757,0x303c45,0x202731,0x172b3b,0x5c6e7c,shade].includes(c);
   const metalTint=[metal,bronze,iron,0xd4d8c8,0xc0ad81,0xa3adb0].includes(c);
   const wingTint=[0x546876,0x42778a,0x423742].includes(c);
-  const region=clothTint?3:metalTint?2:wingTint?1:a.species||a.mount>=0?0:4;
+  const region=a.bellDiver?bellDiverRegion(c):clothTint?3:metalTint?2:wingTint?1:a.species||a.mount>=0?0:4;
   for(let i=0;i<position.count;i++){
    b.pos.push(position.getX(i),position.getY(i),position.getZ(i));
    b.normal.push(normal.getX(i),normal.getY(i),normal.getZ(i));
-   const y=position.getY(i),f=1+.087*Math.sin(16*y+position.getX(i)*8)+normal.getY(i)*.08;
+   const x=position.getX(i),y=position.getY(i),ny=normal.getY(i);
+   const f=a.bellDiver?bellDiverPigment(region,x,y,position.getZ(i),ny):1+.087*Math.sin(16*y+x*8)+ny*.08;
    b.color.push(col.r*f,col.g*f,col.b*f)
    b.regions.push(region,0)
   }
@@ -287,7 +288,8 @@ function realmFigure(T,a,hero,familiar,grain){
   animated.push((t,m)=>{b.node.position.y=m?.134+.123*Math.sin(2*t):.14})
  }
  const mount=a.mount>=0,model=pivot(root);
- if(a.species==='C')crab(model);
+ if(a.species==='C'&&a.bellDiver)sculptBellDiver({T,model,pivot,shape,oval,sweep,shaft,animated});
+ else if(a.species==='C')crab(model);
  else if(a.species==='J')medusa(model);
  else if(familiar||a.species)drake(model,familiar?'W':a.species,false);
  else{
@@ -312,13 +314,13 @@ function realmFigure(T,a,hero,familiar,grain){
   const mesh=new T.Mesh(g,surface);mesh.castShadow=true;mesh.receiveShadow=true;b.node.add(mesh);
   b.pos=b.normal=b.color=b.regions=null
  }
- root.userData.top=(mount?3.12:a.species==='C'?1.19:a.species==='J'?1.97:2.32)*size;
+ root.userData.top=(mount?3.12:a.bellDiver?1.86:a.species==='C'?1.19:a.species==='J'?1.97:2.32)*size;
  root.userData.animate=(a,t,m)=>{
   const time=t+(a.seed||0),walk=m&&a.walk?Math.sin(a.walk*Math.PI):0;
   const cast=clamp((a.cast||0)*4,0,1);
   for(const fn of animated)fn(time,m,walk,cast);
   surface.emissive.setHex(a.hurt>0?0x411e17:a.freeze>0?0x276296:a.mark>0?0x0b3446:a.immune>0?0x123250:0);
-  if(a.species&&a.species!=='J')model.node.position.y=m?.027*Math.sin(time*2.181):0;
+  if(a.species&&a.species!=='J'&&!a.bellDiver)model.node.position.y=m?.027*Math.sin(time*2.181):0;
   if(a.dash>0)model.node.rotation.x=.279;else model.node.rotation.x=0
  };
  return root

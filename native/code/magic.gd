@@ -2,6 +2,34 @@ extends Node3D
 var flashes=[]
 var palette={"ice":Color("#92d4e5"),"star":Color("#dca96b"),"arc":Color("#b2cbfd"),"breath":Color("#c1e3ec")}
 var materials={}
+var toll_surface: PlaneMesh
+var toll_material: ShaderMaterial
+
+func _toll_mark(pos: Vector3, radius: float, inner: float, life: float, impact: bool) -> MeshInstance3D:
+	if toll_surface == null:
+		toll_surface = PlaneMesh.new()
+		toll_surface.size = Vector2(2.,2.)
+		toll_material = ShaderMaterial.new()
+		toll_material.shader = preload("res://code/toll.gdshader")
+		toll_material.render_priority = 1
+	var mark = MeshInstance3D.new()
+	mark.mesh = toll_surface
+	mark.material_override = toll_material
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mark.position = pos + Vector3.UP * (.080 if impact else .068)
+	mark.scale = Vector3(radius,1.,radius)
+	var state = Vector4(radius,inner,0.,1. if impact else 0.)
+	mark.set_instance_shader_parameter("toll",state)
+	add_child(mark)
+	flashes.append({"node":mark, "left":life, "max":life, "toll_state":state})
+	return mark
+
+func create_toll(pos: Vector3, radius: float, inner: float, life: float) -> Node3D:
+	return _toll_mark(pos,radius,inner,life,false)
+
+func toll_impact(pos: Vector3, radius: float, inner: float) -> void:
+	_toll_mark(pos,radius,inner,.28,true)
+
 func material(color:Color,alpha:float=.93):
 	var key=str(color)+str(alpha)
 	if materials.has(key):return materials[key]
@@ -72,6 +100,13 @@ func clear():
 func advance(dt:float):
 	for i in range(flashes.size()-1,-1,-1):
 		var f=flashes[i];f.left-=dt
+		if not is_instance_valid(f.node):
+			flashes.remove_at(i)
+			continue
+		if f.has("toll_state"):
+			var state: Vector4 = f.toll_state
+			state.z = clampf(1.-f.left/f.max,0.,1.)
+			f.node.set_instance_shader_parameter("toll",state)
 		if f.node.has_meta("vapor"):f.node.get_meta("vapor").set_shader_parameter("elapsed",f.max-f.left)
 		if f.left<=0:
 			if is_instance_valid(f.node):f.node.queue_free()

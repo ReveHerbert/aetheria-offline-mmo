@@ -1,5 +1,23 @@
 # Aetheria · Project notes
 
+## 11 December 2026 — The Bell Diver and the PC interface
+
+The last chamber of The Drowned Belfry now opens onto the sounding court. A broken bronze bell hangs above stepped quays, where cold window light catches patches of water on the paving. The Bell Diver carries a smaller bell over its slate-colored shell. Its asymmetric claws, articulated legs and calcified barnacles are modeled in 3D. A new original chitin texture follows each moving limb.
+
+The first toll fractures the floor under the boss. The second strikes a wider ring with a safe center. Escaping the first fracture and stepping back inside for the return creates a 2.4-second opening. Frostbind followed by a marked Falling Star during this window increases shatter damage by 50%. The four companions independently seek safe ground. Two original inharmonic bell sounds and distinct floor warnings announce the impacts.
+
+The PC combat HUD shows party health, boss phases, timed attacks, spell cooldowns, Dragonsong charge and tonic count. Health and mana globes follow the actual resources. Five original spell illustrations sit above their 1–5 bindings. Tab and Shift+Tab cycle targets, and clicking an enemy locks it for subsequent spells. The target plate shows Frostbind and mark durations. Combat HUD size persists across sessions.
+
+Lysmer has a four-action harbor menu. The illustrated Expedition Journal supports the keyboard and mouse, remembers the selected destination within each tab and shows the actual rooms, enemies, rewards and completion record for all ten dungeons and eight raids.
+
+The exported Windows game completed all 18 expeditions and verified that all 48 chambers loaded on a GTX 1650 with Godot 4.7.2 Forward+ and Vulkan 1.4.303. Integrated screenshots were inspected at 1920 × 1080. The suite exercised spell controls, target cycling and invalidation, party evasion, both toll hit regions, successful and missed counterattacks, boss death during a warning, the journal, retry and save restoration. No script, renderer or resource-load errors appeared in the final run. The two-beat test uses controlled actor positions. The full expedition runs advance the combat simulation automatically.
+
+A separate real-time combat sample from the exported game recorded 421 frames over 7.016 seconds at a reported 2560 × 1440 with V-Sync on. The mean was 60.0 FPS, the median interval 16.64 ms and the 95th percentile 17.24 ms. This short sample covers the Bell Diver on the GTX 1650 with hardware ray tracing off. RTX 4080 performance and hardware-ray-traced output remain unverified.
+
+Model baking now retains only referenced vertices in each material surface. On the Bell Diver this reduced stored surface vertices from 207,678 to 56,940 while preserving the attributes and winding of all 18,980 triangles. The renderer releases departed environments and stale actor caches. The chamber test detects a missing environment even if the party could finish the fight. Other expeditions still share environments and enemy rigs.
+
+The portable Windows archive is 78,812,268 bytes with SHA-256 `d67974c7940888c766ddbde6c6c632b8817b7645f897d2ffaab6e246ef11d938`.
+
 ## 11 December 2026 — Native Windows release
 
 The active game is now `Windows/Aetheria.exe` with its adjacent `Aetheria.pck`. The downloadable archive is `Aetheria-Windows-x64.zip` (70,682,823 bytes, SHA-256 `e08b31c5778e96fff9eec3a1e059e2b4203c0c505046b2bf0f1532933fcf6745`). Godot 4.7.2 runs the simulation, rendering, desktop input, sound, inventory, menus and saves. The project opens at `native/project.godot`. The earlier HTML releases and their browser checkpoints are archived separately.

@@ -2,6 +2,7 @@ extends SceneTree
 
 var input_path = ProjectSettings.globalize_path("res://../work/native-bake/")
 var textures: Dictionary = {}
+var chitin_surfaces: Dictionary = {}
 
 func _initialize() -> void:
 	for name in ["slate","dragonseal","scales","membrane","etching","wool"]:
@@ -9,10 +10,21 @@ func _initialize() -> void:
 	textures.paving=load("res://art/paving.webp")
 	for name in ["paving","scales","dragonseal","membrane"]:
 		textures[name+"_normal"]=load("res://art/%s_normal.png"%name)
-	for filename in DirAccess.get_files_at(input_path):
-		if filename.ends_with(".json"):
-			var data = JSON.parse_string(FileAccess.get_file_as_string(input_path.path_join(filename)))
-			bake(data)
+	var assets = PackedStringArray()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			for asset in arg.trim_prefix("--only=").split(",",false):
+				assets.append(asset+".json")
+	if assets.is_empty():
+		assets=DirAccess.get_files_at(input_path)
+	for filename in assets:
+		if not filename.ends_with(".json"):continue
+		var data = JSON.parse_string(FileAccess.get_file_as_string(input_path.path_join(filename)))
+		if not data is Dictionary:
+			push_error("Missing or unreadable bake source: "+filename)
+			quit(1)
+			return
+		bake(data)
 	quit()
 
 func floats(data: String) -> PackedFloat32Array:
@@ -21,7 +33,18 @@ func floats(data: String) -> PackedFloat32Array:
 func vec(a: Array) -> Vector3:
 	return Vector3(a[0],a[1],a[2])
 
-func surface(m: Dictionary, region: int) -> StandardMaterial3D:
+func surface(m: Dictionary, region: int) -> Material:
+	if m.role=="cast_bronze":
+		var bronze=ShaderMaterial.new()
+		bronze.shader=preload("res://code/cast_bronze.gdshader")
+		return bronze
+	if m.role=="crypt_paving":
+		var stone=ShaderMaterial.new()
+		stone.shader=preload("res://code/crypt_paving.gdshader")
+		stone.set_shader_parameter("stone",textures.paving)
+		stone.set_shader_parameter("relief",textures.paving_normal)
+		stone.set_shader_parameter("grain",textures.slate)
+		return stone
 	var material = StandardMaterial3D.new()
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.vertex_color_use_as_albedo = true
@@ -30,6 +53,19 @@ func surface(m: Dictionary, region: int) -> StandardMaterial3D:
 	material.roughness = m.rough
 	material.metallic = m.metal
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	# The Bell Diver's pigment is already linear RGB from Three.Color. Its shell,
+	# soft joints, crusher and worn calcite need four different highlights.
+	if region>=5 and region<=8:
+		if not chitin_surfaces.has(region):
+			var tissue=region-5
+			var hide=ShaderMaterial.new()
+			hide.shader=preload("res://code/bell_chitin.gdshader")
+			hide.set_shader_parameter("hide",load("res://art/bell_chitin.png"))
+			hide.set_shader_parameter("pigment",[Vector3(1.12,1.36,1.39),Vector3(.74,.67,.56),Vector3(1.68,1.18,.92),Vector3(1.7,1.56,1.22)][tissue])
+			hide.set_shader_parameter("rough",[.43,.68,.39,.61][tissue])
+			hide.set_shader_parameter("deposit",.8 if region==8 else 0.0)
+			chitin_surfaces[region]=hide
+		return chitin_surfaces[region]
 	var skin = ["scales","membrane","etching","wool",""][region] if region>=0 else ""
 	if skin!="":
 		material.albedo_texture=textures[skin]
@@ -94,10 +130,49 @@ func build_mesh(data: Dictionary) -> ArrayMesh:
 		if not sections.has(region):sections[region]=PackedInt32Array()
 		sections[region].append(indices[i+2]);sections[region].append(indices[i+1]);sections[region].append(indices[i])
 	for key in sections:
-		a[Mesh.ARRAY_INDEX]=sections[key]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+		var section: PackedInt32Array = sections[key]
+		if sections.size() > 1:
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,compact_surface(a,section))
+		else:
+			a[Mesh.ARRAY_INDEX]=section
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
 		mesh.surface_set_material(mesh.get_surface_count()-1,surface(data,key))
 	return mesh
+
+func compact_surface(source: Array, indices: PackedInt32Array) -> Array:
+	# Each Godot surface owns its vertex buffer. Keep the source index as the
+	# identity so split normals, UV seams and shared vertices survive remapping.
+	var remap := PackedInt32Array()
+	remap.resize(source[Mesh.ARRAY_VERTEX].size())
+	remap.fill(-1)
+	var originals := PackedInt32Array()
+	var local_indices := PackedInt32Array()
+	local_indices.resize(indices.size())
+	for i in indices.size():
+		var original := indices[i]
+		if remap[original] == -1:
+			remap[original] = originals.size()
+			originals.append(original)
+		local_indices[i] = remap[original]
+	var result: Array = []
+	result.resize(Mesh.ARRAY_MAX)
+	result[Mesh.ARRAY_INDEX] = local_indices
+	for channel in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV]:
+		var attribute = source[channel]
+		if attribute == null: continue
+		var compact = attribute.slice(0,0)
+		compact.resize(originals.size())
+		for i in originals.size():
+			compact[i] = attribute[originals[i]]
+		result[channel] = compact
+	var source_tangents: PackedFloat32Array = source[Mesh.ARRAY_TANGENT]
+	var tangents := PackedFloat32Array()
+	tangents.resize(originals.size()*4)
+	for i in originals.size():
+		for component in 4:
+			tangents[i*4+component] = source_tangents[originals[i]*4+component]
+	result[Mesh.ARRAY_TANGENT] = tangents
+	return result
 
 func batch(mesh:ArrayMesh,n:Dictionary) -> MultiMeshInstance3D:
 	var list=MultiMesh.new();list.transform_format=MultiMesh.TRANSFORM_3D
