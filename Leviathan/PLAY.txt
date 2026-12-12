@@ -99,15 +99,17 @@ EXPEDITIONS
 In Voyage, clear a patrol and cross the lantern bridge east. Repeat to reach the
 boss with your party. The run pays out after the final battle.
 
-In dungeons and raids, two red diamonds mark the boss's summons at 70%
-and 35% health. Coral seals show the entry points for 1.8 seconds.
+In dungeons and raids, two diamonds on the boss bar mark 80% and 45%
+health. Coral seals show where the next guards will arrive in 1.8 seconds.
+Once the first group lands, you have at least 1.8 seconds before the next
+warning. If two or more of those guards remain, the boss waits up to eight
+seconds before calling again. Burst damage can beat the second call.
 Expect two reinforcements in a dungeon and three in a raid per call.
 Kill a summoned foe to interrupt its attack. Killing the boss dismisses
 its summons. The original guards still have to fall. Endless Tide keeps
 its own wave rules.
 
 J opens the journal. As a healer, click a party member in the world or on their portrait, then press 2. Click the same ally again for automatic selection. Right click still targets enemies.
-Bosses call in reinforcements. Watch for seals near the arena edges.
 Earlier record times were set under different conditions.
 
 B opens Stables. Choose a size for each mount with the Size button.

@@ -3,7 +3,7 @@ const SeaRoutes=preload("res://code/sea_routes.gd")
 
 # A call is attached to one boss, so restarts, abandoned runs and Endless
 # never inherit another room's timer or cast markers.
-const LEVELS:=[.70,.35]
+const LEVELS:=[.80,.45]
 const WARNING:=1.8
 const RECOVERY:=8.
 const EMBER:=Color("ff8364")
@@ -34,7 +34,17 @@ func advance(g,b:Dictionary,dt:float)->void:
 		if remaining<=0.:_release(g)
 		return
 	rest=maxf(0.,rest-dt)
-	if wave>=LEVELS.size() or rest>0. or b.hp>b.max_hp*LEVELS[wave]:return
+	if wave>=LEVELS.size() or b.hp>b.max_hp*LEVELS[wave]:return
+	# Allow a full warning's worth of breathing room after a landing.
+	# One straggler can be intercepted during the warning. Keep the longer
+	# respite while the previous wave still has a pair on the field.
+	if rest>RECOVERY-WARNING:return
+	if rest>0.:
+		var survivors:=0
+		for foe in g.enemies:
+			if foe.hp>0. and foe.get("reinforcement",false):
+				survivors+=1
+				if survivors>=2:return
 	var raid:bool=g.site in SeaRoutes.RAIDS
 	var pack:String=g.Instances.PACKS[g.site]
 	# Draw from the native escort. Never layer two simultaneous tide casts.

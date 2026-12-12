@@ -111,16 +111,17 @@ Les dix premiers donjons traversent des cloîtres noyés. Regarde les navires da
 les vitraux et la rosace de chaque sanctuaire. Pour voir les orgues,
 choisis Choir of Salt dans le journal et passe en vue MMO.
 
-À 70 % et à 35 % de vie, les boss appellent des renforts. Les losanges
-rouges sur la barre de vie indiquent ces seuils. Les sceaux au sol
-annoncent leur arrivée 1,8 seconde à l'avance. Chaque appel amène deux
+Les losanges sur la barre du boss marquent 80 % et 45 % de vie. Les sceaux
+annoncent les renforts 1,8 seconde à l'avance. Après la première arrivée,
+tu as au moins 1,8 seconde avant l'alerte suivante. Si deux renforts ou plus
+restent en vie, le boss attend jusqu'à huit secondes. Tu peux toujours
+l'abattre avant la deuxième arrivée. Chaque appel amène deux
 ennemis en donjon et trois en raid. Élimine un renfort pour interrompre
 son attaque. À la mort du boss, les invocations se dissipent. Les gardes
 présents au début du combat restent à vaincre. Les vagues de Y conservent
 leurs propres règles.
 
 J ouvre le journal. En soigneur, clique sur un allié en jeu ou sur son portrait, puis appuie sur 2. Un deuxième clic sur la même cible rétablit le choix automatique. Le clic droit garde sa fonction offensive.
-Surveille les sceaux qui annoncent les renforts du boss.
 Les anciens chronos ont été réalisés dans des conditions différentes.
 
 B ouvre les écuries. Clique sur Size pour choisir Classic, Grand ou Titan

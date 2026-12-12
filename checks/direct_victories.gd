@@ -16,9 +16,34 @@ func check(v:bool,n:String):
     if not v and not bad.has(n):
         bad.append(n)
         print("ISSUE ",n)
-# Normal Direct, fresh Free Flight, real combat from spawn. No movement,
+# Direct, fresh Free Flight, real combat from spawn. No movement,
 # health resets, cheats, changing enemy behavior or editing equipment.
+# SUMMON_TIMING=3,5,9 replays each DIRECT_VICTORIES site as Arcane,
+# Fire and Astralist, once in Normal and once in High Tide.
 const HZ:=30
+var timing:=OS.get_environment("SUMMON_TIMING")
+# Observe the real hit tests. Each summoned creature opens with a
+# ground strike or a breath, which both pass through hurt. Count resolved
+# areas separately from the actual HP loss after dodges and shields.
+class Probe extends "res://code/realm.gd":
+    var attacks_by_add:=[0,0]
+    var losses:=[0.,0.]
+    var add_start:=0
+    var width:=0
+    func hurt(pos:Vector3,amount:float,contains:Callable):
+        var bound:=contains.get_bound_arguments()
+        var h:Variant=bound.back() if bound.size()>0 else null
+        if h is Dictionary and h.has("e") and h.e.get("reinforcement",false):
+            var n:=int((enemies.find(h.e)-add_start)/float(width))
+            var old:float=hp
+            for a in companions:old+=a.hp
+            super.hurt(pos,amount,contains)
+            var now:float=hp
+            for a in companions:now+=a.hp
+            attacks_by_add[n]+=1
+            losses[n]+=maxf(0.,old-now)
+            return
+        super.hurt(pos,amount,contains)
 var wins:=[]
 var losses:=[]
 var stalled:=[]
@@ -39,17 +64,22 @@ func cast():
         if g.cooldowns[slot]>0.:
             casts+=1
             return
-func _one(id:int):
+func _clears(id:int,high:bool)->int:
+    if high:return g.profile.tide_records.get(str(id),{}).get("clears",0)
+    return g.profile.clears.get(str(id),0)
+func _one(id:int,school:=3,high:=false):
     g.set_camera_view(id%2==1)
-    g.schools.choose(3)
+    if school>=7:g.schools.choose_class(school-6)
+    else:g.schools.choose(school)
     g.rng.seed=18021+id
     var xp:int=g.season.xp
-    var clears:int=g.profile.clears.get(str(id),0)
-    g.join(id,false)
+    var clears:=_clears(id,high)
+    g.join(id,high)
     await process_frame
     var b:Dictionary=g.enemies[0]
     var before:int=g.enemies.size()
-    check(g.voyage.active and g.voyage.direct and g.voyage.leg==2 and g.chamber==2 and b.boss and not g.high_tide,"Direct "+str(id))
+    check(g.voyage.active and g.voyage.direct and g.voyage.leg==2 and g.chamber==2 and b.boss and g.high_tide==high,"Direct "+str(id))
+    check(g.profile.aspect==maxi(0,school-6) and (school>=7 or g.profile.school==school),"school "+str(school))
     check(g.companions.size()==(19 if id in g.SeaRoutes.RAIDS else 4),"crew "+str(id))
     var fallen:={}
     var fallen_now:=0
@@ -59,10 +89,41 @@ func _one(id:int):
     var casts0:=casts
     var boss_died:=-1.
     var last_add_count:=0
+    var crossed:=[-1,-1]
+    var signs:=[-1,-1]
+    var landed:=[-1,-1]
+    var attacks:=[-1,-1]
+    var batch_size:=3 if id in g.SeaRoutes.RAIDS else 2
+    if timing!="":
+        g.add_start=before
+        g.width=batch_size
+        g.attacks_by_add=[0,0]
+        g.losses=[0.,0.]
     for f in HZ*360:
         if g.run_finished:break
         if f%5==0:cast()
         g._physics_process(1./HZ)
+        if timing!="":
+            # Keep tick numbers. -1 distinguishes a cancelled cast from a
+            # summon that appeared and died before making its first move.
+            for n in 2:
+                if crossed[n]<0 and b.hp<=b.max_hp*b.summons.LEVELS[n]:crossed[n]=f+1
+                if signs[n]<0 and b.summons.wave==n and b.summons.remaining>0.:
+                    signs[n]=f+1
+                    check(crossed[n]>0 and b.hp>0. and b.summons.incoming_count()==batch_size,"signal")
+                    if n==1:
+                        var living:=0
+                        for k in batch_size:
+                            if g.enemies[before+k].hp>0.:living+=1
+                        var respite:=8. if living>=2 else 1.8
+                        check(landed[0]>0 and signs[n]-landed[0]>=roundi(HZ*respite),"first wave respite")
+                if b.summons.wave<=n:continue
+                if landed[n]<0:
+                    landed[n]=f+1
+                    check(signs[n]>0 and landed[n]-signs[n]>=roundi(HZ*1.8),"full warning")
+                if attacks[n]<0:
+                    for k in batch_size:
+                        if g.enemies[before+n*batch_size+k].cycle>0:attacks[n]=f+1
         if b.hp<=0. and boss_died<0.:boss_died=g.run_clock
         if g.hp<=0. and not was_down:player_down+=1
         was_down=g.hp<=0.
@@ -94,8 +155,12 @@ func _one(id:int):
         check(g.passage_report().rows.size()==1,"one result "+str(id))
     check(win or wipe,"complete "+str(id))
     check(casts>casts0,"active player "+str(id))
-    check(g.profile.clears.get(str(id),0)==clears+int(win),"clears "+str(id))
-    check(g.season.xp-xp==(g.season.expedition_xp(id,false) if win else g.season.FINISH_XP),"xp "+str(id))
+    check(_clears(id,high)==clears+int(win),"clears "+str(id))
+    check(g.season.xp-xp==(g.season.expedition_xp(id,high) if win else g.season.FINISH_XP),"xp "+str(id))
+    if timing!="":
+        print("CALLS ",JSON.stringify({"site":id,"school":school,"high":high,"cross":crossed,"sign":signs,
+            "spawn":landed,"attack":attacks,"hz":HZ,"kill":roundi(boss_died*HZ) if boss_died>=0. else -1,
+            "resolved":g.attacks_by_add,"damage":g.losses,"downs":fallen.size()+player_down,"win":win,"xp":g.season.xp-xp}))
     check(b.summons.wave<=2 and g.enemies.size()==before+b.summons.wave*(3 if id in g.SeaRoutes.RAIDS else 2),"summons "+str(id))
     guards+=escort_kills
     waves+=b.summons.wave
@@ -105,7 +170,7 @@ func _one(id:int):
     await process_frame
 func _start():
     root.size=Vector2i(1440,810)
-    g=load("res://realm.tscn").instantiate()
+    g=load("res://realm.tscn").instantiate() if timing=="" else Probe.new()
     root.add_child(g)
     g.set_physics_process(false)
     await process_frame
@@ -117,7 +182,18 @@ func _start():
         sites=[]
         for i in batch.split(","):
             if i.is_valid_int() and i.to_int() in range(g.routes.size()):sites.append(i.to_int())
-    for id in sites:await _one(id)
-    check(wins.size()+losses.size()==sites.size() and not sites.is_empty(),"matrix coverage")
+    var runs:=0
+    if timing=="":
+        for id in sites:await _one(id)
+        runs=sites.size()
+    else:
+        for key in timing.split(","):
+            if not key.is_valid_int() or key.to_int() not in range(10):
+                check(false,"invalid school")
+                continue
+            for high in [false,true]:
+                for id in sites:await _one(id,key.to_int(),high)
+                runs+=sites.size()
+    check(wins.size()+losses.size()==runs and runs>0,"matrix coverage")
     print("DIRECT VICTORIES wins=",wins," wipes=",losses," stalls=",stalled," guardKills=",guards," waves=",waves," summons=",summons," crewDown=",downs," spells=",casts," crewSpells=",spell_flashes.keys()," checks=",checks," issues=",bad)
     g.end_session(0 if not bad else 1)
