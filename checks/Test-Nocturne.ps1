@@ -45,6 +45,7 @@ try {
     Invoke-NocturneTest pad_flight padfly
     Invoke-NocturneTest pad_journal padbook --free-flight
     Invoke-NocturneTest pad_combat padfight --free-flight
+    Invoke-NocturneTest spell_readout rail --free-flight
     Invoke-NocturneTest veil veil --study
     Invoke-NocturneTest vespers vespers --free-flight
     $padId=[guid]::NewGuid().ToString('N')

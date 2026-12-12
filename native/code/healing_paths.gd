@@ -14,6 +14,16 @@ var _pending:Array[Dictionary]=[]
 var _buds:Dictionary={}
 var _sets:Array=[]
 
+func buds(id:int)->int:
+	return int(_buds.get(id,0))
+
+func pulses_left(id:int)->int:
+	# A redirected ebb will choose a recipient at impact.
+	var remaining:=0
+	for pulse in _pending:
+		if not pulse.pvp and not pulse.redirect and pulse.id==id:remaining+=1
+	return remaining
+
 func reset()->void:
 	_pending.clear()
 	_buds.clear()

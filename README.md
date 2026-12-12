@@ -6,6 +6,10 @@ World of Wizard Gang is an offline Windows RPG. Ride out from Stillwater College
 
 Open **T** and press **F7** for **Shinigami** or **F8** for **Ninja**. Both also appear in the arena lobby. Bind souls with Pale Edge or Funeral Toll, then release them with Reaping Arc to recover health. Last Crossing hits harder against enemies below 35% health. As a Ninja, set Smoke Seal, dash, then cast Silk Guillotine or Night Parade within three seconds. Only the first successful finisher consumes Afterimage. Both styles use five instant spells and share equipment with their parent schools.
 
+## Reading a fight
+
+The strip above your expedition spells follows your class. Check the key on the left for an available follow-up and the gold gauge on the right for ultimate charge. The timer shows when the earliest mark in reach will fade. For an Arcane wizard it subtracts Falling Star’s travel time before you cast, then counts down to impact. Healers see the selected patient or the ally due for the next automatic heal. A legendary barrier takes priority while it lasts.
+
 ## 4K UHD
 
 Choose **Esc → Graphics → 3D resolution → 4K UHD**. At 1920 × 1080 and 2560 × 1440 the game renders the 3D scene at 3840 × 2160 before downsampling. At 3840 × 2160 the game uses the full display resolution. The HUD stays at display density. The top banner gives the output size and the new row gives the 3D size. The game preserves aspect ratio, caps supersampling at 2× per axis and keeps higher resolutions at native scale. **Native** is the default. Free Flight keeps this choice for the current session only.

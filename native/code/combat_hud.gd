@@ -34,6 +34,7 @@ var spells = []
 var party_frames = PartyFrames.new()
 var belt = Control.new()
 var barrier_notice := Label.new()
+var readout:=preload("res://code/spell_readout.gd").new()
 var _barriers := {}
 var layout_positions: Dictionary = {}
 var layout_preview := false
@@ -138,6 +139,7 @@ func setup(realm, heading: Font, body: Font):
 		add_to_belt(globe, Rect2(-333 if i == 0 else 207, -131, 126, 126))
 		globe.configure(i == 1)
 		globes.append(globe)
+	add_to_belt(readout,Rect2(-201,-130,402,30))
 	barrier_notice.name = "LegendaryAbsorb"
 	barrier_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	barrier_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -411,7 +413,9 @@ func refresh():
 	bell_card = bell_cue()
 	spells[1].set_opportunity(can_break or bell_card.get("spell",0)==2)
 	starfall_card = game.starfall_reading() if tooltip_school == Schools.ARCANE and game.schools.aspect_for(tooltip_school)==0 else {}
-	burst_targets = game.schools.burst_count()
+	var window:Vector2=game.schools.burst_window()
+	burst_targets=int(window.x)
+	readout.refresh(self,window)
 	var burst_ready: bool = burst_targets > 0 and game.spell_blocker(3).is_empty()
 	var echo:bool=game.schools.echo_ready()
 	spells[4].set_opportunity(echo and game.spell_blocker(5).is_empty())

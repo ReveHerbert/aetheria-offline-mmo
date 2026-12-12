@@ -54,6 +54,7 @@ const ARCANE := 3
 const RESONANCE := {0:"Rooted", 1:"Chilled", 3:"Stellar", 5:"Kindled"}
 const RESONANCE_TIME := 3.5
 const BURST_RADIUS := 2.85
+const FORK_REACH:=7.3
 const MENDERS := [1,6,11,16]
 const RAID_NAMES := ["Maerin","Sevrin","Vanis","Irielle","Kelan","Nara","Cyllen","Solas","Aeron","Melian","Oren","Thale","Kest","Namir","Idrys","Mirren","Adair","Kora","Pharos"]
 var game
@@ -279,24 +280,36 @@ func resonance_left(enemy: Dictionary) -> float:
 func burst_multiplier() -> float:
 	return 2.5 if game.profile.focus == 2 else 2.
 
-func burst_label() -> String:
-	return str(burst_multiplier()).trim_suffix(".0") + "×"
+func burst_label(live:=false) -> String:
+	return str(burst_multiplier()*(ECHO_DAMAGE if live and echo_ready() else 1.)).trim_suffix(".0") + "×"
 
 func burst_count() -> int:
-	# Spell 3 can consume marks on the rim even when its center is unmarked.
+	return int(burst_window().x)
+
+# Number caught by the cast and time until that number can first fall.
+# Reuse one target query, including the widened Rimewing radius.
+func burst_window() -> Vector2:
 	if not uses_marks(game.profile.school) or game.town or game.run_finished or game.end_clock > 0.:
-		return 0
+		return Vector2.ZERO
 	var center: Dictionary = {}
-	var count := 0
+	var radius:=0.
+	var count:=0
+	var left:=INF
 	for enemy in game.enemies:
-		if enemy.hp <= 0. or resonance_left(enemy) <= 0.:
-			continue
+		if enemy.hp<=0.:continue
+		var timer:=resonance_left(enemy)
+		if timer<=0.:continue
 		if center.is_empty():
-			center = game.spell_target(3, game.selected_enemy)
-			if center.is_empty():return 0
-		if enemy.node.position.distance_to(center.node.position) <= _burst_reach(center):
-			count += 1
-	return count
+			center=game.spell_target(3,game.selected_enemy)
+			if center.is_empty():return Vector2.ZERO
+			radius=_burst_reach(center)
+		if enemy.node.position.distance_to(center.node.position)<=radius:
+			count+=1
+			left=minf(timer,left)
+	return Vector2(count,left) if count else Vector2.ZERO
+
+func soul_restore(harvested:int)->float:
+	return minf(4.,harvested)*(24. if game.profile.focus==1 else 16.)
 
 func _burst_reach(target:Dictionary)->float:
 	match aspect_for(game.profile.school):
@@ -432,7 +445,7 @@ func cast(slot:int, preferred:=-2) -> bool:
 		if slot==2:reach=4.5
 		if slot==5:reach=INF
 	var harvested:=0
-	if kind==2 and slot==4:reach=9. if aspect==NINJA and game.profile.focus==1 else 7.3
+	if kind==2 and slot==4:reach=9. if aspect==NINJA and game.profile.focus==1 else FORK_REACH
 	for enemy in game.enemies:
 		if enemy.hp<=0.:continue
 		var primary:=is_same(enemy,target)
@@ -469,7 +482,7 @@ func cast(slot:int, preferred:=-2) -> bool:
 		if slot==1 and kind==4:enemy.frozen=maxf(enemy.frozen,.065)
 		game.hit(enemy,amount+bonus)
 	if aspect==REAPER and slot==3 and harvested>0:
-		restore(-1,minf(4.,harvested)*(24. if game.profile.focus==1 else 16.))
+		restore(-1,soul_restore(harvested))
 	if aspect==2 and slot==3 and harvested>0 and selected>=-1:restore(selected,20.+minf(4.,harvested)*9.)
 	# A large wave cannot fund the entire next ultimate. Apply this before
 	# legendary refunds so a player's gear still grants its full benefit.

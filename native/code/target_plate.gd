@@ -47,6 +47,7 @@ class PlateFace extends Node2D:
 	var marker := Vector2.ZERO
 	var status_text := ""
 	var shatter_state := ""
+	var shatter_key:="3"
 	var shatter_text := ""
 	var timing_text := ""
 	var flight_left := -1.
@@ -89,6 +90,8 @@ class PlateFace extends Node2D:
 		timing_text = timing
 
 	func update_mark(game):
+		var pad=game.get("harbor_pad")
+		shatter_key=pad.bindings()[2] if pad and pad.using_pad else "3"
 		flight_left = -1.
 		launch_threshold = 0.
 		var arcane_mark: bool = game.profile.school == Schools.ARCANE and game.schools.aspect_for(Schools.ARCANE)==0 and target.mark > 0.
@@ -109,7 +112,7 @@ class PlateFace extends Node2D:
 			var blocker: String = game.spell_blocker(3)
 			if blocker.is_empty():
 				var spell_name: String = game.schools.book(game.profile.school)[2].title
-				set_shatter("ready", spell_name, game.schools.burst_label())
+				set_shatter("ready", spell_name, game.schools.burst_label(true))
 			elif game.cooldowns[3] > 0.:
 				set_shatter("cooldown", "Recharging", seconds(game.cooldowns[3]))
 			else:
@@ -257,8 +260,9 @@ class PlateFace extends Node2D:
 			if not shatter_state.is_empty():
 				draw_shatter(y, extent.x)
 		if focus_seconds > 0.:
-			draw_spears(tip-Vector2(0., 4.))
+			if not Rect2(Vector2.ZERO,extent).grow(13.).has_point(tip):draw_spears(tip-Vector2(0., 4.))
 		else:
+			if extent.y>0. and Rect2(Vector2.ZERO,extent).grow(5.).has_point(tip):return
 			draw_polyline(PackedVector2Array([tip+Vector2(-4.,-4.),tip,tip+Vector2(4.,-4.)]), SILVER, 1.5, true)
 
 	func draw_claw(y: float, width: float):
@@ -321,7 +325,7 @@ class PlateFace extends Node2D:
 			var inward := 4. if side == 0 else -4.
 			draw_polyline(PackedVector2Array([Vector2(x+inward,key.position.y),Vector2(x,key.position.y),
 				Vector2(x,key.end.y),Vector2(x+inward,key.end.y)]), tint.darkened(.18), 1., true)
-		draw_string(status_font, Vector2(key.position.x, y+22.), "3", HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 17, tint)
+		draw_string(status_font, Vector2(key.position.x, y+22.), shatter_key, HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 14 if shatter_key=="Tri" else 17, tint)
 		draw_string(status_font, Vector2(43., y+22.), shatter_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, tint)
 		if not timing_text.is_empty():
 			draw_string(status_font, Vector2(40., y+22.), timing_text, HORIZONTAL_ALIGNMENT_RIGHT, width-52., 16, SILVER)
