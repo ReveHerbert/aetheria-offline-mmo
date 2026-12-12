@@ -1,6 +1,6 @@
-STILLWATER 7.0.4    /    LEVIATHAN RISING
+STILLWATER 7.0.7    /    LEVIATHAN RISING
 
-Close other versions before you start Stillwater-7.0.4.exe. Keep all the
+Close other versions before you start Stillwater-7.0.7.exe. Keep all the
 files in this folder together. This edition continues your Moonwake save.
 Running an older version on that profile can overwrite newer settings.
 
@@ -110,13 +110,23 @@ The first ten dungeons lead past flooded cloisters and stained-glass
 galleys to a different rose window above each boss. Try Choir of Salt
 in MMO view. In ARPG view, look for the matching patterns in the stone.
 
-THREE NEW CLASSES
+FIVE SPECIALIZATIONS
 
-Press T and choose 8, 9 or 0. The arena lobby offers the same choices.
+Press T, then 8, 9, 0, F7 or F8. The arena lobby offers the same choices.
 The first seven keys in that menu return you to the original schools.
-All fifteen spells cast instantly, even on the move. Try 1 through 5
-at college. In combat, 5 requires a full charge. Grimoire.png shows
-the spells in hotbar order.
+All five spells of each class cast instantly, even on the move.
+Try 1 through 5 at college. In expeditions, 5 requires full charge.
+In the arena it has a cooldown. Grimoire.png shows the first three classes.
+
+F7   Shinigami  /  Fire
+Bind souls with 1, 2 or 4. Strike the group with 3 to sever the bonds
+and heal yourself for up to four souls. Use 5 when the boss drops
+below 35% health for 40% extra damage.
+
+F8   Ninja  /  Storm
+Mark a group with 2 or 4. Dash, then hit with 3 within three seconds.
+Afterimage adds 50% damage to your next 3 or 5. A failed cast keeps it.
+Use 5 to strike the entire enemy group.
 
 8   Rimewing  /  Frost
 Freeze a pack with 2. Cast 3 on a chilled enemy to widen the blast.

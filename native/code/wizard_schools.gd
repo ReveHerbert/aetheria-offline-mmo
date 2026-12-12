@@ -65,12 +65,26 @@ var _restore_credit:=0.
 var _count_credit:=false
 const PARTY_WARD:=.62
 const SOLO_WARD:=.33
-const ASPECT_SCHOOLS:=[-1,1,0,3]
-const ASPECTS:=["","Rimewing","Grovekeeper","Astralist"]
+const REAPER:=4
+const NINJA:=5
+const ASPECT_SCHOOLS:=[-1,1,0,3,5,2]
+var echo_until:=0.
+const ECHO_DURATION:=3.
+const ECHO_DAMAGE:=1.5
+const FINISH_DAMAGE:=1.4
+const ASPECTS:=["","Rimewing","Grovekeeper","Astralist","Shinigami","Ninja"]
+const CLASS_KEYS:=["","8","9","0","F7","F8"]
+static func aspect_color(kind:int,which:int)->Color:
+	if which==REAPER:return Color("7bf2ca")
+	if which==NINJA:return Color("e6adff")
+	return COLORS[kind]
+
 const ASPECT_HITS:=[
 	[0.,40.,70.,171.,82.,405.],
 	[0.,42.,64.,159.,80.,385.],
-	[0.,44.,81.,178.,128.,360.]]
+	[0.,44.,81.,178.,128.,360.],
+	[0.,58.,72.,168.,98.,380.],
+	[0.,36.,63.,139.,96.,320.]]
 const OAK_OFFSET:=Vector3.FORWARD*.75
 var _books:Dictionary={}
 # Specializations share their school's equipment, mana, recharge and role.
@@ -90,11 +104,44 @@ const GRIMOIRE:=[
 	["Gravity Well","Collapse a star. Halt, mark and interrupt nearby foes."],
 	["Cometfall","Crash a comet into the pack. Stellar marks detonate."],
 	["Astral Conjunction","Link nearby enemies with starlight and mark them."],
-	["Supernova","Explode a sun over the battlefield. Marks amplify the blast."]]]
+	["Supernova","Explode a sun over the battlefield. Marks amplify the blast."]],
+	[["Pale Edge","Send a spirit blade through a foe and bind its soul."],
+	["Funeral Toll","Bind nearby souls and interrupt a cast."],
+	["Reaping Arc","Sever bound souls for bonus damage and heal yourself."],
+	["Ferryman’s Lantern","Bind a crowd. Each bound soul can fuel Reaping Arc."],
+	["Last Crossing","Strike all foes. Deal 40% more to those below 35% health."]],
+	[["Dusk Needle","A fast throwing blade that restores mana."],
+	["Smoke Seal","Stun a cluster, interrupt casts and mark your prey."],
+	["Silk Guillotine","Cut through marks. Dash first for an extra 50% damage."],
+	["Scatterwind","Fan blades across a wide area to mark enemies."],
+	["Night Parade","Strike all foes. Dash to empower 3 or 5 once for 3 s."]]]
+
+func after_step()->void:
+	if aspect_for(game.profile.school)!=NINJA:return
+	echo_until=game.clock+ECHO_DURATION
+	if game.arena.state=="battle":game.arena._say("Afterimage   ·   Silk Guillotine or Night Parade")
+	else:game.hud.toast("Afterimage   ·   Silk Guillotine or Night Parade",1.3)
+
+func echo_ready()->bool:
+	return echo_until>game.clock and aspect_for(game.profile.school)==NINJA
+
+func take_echo(aspect:int,slot:int)->bool:
+	if aspect!=NINJA or slot not in [3,5] or not echo_ready():return false
+	echo_until=0.
+	return true
+
+func uses_marks(kind:int)->bool:
+	return RESONANCE.has(kind) or aspect_for(kind)==NINJA
+
+func mark_label(kind:int)->String:
+	match aspect_for(kind):
+		REAPER:return "Soulbound"
+		NINJA:return "Sealed"
+	return RESONANCE.get(kind,"Marked")
 
 func aspect_for(school:int)->int:
 	var which:int=game.profile.get("aspect",0)
-	return which if which in [1,2,3] and ASPECT_SCHOOLS[which]==school else 0
+	return which if which>0 and which<ASPECT_SCHOOLS.size() and ASPECT_SCHOOLS[which]==school else 0
 
 func focus_text(id:int)->String:
 	var which:=aspect_for(game.profile.school)
@@ -102,19 +149,21 @@ func focus_text(id:int)->String:
 	var spells:Array=GRIMOIRE[which]
 	match id:
 		0:return spells[0][0]+" restores 5 mana on hit."
-		1:return ["Cradle of Rime heals 47% more.","Watchful Oak heals within 8 m.","Astral Conjunction links up to 5 foes."][which-1]
+		1:return ["Cradle of Rime heals 47% more.","Watchful Oak heals within 8 m.","Astral Conjunction links up to 5 foes.","Reaping Arc restores 50% more health.","Scatterwind reaches 9 m."][which-1]
 		2:return spells[2][0]+" deals 2.5× damage to marked foes."
 		_:return spells[1][0]+" recharges Mist Step on hit."
 
 func aspect_effect(which:int,slot:int,source:Vector3,dest:Vector3)->void:
-	if which==3:
+	if which in [REAPER,NINJA]:
+		preload("res://code/veil_cuts.gd").cast(game,which==NINJA,slot,source,dest)
+	elif which==3:
 		preload("res://code/astral_spells.gd").cast(game,slot,source,dest)
 	elif which in [1,2]:
 		preload("res://code/wild_aspects.gd").cast(game,which,slot,source,dest)
 
 func book(school:int,path:int=-1,aspect:int=-1)->Array:
 	if aspect<0:aspect=aspect_for(school)
-	if aspect in [1,2,3] and ASPECT_SCHOOLS[aspect]==school:
+	if aspect>0 and aspect<ASPECT_SCHOOLS.size() and ASPECT_SCHOOLS[aspect]==school:
 		if _books.has(aspect):return _books[aspect]
 		var spells:Array=BOOK[school].duplicate(true)
 		for i in range(5):
@@ -127,7 +176,7 @@ func book(school:int,path:int=-1,aspect:int=-1)->Array:
 
 func title(school:int,path:int=-1,aspect:int=-1)->String:
 	if aspect<0:aspect=aspect_for(school)
-	if aspect in [1,2,3] and ASPECT_SCHOOLS[aspect]==school:return ASPECTS[aspect]
+	if aspect>0 and aspect<ASPECT_SCHOOLS.size() and ASPECT_SCHOOLS[aspect]==school:return ASPECTS[aspect]
 	if school!=HEALER:return NAMES[school]
 	return paths.TITLES[game.profile.healing_path if path<0 else clampi(path,0,5)]
 
@@ -142,7 +191,7 @@ func choose(id:int) -> void:
 	_equip(id,0)
 
 func choose_class(which:int)->void:
-	if which in [1,2,3]:_equip(ASPECT_SCHOOLS[which],which)
+	if which>0 and which<ASPECT_SCHOOLS.size():_equip(ASPECT_SCHOOLS[which],which)
 
 func _equip(id:int,which:int)->void:
 	if id<0 or id>=NAMES.size() or (game.profile.school==id and aspect_for(id)==which):return
@@ -152,6 +201,7 @@ func _equip(id:int,which:int)->void:
 			mark.left=0.
 	trees.clear()
 	ward=0.
+	echo_until=0.
 	paths.reset()
 	game.profile.school=id
 	game.profile.aspect=which
@@ -191,7 +241,7 @@ func patient(preferred:=-2) -> int:
 	return result
 
 func personal_healing(points:float)->float:
-	var restorative:bool=game.profile.school==HEALER or aspect_for(game.profile.school) in [1,2]
+	var restorative:bool=game.profile.school==HEALER or aspect_for(game.profile.school) in [1,2,REAPER]
 	return points*Balance.RESTORE*Balance.HEALING_POWER*(game.season.mending() if restorative else 1.)
 
 func restore(id:int, points:float, flash:=true, personal:=true) -> float:
@@ -222,7 +272,7 @@ func resonance_left(enemy: Dictionary) -> float:
 	var school: int = game.profile.school
 	if school==ARCANE:
 		return maxf(0.,enemy.get("mark",0.)) if aspect_for(school)==3 else 0.
-	if not RESONANCE.has(school) or enemy.get("resonance", -1) != school:
+	if not uses_marks(school) or enemy.get("resonance", -1) != school:
 		return 0.
 	return maxf(0., enemy.resonance_end - game.clock)
 
@@ -234,7 +284,7 @@ func burst_label() -> String:
 
 func burst_count() -> int:
 	# Spell 3 can consume marks on the rim even when its center is unmarked.
-	if not RESONANCE.has(game.profile.school) or game.town or game.run_finished or game.end_clock > 0.:
+	if not uses_marks(game.profile.school) or game.town or game.run_finished or game.end_clock > 0.:
 		return 0
 	var center: Dictionary = {}
 	var count := 0
@@ -253,6 +303,8 @@ func _burst_reach(target:Dictionary)->float:
 		1: return 5.8 if not target.is_empty() and resonance_left(target)>0. else BURST_RADIUS
 		2: return 4.1
 		3: return 5.6
+		REAPER: return 4.7
+		NINJA: return 3.9
 	return BURST_RADIUS
 
 func _plant(slot:int,point:Vector3)->void:
@@ -340,8 +392,8 @@ func cast(slot:int, preferred:=-2) -> bool:
 	if slot==5:game.charge=0.
 	if slot==4 and kind==0:dest=source
 	var launch:Vector3=source+Vector3.UP*game.leap.height
-	if aspect!=3:preload("res://code/school_effects.gd").cast(game,kind,slot,launch,dest)
-	if aspect:aspect_effect(aspect,slot,source if slot==4 and aspect!=3 else launch,dest)
+	if aspect<3:preload("res://code/school_effects.gd").cast(game,kind,slot,launch,dest)
+	if aspect:aspect_effect(aspect,slot,source if slot==4 and aspect<3 else launch,dest)
 	game.spell_voice(kind,slot,aspect,game.profile.healing_path)
 	if aspect==3 and slot==4:
 		_constellation(target,launch)
@@ -371,13 +423,16 @@ func cast(slot:int, preferred:=-2) -> bool:
 		if kind==1:dest=source
 	var bonus:float=game.watchfire.take_charge() if slot==1 else 0.
 	var power:=base_hit(kind,aspect,slot)
+	if take_echo(aspect,slot):
+		power*=ECHO_DAMAGE
+		aspect_effect(aspect,slot,launch+Vector3.RIGHT*.7,dest+Vector3.RIGHT*.55)
 	var reach:float=[0.,0.,3.45,BURST_RADIUS,4.45,30.][slot]
 	if aspect:
 		if slot==3:reach=_burst_reach(target)
 		if slot==2:reach=4.5
 		if slot==5:reach=INF
 	var harvested:=0
-	if kind==2 and slot==4:reach=7.3
+	if kind==2 and slot==4:reach=9. if aspect==NINJA and game.profile.focus==1 else 7.3
 	for enemy in game.enemies:
 		if enemy.hp<=0.:continue
 		var primary:=is_same(enemy,target)
@@ -390,7 +445,7 @@ func cast(slot:int, preferred:=-2) -> bool:
 			enemy.frozen=maxf(enemy.frozen,.5 if enemy.boss else (2.1 if kind in [0,1] else 1.15))
 			if game.profile.focus==3:game.cooldowns[6]=0.
 		if aspect==3 and slot in [1,2]:game.mark_for_shatter(enemy)
-		elif RESONANCE.has(kind) and (slot in [2,4] or kind==5 and slot==1):
+		elif uses_marks(kind) and (slot in [2,4] or kind==5 and slot==1):
 			enemy.resonance=kind
 			enemy.resonance_end=game.clock+RESONANCE_TIME
 		if resonance_left(enemy)>0.:
@@ -405,6 +460,7 @@ func cast(slot:int, preferred:=-2) -> bool:
 				enemy.resonance=-1
 				game.magic.star_impact(enemy.node.position,1.15)
 			elif slot==1 and kind==1:amount+=16. if aspect==1 else 9.
+		if aspect==REAPER and slot==5 and enemy.hp<enemy.max_hp*.35:amount*=FINISH_DAMAGE
 		if kind==2 and slot==4 and not primary:game.magic.chain_strike(dest+Vector3.UP,enemy.node.position+Vector3.UP,1)
 		if slot==4 and kind==0:enemy.frozen=maxf(enemy.frozen,.75)
 		if slot==5 and kind==1:enemy.frozen=maxf(enemy.frozen,1.)
@@ -412,6 +468,8 @@ func cast(slot:int, preferred:=-2) -> bool:
 		if slot==1 and kind==0:enemy.seed_tick=game.clock+.18
 		if slot==1 and kind==4:enemy.frozen=maxf(enemy.frozen,.065)
 		game.hit(enemy,amount+bonus)
+	if aspect==REAPER and slot==3 and harvested>0:
+		restore(-1,minf(4.,harvested)*(24. if game.profile.focus==1 else 16.))
 	if aspect==2 and slot==3 and harvested>0 and selected>=-1:restore(selected,20.+minf(4.,harvested)*9.)
 	# A large wave cannot fund the entire next ultimate. Apply this before
 	# legendary refunds so a player's gear still grants its full benefit.

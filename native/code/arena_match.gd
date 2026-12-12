@@ -27,7 +27,7 @@ var preview := Schools.ARCANE
 var preview_path := -1
 var preview_aspect := 0
 const CLASS_SCHOOL := Schools.ASPECT_SCHOOLS
-const CLASS_ROLE := ["","Ice and protection","Living sentinels","Gravity and starlight"]
+const CLASS_ROLE := ["","Ice and protection","Living sentinels","Gravity and starlight","Soul blades and renewal","Blades and afterimages"]
 var size_mode := 2
 const FORMATS:=[2,3,222]
 const TEAM_NAMES:=["Tide","Ember","Moon"]
@@ -133,7 +133,8 @@ func respec(id:int):
 	_preview()
 	if state=="lobby":
 		game.magic.clear()
-		Effects.cast(game,id,4,game.player.position,game.player.position+Vector3(.92,0,.4))
+		if preview_aspect>=Schools.REAPER:game.schools.aspect_effect(preview_aspect,4,game.player.position,game.player.position+Vector3(.92,0,.4))
+		else:Effects.cast(game,id,4,game.player.position,game.player.position+Vector3(.92,0,.4))
 		game.animate(game.player.get_node("Figure"),"cast")
 	elif not units.is_empty():
 		units[0].school=id
@@ -150,6 +151,7 @@ func start():
 	if state not in ["lobby","result"]:return
 	game.leap.reset()
 	game.schools.paths.reset()
+	game.schools.echo_until=0.
 	# Rematches keep the same island, lighting and six or four dressed actors.
 	# Each receives a new combat record so nothing from a previous round leaks.
 	var rematch:=state=="result"
@@ -381,6 +383,9 @@ func handle(event:InputEvent) -> bool:
 			else:leave()
 		elif down and key>=KEY_F1 and key<=KEY_F6 and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
 			_apply_path(key-KEY_F1)
+		elif down and key in [KEY_F7,KEY_F8] and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
+			var which:=Schools.REAPER if key==KEY_F7 else Schools.NINJA
+			_apply(CLASS_SCHOOL[which],which)
 		elif click.begins_with("path"):_apply_path(click.trim_prefix("path").to_int())
 		elif down and key in [KEY_0,KEY_KP_0]:_apply(CLASS_SCHOOL[3],3)
 		elif down and num>=8:_apply(CLASS_SCHOOL[num-7],num-7)
@@ -571,6 +576,7 @@ func _dash(from_pad:=false):
 	hero.immune=.32
 	hero.rooted=0.
 	dash_cd=4.
+	game.schools.after_step()
 	_walk=null
 
 func _best_enemy(id:int) -> int:
@@ -714,7 +720,9 @@ func _cast(i:int,slot:int,j:int) -> bool:
 	game.face(u.node,dest-origin)
 	game.animate(u.figure,"cast")
 	var launch:Vector3=origin+Vector3.UP*(game.leap.height if i==0 else .0)
-	if aspect!=3:Effects.cast(game,kind,slot,launch,dest,i == 0)
+	var echo:bool=i==0 and game.schools.take_echo(aspect,slot)
+	if echo:game.schools.aspect_effect(aspect,slot,launch+Vector3.RIGHT*.7,dest+Vector3.RIGHT*.55)
+	if aspect<3:Effects.cast(game,kind,slot,launch,dest,i == 0)
 	if aspect:
 		# The oak model is offset from the caster. Keep its roots inside the
 		# island edge and on this side of a pillar even when cast in a jump.
@@ -738,6 +746,7 @@ func _cast(i:int,slot:int,j:int) -> bool:
 	if specialized:game.schools.paths.cast(game,slot,j,true)
 	elif kind==6 and slot==1:_heal(u,units[_lowest(i)],8.)
 	# Read the central mark before shattering it, independent of unit order.
+	var souls:=0
 	var chain:bool=aspect==1 and slot==3 and units[j].mark==1 and units[j].mark_time>0.
 	for n in units.size():
 		var a:=units[n]
@@ -769,6 +778,12 @@ func _cast(i:int,slot:int,j:int) -> bool:
 		if aspect in [1,2] and slot==4:power=18.
 		if aspect==3:power=[0.,14.,19.,53.,39. if n==j else 31.,86.][slot]
 		if kind==2 and slot==3:power=71.
+		if aspect==Schools.REAPER:
+			power=[0.,18.,22.,51.,36.,78.][slot]
+			if slot==5 and a.hp<VITALITY*.35:power*=Schools.FINISH_DAMAGE
+		if aspect==Schools.NINJA:
+			power=[0.,13.,20.,43.,32.,70.][slot]
+			if echo:power*=Schools.ECHO_DAMAGE
 		if slot==2 or slot==4 and kind in [0,1]:
 			a.rooted=1.55 if kind in [0,1,3] else .72
 			a.stun=.85 if kind==2 else .5 if aspect==3 else .28
@@ -779,7 +794,7 @@ func _cast(i:int,slot:int,j:int) -> bool:
 			a.rooted=maxf(a.rooted,1.1)
 			a.mark=kind
 			a.mark_time=3.5
-		if aspect==3 and slot in [1,4]:
+		if (aspect==3 and slot in [1,4]) or (aspect==Schools.NINJA and slot in [2,4]):
 			a.mark=kind
 			a.mark_time=3.5
 		if (slot==2 or kind==5 and slot in [1,4] or slot==4 and kind in [0,1]) and kind in [0,1,3,5]:
@@ -787,12 +802,14 @@ func _cast(i:int,slot:int,j:int) -> bool:
 			a.mark_time=3.5
 		if a.mark==kind and a.mark_time>0.:
 			if slot==3 or (aspect==3 and slot==5):
+				if aspect==Schools.REAPER:souls+=1
 				power*=1.8 if slot==3 else 1.24
 				a.mark=-1
 				game.magic.star_impact(a.node.position,.85)
 			elif slot==1 and kind==1:power+=4.
 		if slot==1 and kind==0:a.seed_owner=i
 		_hurt(u,a,power)
+	if souls>0:_heal(u,u,minf(4.,souls)*12.)
 	return true
 
 func _rescue_lane(id:int,reachable:=-1) -> int:

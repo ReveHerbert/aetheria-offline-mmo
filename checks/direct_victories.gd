@@ -188,7 +188,7 @@ func _start():
         runs=sites.size()
     else:
         for key in timing.split(","):
-            if not key.is_valid_int() or key.to_int() not in range(10):
+            if not key.is_valid_int() or key.to_int() not in range(12):
                 check(false,"invalid school")
                 continue
             for high in [false,true]:

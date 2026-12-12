@@ -99,7 +99,7 @@ class PlateFace extends Node2D:
 			var control:String="Frostbind" if arcane_mark else "Bound"
 			effects.append("%s %s" % [control,seconds(target.frozen)])
 		if left > 0.:
-			effects.append("%s %s" % [Schools.RESONANCE[game.profile.school],seconds(left)])
+			effects.append("%s %s" % [game.schools.mark_label(game.profile.school),seconds(left)])
 		if arcane_mark:
 			effects.append("Marked %s" % seconds(target.mark))
 		status_text = "   ·   ".join(effects)

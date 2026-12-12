@@ -285,7 +285,7 @@ func load_profile():
 		profile.school=saved_school if saved_school is int and saved_school>=0 and saved_school<Schools.NAMES.size() else Schools.ARCANE
 		if not profile.healing_path is int or profile.healing_path not in range(6):profile.healing_path=0
 		var aspect=file.get_value("wizard","aspect",0)
-		profile.aspect=aspect if aspect is int and aspect in [1,2,3] and Schools.ASPECT_SCHOOLS[aspect]==profile.school else 0
+		profile.aspect=aspect if aspect is int and aspect>0 and aspect<Schools.ASPECT_SCHOOLS.size() and Schools.ASPECT_SCHOOLS[aspect]==profile.school else 0
 		if not profile.discoveries is Dictionary:profile.discoveries={}
 		for key in ["endless_best","endless_best20"]:
 			if not profile[key] is int or profile[key]<0:profile[key]=0
@@ -423,6 +423,9 @@ func spell_sound(family:int,slot:int,companion:=false)->void:
 
 func spell_voice(school:int,slot:int,aspect:int,path:int)->void:
 	var family:=11+aspect if aspect>0 else 6+clampi(path,0,5) if school==Schools.HEALER else school
+	# Reuse the spectral and wind recordings with a distinct sequence per style.
+	if aspect==Schools.REAPER:family=[0,12,4,1,13,14][slot]
+	elif aspect==Schools.NINJA:family=[0,2,5,14,2,12][slot]
 	spell_sound(family,slot)
 
 func sound(key, fixed_pitch: bool=false, pitch: float=1.) -> AudioStreamPlayer:
@@ -577,6 +580,7 @@ func reset_stage(asset, actor_models:=PackedStringArray()):
 	gates.reset(self)
 	social_magic.reset()
 	schools.ward=0.
+	schools.echo_until=0.
 	schools.trees.clear()
 	powers.reset()
 	heal_slot=-2
@@ -1675,6 +1679,7 @@ func cast(slot:int, from_belt:bool=false):
 			charge=0.;hud.toast("Dragonsong   ·   Aurel answers",1.8)
 			dragon_pass = AurelFlight.launch(self, target_pos, target_enemy if from_belt else selected_enemy)
 		6:
+			schools.after_step()
 			invulnerable=.52;dodge_time=.17
 			if walk_target!=null:aim_last=player.position.direction_to(walk_target)
 			face(player,aim_last);walk_target=null;magic.ring(player.position,.85,magic.palette.ice,.38);sound("step")

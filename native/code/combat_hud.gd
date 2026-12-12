@@ -209,7 +209,10 @@ func _spell_numbers(slot:int,aspect:int)->String:
 		lines.append("Boss damage   "+_value(_damage(raw,true)) if arcane else _hit_pair("Damage",raw))
 		if slot==1 and kind==0:lines.append(_hit_pair("Second hit",5.))
 		if slot==1 and kind==1:lines.append(_hit_pair("Chilled",raw+(16. if aspect==1 else 9.)))
-		if slot==3 and Schools.RESONANCE.has(kind):lines.append(_hit_pair("Marked",raw*game.schools.burst_multiplier()))
+		if slot==3 and game.schools.uses_marks(kind):lines.append(_hit_pair("Marked",raw*game.schools.burst_multiplier()))
+		if aspect==Schools.REAPER and slot==3:lines.append("Per soul   "+_mend(24. if game.profile.focus==1 else 16.)+"   ·   up to 4")
+		if aspect==Schools.REAPER and slot==5:lines.append(_hit_pair("Below 35%",raw*Schools.FINISH_DAMAGE))
+		if aspect==Schools.NINJA and slot in [3,5]:lines.append("Afterimage    ×1.5 for 3 s")
 		if slot==5 and aspect==3:lines.append(_hit_pair("Marked",raw*1.65))
 		if slot==2 and aspect==2:lines.append(_hit_pair("4 pulses of",30.))
 		if slot==4 and aspect==3:lines.append("%d targets    ·    10%% less per jump"%game.chain_target_limit())
@@ -305,6 +308,7 @@ func spell_detail(slot: int) -> Dictionary:
 		state += " · %d / 100%%" % floori(game.charge)
 	if slot == 6 and blocker != "No tonics left":
 		state += " · %d %s left" % [game.potions, "tonic" if game.potions == 1 else "tonics"]
+	if slot in [2,4] and game.schools.echo_ready():state+=" · Afterimage ×1.5"
 	detail.state = state
 	if slot == 3 and tooltip_school == Schools.ARCANE and not rime_card.is_empty():
 		match rime_card.state:
@@ -321,7 +325,7 @@ func spell_detail(slot: int) -> Dictionary:
 		else:
 			detail.description += " Shelter at the lit watchfire when Whiteout lands to empower %s."%detail.title
 	if (tooltip_school != Schools.ARCANE or game.schools.aspect_for(tooltip_school)!=0):
-		if slot == 2 and burst_targets > 0 and Schools.RESONANCE.has(tooltip_school):
+		if slot == 2 and burst_targets > 0 and game.schools.uses_marks(tooltip_school):
 			detail.state += " · %d marked in range" % burst_targets
 		return detail
 	if slot == 2 and not starfall_card.is_empty():
@@ -409,7 +413,9 @@ func refresh():
 	starfall_card = game.starfall_reading() if tooltip_school == Schools.ARCANE and game.schools.aspect_for(tooltip_school)==0 else {}
 	burst_targets = game.schools.burst_count()
 	var burst_ready: bool = burst_targets > 0 and game.spell_blocker(3).is_empty()
-	spells[2].set_opportunity(burst_ready or bell_card.get("spell",0)==3 or starfall_card.get("state","")=="ready")
+	var echo:bool=game.schools.echo_ready()
+	spells[4].set_opportunity(echo and game.spell_blocker(5).is_empty())
+	spells[2].set_opportunity(burst_ready or (echo and game.spell_blocker(3).is_empty()) or bell_card.get("spell",0)==3 or starfall_card.get("state","")=="ready")
 	spells[2].set_starfall(starfall_card.get("state",&""),starfall_card.get("eligible",0))
 	rime_card = rime_cue()
 	spells[3].set_opportunity(rime_card.get("actionable", false))

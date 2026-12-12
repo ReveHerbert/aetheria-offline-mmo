@@ -76,7 +76,7 @@ func go()->void:
 			for path in (6 if s==6 else 1):
 				g.profile.healing_path=path
 				examine(card)
-		for aspect in range(1,4):
+		for aspect in range(1,g.Schools.ASPECTS.size()):
 			g.profile.school=g.Schools.ASPECT_SCHOOLS[aspect]
 			g.profile.aspect=aspect
 			examine(card)

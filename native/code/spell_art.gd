@@ -19,7 +19,9 @@ const SWATCH := [
 	["40213f","ad3741","fd8067","fff2c0"],
 	["112353","217fb6","8deaff","f4ffff"],
 	["0b322e","278751","a5ee74","ffefae"],
-	["211448","6e3fc7","dd9dff","fff5bc"]
+	["211448","6e3fc7","dd9dff","fff5bc"],
+	["092431","008d82","6affcb","faffdd"],
+	["1a1037","682eb2","ee96ff","ffefbd"]
 ]
 const HEADER := """<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 100 100">
 <defs>
@@ -57,7 +59,7 @@ static func icon(school:int,slot:int,path:int=0,aspect:int=0) -> Texture2D:
 
 static func _family(school:int,slot:int,path:int,aspect:int=0) -> int:
 	if slot>=6:return 12 if slot==6 else 13
-	if slot>=1 and aspect in [1,2,3]:return 13+aspect
+	if slot>=1 and aspect in [1,2,3,4,5]:return 13+aspect
 	return clampi(school,0,6)+(clampi(path,0,5) if school==6 else 0)
 
 static func _p(path:String,fill:=G,edge:=D,w:=1.6)->String:
@@ -163,6 +165,8 @@ static func _paint(f:int,slot:int)->Image:
 		14:art+=_rimewing(slot)
 		15:art+=_grovekeeper(slot)
 		16:art+=_astralist(slot)
+		17:art+=_souls(slot)
+		18:art+=_silk(slot)
 		_:art+=_healing(f-6,slot)
 	art+='</g></svg>'
 	var palette:Array=SWATCH[f]
@@ -458,3 +462,28 @@ static func _astralist(slot:int)->String:
 			s+=_c(50,50,24,O,M,3.)+_star(50,50,23,45)
 			s+=_p("M50 10Q54 45 87 50Q54 54 50 90Q46 54 13 50Q46 45 50 10",W,N)
 			return s+_c(50,50,10,W)+_c(50,50,17,N,W,1.3)
+
+static func _souls(slot:int)->String:
+	var blade:=_p("M-5 18Q-9 -16 3 -44Q3 -7 5 18Z",S,L,1.3)+_p("M-10 15L10 15L13 19L2 20L3 37L0 41L-3 37L-2 20L-13 19Z",M)
+	var soul:=_p("M2 -30C-1 -9 24 2 10 16Q2 24 -8 19Q-20 12 -11 -4L-8 4Q-9 -12 2 -30",G,L)+_p("M1 -6Q-10 16 1 17Q12 16 1 -6",W,N)
+	match slot:
+		1:return _ray("M8 63Q44 74 82 26",1.3)+_at(blade,49,49,1.07,42)+_star(70,23,10)
+		2:return _at(soul,50,24,.67)+_p("M14 66Q26 59 26 45C26 17 74 17 74 45Q74 59 86 66Q53 77 14 66",G,M,3.)+_c(50,74,7,M)+_ray("M14 73Q50 91 86 73M22 59Q50 67 78 59",1.8)
+		3:return _p("M84 9Q-14 40 77 89Q7 80 13 43Q19 13 84 9",G,W,2.)+_at(soul,57,51,.77)+_at(blade,53,49,.97,45)
+		4:return _p("M50 6L78 25L68 76L50 95L32 76L22 25Z",I,M,3.)+_ray("M26 27H74M32 73H68")+_at(soul,50,51,.95)+_star(50,13,9)
+		_:return _p("M9 49Q32 86 88 47Q60 113 9 49",M,L)+_at(soul,50,38,1.04)+_at(soul,28,47,.52,-21)+_at(soul,72,47,.52,21)+_ray("M12 73Q38 79 48 72T86 74",2.)
+
+static func _silk(slot:int)->String:
+	var dart:=_p("M0 -43L7 0L2 9L2 26L-2 26L-2 9L-7 0Z",S,W,1.3)+_c(0,30,6,N,"#ffbe75",3.)+_p("M0 -31L4 0L0 4Z",B,N)
+	var wheel:=""
+	for i in 4:wheel+=_at(_p("M-6 -6Q2 -25 22 -32Q9 -12 9 1L0 5Z",H,L),0,0,1.,90.*i)
+	wheel+=_c(0,0,6,D,M,2.)
+	match slot:
+		1:return _ray("M9 70L57 23M37 87L83 38",1.4)+_at(dart,48,50,1.16,46)+_star(77,20,11)
+		2:return _p("M21 71Q-3 47 23 40C17 16 52 8 62 26Q86 16 83 46Q103 59 73 79Q25 95 27 66Q32 53 55 65Q52 76 41 70",G,L)+_at(wheel,50,50,.78)
+		3:return _ray("M9 14L94 78M7 86L92 28")+_at(dart,48,47,1.11,43)+_at(dart,53,48,1.14,-50)+_star(52,51,13)
+		4:
+			var silk:=_glow(50,66,34)
+			for i in 5:silk+=_at(dart,50+sin(.46*(i-2))*22.,64-cos(.46*(i-2))*16.,.78,26.*(i-2))
+			return silk+_star(50,78,11)
+		_:return _ray("M15 54C12 5 91 7 82 51Q76 86 39 80",1.8)+_at(wheel,53,47,.83,24)+_at(wheel,30,64,.55,2)+_at(wheel,73,71,.34,65)+_star(37,23,8)

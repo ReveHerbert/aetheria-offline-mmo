@@ -1,6 +1,6 @@
-STILLWATER 7.0.4    /    LEVIATHAN RISING
+STILLWATER 7.0.7    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.4.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.7.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
@@ -121,12 +121,23 @@ Garde le deuxième clic enfoncé et tire la souris vers le bas. Plus tu
 tires, plus tu descends vite. Relâche ou remonte la souris pour garder
 ton altitude. Ctrl reste disponible. Le geste fonctionne dans les deux vues.
 
-LE GRIMOIRE DES TROIS CLASSES
+LES CINQ SPÉCIALISATIONS
 
-Appuie sur T et choisis 8, 9 ou 0. Tu peux aussi cliquer sur la classe.
+Appuie sur T puis 8, 9, 0, F7 ou F8. Tu peux aussi cliquer sur la classe.
 Les cinq sorts partent dès l'appui, même en mouvement. Essaie-les au
-collège avec les touches 1 à 5. En combat, la touche 5 demande une charge
-complète. Les icônes et les noms anglais figurent dans Grimoire.png.
+collège avec les touches 1 à 5. En expédition, le sort 5 demande une
+charge complète. En arène, il a un délai de récupération. Grimoire.png
+présente les trois premières spécialisations.
+
+F7   Shinigami    /    Feu
+Lie les âmes avec 1, 2 ou 4. Tranche les liens avec 3 pour frapper
+plus fort et récupérer de la vie, jusqu'à quatre âmes à la fois.
+Sous 35 % de vie, un ennemi subit 40 % de dégâts en plus du sort 5.
+
+F8   Ninja    /    Tempête
+Marque le groupe avec 2 ou 4. Fais une ruée puis frappe avec 3 dans
+les trois secondes. L'écho ajoute 50 % de dégâts au premier sort 3
+ou 5 qui part. Un sort refusé conserve l'écho. Le 5 frappe tout le groupe.
 
 8    Rimewing    /    Givre
 Gèle un groupe avec 2 et vise un ennemi gelé avec 3 pour élargir le choc.

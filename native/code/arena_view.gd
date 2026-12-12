@@ -71,9 +71,9 @@ func _layout() -> void:
 	match _page:
 		"schools","lobby":
 			for i in Schools.NAMES.size():
-				_boxes["school%d" % i] = Rect2(61,205+46*i,166,43)
-			for i in [1,2,3]:
-				_boxes["class%d" % i] = Rect2(61,530+42*(i-1),166,40)
+				_boxes["school%d" % i] = Rect2(61,204+36*i,166,34)
+			for i in range(1,Schools.ASPECTS.size()):
+				_boxes["class%d" % i] = Rect2(61,461+38*(i-1),166,36)
 			for i in PATH_NOTES.size():
 				_boxes["path%d" % i] = Rect2(1030,187+70*i,349,67)
 			_boxes.close = Rect2(61,660,214,44)
@@ -261,7 +261,7 @@ func _school_list() -> void:
 	var aspect:int=arena.preview_aspect
 	var shown: int = clampi(arena.preview,0,Schools.NAMES.size()-1)
 	var path: int = arena.preview_path if arena.preview_path>=0 else arena.game.profile.healing_path
-	var tone: Color = PATH_INKS[path] if shown==Schools.HEALER else Schools.COLORS[shown]
+	var tone: Color = PATH_INKS[path] if shown==Schools.HEALER else Schools.aspect_color(shown,aspect)
 	var spells: Array = arena.game.schools.book(shown,path,aspect)
 	if not lobby: draw_rect(_canvas,Color("#030b158c"))
 	# The veil ends before the living wizard on the right.
@@ -289,23 +289,23 @@ func _school_list() -> void:
 		var active := i == shown and aspect==0
 		if active:
 			_fade(box,Color(tone,.14),Color(tone,0.))
-			draw_line(p+Vector2(0,4),p+Vector2(0,39),tone,2.)
-		_text(p.x+13,p.y+28,21,str(i+1),16,tone if active else MUTED)
-		_text(p.x+42,p.y+29,99,Schools.NAMES[i],20,PAPER if active or i==chosen and current==0 else SILVER)
+			draw_line(p+Vector2(0,4),p+Vector2(0,31),tone,2.)
+		_text(p.x+13,p.y+23,21,str(i+1),16,tone if active else MUTED)
+		_text(p.x+42,p.y+24,99,Schools.NAMES[i],18,PAPER if active or i==chosen and current==0 else SILVER)
 		if i==chosen and current==0:
-			_mark(p+Vector2(151,22),0,GOLD)
-	_line(61,527,166,Color(GOLD,.56))
-	for i in [1,2,3]:
+			_mark(p+Vector2(151,18),0,GOLD)
+	_line(61,457,166,Color(GOLD,.56))
+	for i in range(1,Schools.ASPECTS.size()):
 		var box:Rect2=_boxes["class%d"%i]
 		var p:=box.position
 		var id:int=arena.CLASS_SCHOOL[i]
-		var ink:Color=Schools.COLORS[id]
+		var ink:Color=Schools.aspect_color(id,i)
 		var label:String=arena.game.schools.title(id,-1,i)
 		_fade(box,Color(ink,.23 if aspect==i else .09),Color(ink,.014))
-		if aspect==i:draw_line(p+Vector2(0,4),p+Vector2(0,39),ink,2.)
-		_text(p.x+13,p.y+28,21,str((7+i)%10),16,ink)
-		_text(p.x+37,p.y+28,109,label,17,PAPER if aspect==i else ink)
-		if current==i:_mark(p+Vector2(151,22),0,GOLD)
+		if aspect==i:draw_line(p+Vector2(0,4),p+Vector2(0,31),ink,2.)
+		_text(p.x+10,p.y+24,25,Schools.CLASS_KEYS[i],15,ink)
+		_text(p.x+37,p.y+24,109,label,17,PAPER if aspect==i else ink)
+		if current==i:_mark(p+Vector2(151,18),0,GOLD)
 	draw_line(Vector2(237,164),Vector2(237,650),RULE,1.)
 	for i in 5:
 		var spell: Dictionary = spells[i]
@@ -327,7 +327,7 @@ func _school_list() -> void:
 			draw_multiline_string(_body,Vector2(304,y+16),desc,LEFT,372.,14,2,SILVER)
 		if i < 4: _line(304,y+37,363,Color("#809da82f"))
 	_line(256,550,411)
-	_text(259,578,408,"1–7   Schools       ·       8, 9, 0   Classes",17,SILVER)
+	_text(259,578,408,"1–7   Schools       ·       8, 9, 0, F7, F8   Classes",17,SILVER)
 	_mark(Vector2(267,603),0,GOLD)
 	var equipped:String="Healer    ·    "+_path_name(arena.game.profile.healing_path) if chosen==Schools.HEALER else arena.game.schools.title(chosen)
 	_text(283,609,384,"Equipped    ·    "+equipped,16,GOLD)
@@ -598,6 +598,8 @@ func _spell_bar(player: Dictionary) -> void:
 		var area: Rect2 = _boxes[key]
 		var over := _hover == key
 		_ability(area,labels[index],spell.title,player.cd[slot],tone,over,_ability_icon(player,slot))
+		if aspect==Schools.NINJA and slot in [3,5] and player.cd[slot]<=0. and arena.game.schools.echo_ready():
+			draw_rect(Rect2(area.position+Vector2(4,6),Vector2(46,46)),GOLD,false,2.)
 		if over:
 			draw_rect(Rect2(404,657,632,37),Color("#06111aed"))
 			var tip:="%s   ·   %s" % [spell.text,_seconds(spell.cd)]

@@ -67,7 +67,7 @@ func cast(game, slot:int,from_belt:=false) -> void:
 	game.spell_voice(school,slot,aspect,game.profile.healing_path)
 	if aspect:
 		game.schools.aspect_effect(aspect,slot,origin if self_cast else hand-Vector3.UP*1.41,target)
-		if aspect==3:
+		if aspect>=3:
 			return
 	if school==Schools.ARCANE:
 		preload("res://code/tidecall.gd").arcane(game,slot,hand,target)
