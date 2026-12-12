@@ -1,0 +1,78 @@
+name: WWG Windows Vulkan template
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [graphics/pc-rendering]
+    paths:
+      - 'engine/reflex/**'
+      - '.github/workflows/wwg-engine.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wwg-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-release:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    env:
+      PYTHONIOENCODING: utf8
+      SCONS_CACHE_MSVC_CONFIG: 'true'
+    steps:
+      - name: Check out the engine patch
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: game
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /engine/reflex/godot-4.7.2-reflex-boost.patch
+
+      - name: Check out Godot 4.7.2-stable
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: godotengine/godot
+          ref: ed1daf0bf001b61586d9930840f2f1394092c079
+          path: godot
+          persist-credentials: false
+
+      - name: Verify and apply the Reflex patch
+        working-directory: godot
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne 'ed1daf0bf001b61586d9930840f2f1394092c079') {
+            throw 'Unexpected Godot commit'
+          }
+          $source = '../game/engine/reflex/godot-4.7.2-reflex-boost.patch'
+          $patch = Join-Path $env:RUNNER_TEMP 'reflex.patch'
+          [IO.File]::WriteAllText($patch, (Get-Content -Raw -LiteralPath $source).Replace("`r`n", "`n"))
+          git apply --whitespace=error --index $patch
+          if ($LASTEXITCODE) { throw 'Reflex patch failed' }
+
+      - name: Install pinned SCons and build the x64 template
+        working-directory: godot
+        shell: pwsh
+        run: |
+          $requirements = Join-Path $env:RUNNER_TEMP 'scons.txt'
+          'SCons==4.10.1 --hash=sha256:bd9d1c52f908d874eba92a8c0c0a8dcf2ed9f3b88ab956d0fce1da479c4e7126' | Set-Content -Encoding ascii $requirements
+          python -m pip install --only-binary=:all: --require-hashes -r $requirements
+          if ($LASTEXITCODE) { throw 'SCons installation failed' }
+          python -m SCons -j4 platform=windows arch=x86_64 target=template_release vulkan=yes d3d12=no angle=no accesskit=no lto=none debug_symbols=no
+          if ($LASTEXITCODE) { throw 'Godot template build failed' }
+          $exe = 'bin/godot.windows.template_release.x86_64.exe'
+          if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Missing release template' }
+          Get-FileHash -Algorithm SHA256 -LiteralPath $exe | Format-List
+
+      - name: Upload the release template and license files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wwg-godot-4.7.2-vulkan-windows-x64
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            godot/bin/godot.windows.template_release.x86_64.exe
+            godot/LICENSE.txt
+            godot/COPYRIGHT.txt
