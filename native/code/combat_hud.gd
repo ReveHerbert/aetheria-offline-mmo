@@ -2,6 +2,7 @@ extends Control
 
 const VitalGlobe = preload("res://code/vital_globe.gd")
 const PartyFrames = preload("res://code/party_frames.gd")
+const EncounterStrip = preload("res://code/encounter_strip.gd")
 const WIZARD_ICONS = preload("res://art/wizard_spells.png")
 const UTILITY_ICONS = preload("res://art/grimoire.webp")
 const IVORY = Color("#e5decf")
@@ -34,6 +35,12 @@ var layout_positions: Dictionary = {}
 var layout_preview := false
 var boss = {}
 var active_tell = {}
+var forecast_card: Dictionary = {}
+var response_card: Dictionary = {}
+var encounter_panel: StringName = &""
+var score_display: StringName:
+	get:
+		return encounter_panel if encounter_panel in [&"forecast", &"response"] else &""
 var bell_card: Dictionary = {}
 var rime_card: Dictionary = {}
 var watchfire_card: Dictionary = {}
@@ -290,7 +297,30 @@ func refresh():
 	spells[3].set_opportunity(rime_card.get("actionable", false))
 	watchfire_card = watchfire_cue()
 	spells[0].set_opportunity(watchfire_card.get("actionable", false))
+	refresh_encounter_panel()
 	queue_redraw()
+
+func refresh_encounter_panel() -> void:
+	forecast_card = {}
+	response_card = {}
+	encounter_panel = &""
+	if boss.is_empty():
+		return
+	if boss.has("node"):
+		forecast_card = game.encounter_forecast(boss)
+		response_card = game.encounter_response(boss)
+	if not bell_card.is_empty():
+		encounter_panel = &"bell"
+	elif not watchfire_card.is_empty() and (watchfire_card.state == "warning" or active_tell.is_empty() and response_card.is_empty()):
+		encounter_panel = &"watchfire"
+	elif not rime_card.is_empty():
+		encounter_panel = &"rime"
+	elif boss.get("velis", false) and (boss.get("exposed_until", 0.) > game.clock or active_tell.get("kind", "") == "pearl_gaze"):
+		encounter_panel = &"pearl"
+	elif not response_card.is_empty():
+		encounter_panel = &"response"
+	elif not forecast_card.is_empty():
+		encounter_panel = &"forecast"
 
 func watchfire_cue() -> Dictionary:
 	if not boss.get("harrow", false):
@@ -419,41 +449,16 @@ func draw_boss():
 	rhomb(Vector2(-half-5.,52.),3.8,3.5,BRASS)
 	rhomb(Vector2(half+5.,52.),3.8,3.5,BRASS)
 	# Keep Phase III and the percentage outside the card at compact widths.
-	var flank: float = maxf(half,184.) if not rime_card.is_empty() or not watchfire_card.is_empty() or not bell_card.is_empty() else half
+	var flank: float = maxf(half,190.) if encounter_panel != &"" else half
 	lettering(body_font,Vector2(-flank+1.,76.),90.,"Phase "+["I","II","III"][boss.phase],15,SILVER)
 	lettering(body_font,Vector2(flank-67.,76.),66.,"%d%%" % ceili(fraction*100.),15,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
-	var velis: bool = boss.get("velis",false)
-	var exposed_left = boss.get("exposed_until" if velis else "shell_open_until",0.) - game.clock
-	if not bell_card.is_empty():
-		draw_bell_cast()
-		draw_set_transform(Vector2.ZERO)
-		return
-	if not watchfire_card.is_empty() and (watchfire_card.state == "warning" or active_tell.is_empty()):
-		draw_watchfire_cast()
-		draw_set_transform(Vector2.ZERO)
-		return
-	if not rime_card.is_empty():
-		draw_rime_cast()
-		draw_set_transform(Vector2.ZERO)
-		return
-	if velis and (exposed_left > 0. or active_tell.get("kind","")=="pearl_gaze"):
-		draw_pearl_cast(exposed_left)
-		draw_set_transform(Vector2.ZERO)
-		return
-	if exposed_left > 0. or not active_tell.is_empty():
-		var exposed = exposed_left > 0.
-		var left = exposed_left if exposed else active_tell.left
-		var exposure_time:float = game.GAZE_EXPOSED_TIME if velis else game.EXPOSED_SHELL_TIME
-		var fraction_left = left / (exposure_time if exposed else active_tell.max)
-		var progress = clampf(fraction_left if exposed else 1.-fraction_left,0.,1.)
-		var tint = Color("#a7d7d0") if exposed else Color("#e6bc9d")
-		var caption = "%s   %.1f s" % [boss.attack,ceilf(left*10.)/10.]
-		lettering(body_font,Vector2(-122.,77.),244.,caption,17,tint,HORIZONTAL_ALIGNMENT_CENTER)
-		draw_rect(Rect2(-78.,82.,156.,2.),Color("#272a2c"))
-		draw_rect(Rect2(-78.,82.,156.*progress,2.),tint)
-		if exposed:
-			rhomb(Vector2(-82.,83.),2.5,2.5,tint)
-			rhomb(Vector2(82.,83.),2.5,2.5,tint)
+	match encounter_panel:
+		&"bell": draw_bell_cast()
+		&"watchfire": draw_watchfire_cast()
+		&"rime": draw_rime_cast()
+		&"pearl": draw_pearl_cast(boss.get("exposed_until", 0.) - game.clock)
+		&"forecast": EncounterStrip.draw_forecast(self, forecast_card)
+		&"response": EncounterStrip.draw_response(self, response_card)
 	draw_set_transform(Vector2.ZERO)
 
 func pearl_followup(exposed_left: float) -> String:

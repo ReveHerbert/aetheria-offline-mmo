@@ -8,7 +8,11 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 
 To keep the Wizard save, Godot cache and temporary files on the same drive as the game, launch **Play Portable.cmd** from the extracted folder. It creates a private **Player data** folder. On the first portable launch it copies an existing standard Wizard save when one is available. Subsequent portable launches use the portable copy.
 
-![The reflected toll opens the armored shell beneath the encounter timer](Previews/Native-Belfry-Answer.png)
+![Ithren conducts the Tidal Organ while five circles mark the party in the Choir of Salt](Previews/Native-Tidal-Organ.png)
+
+In the **Choir of Salt**, watch the boss frame before Ithren attacks. The silver needle counts down to the next cast. At the first note, the frame names the cast and tells you where to move. If an attack marked you, get outside every overlapping circle before impact to answer the organ. An answered chord restores up to 18 mana and 14 Dragonsong charge. [Watch the encounter with game audio](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Choir-of-Salt.mp4)
+
+In the boss frame, warm bronze marks danger and pale blue marks safety. The words change with your position. Winter Tide counts down to the wave reaching the Wizard. Move the boss frame in **F10** Edit Layout. [See the warning](Previews/Native-Score-Warning.png) · [See the refuge](Previews/Native-Score-Refuge.png)
 
 | Control | Action |
 | --- | --- |

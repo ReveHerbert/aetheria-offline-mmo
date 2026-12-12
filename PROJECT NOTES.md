@@ -1,5 +1,21 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — The Tidal Organ
+
+The silver needle beneath a boss's health counts down to its next attack. The forecast reads the same score that the creature plays. It changes when the boss enters another phase and waits for a frozen boss to thaw. When an ordinary cast begins, the plate shows its name, time to impact and an instruction based on the Wizard's position. A bronze warning changes to pale blue inside a refuge. Against Winter Tide the countdown follows the wave's leading edge to the Wizard. The Bell Diver, Harrow, Velis and Vaelora keep their own instructions during their signature attacks.
+
+The interface draws on the distinction World of Warcraft makes between a timeline for upcoming abilities and alerts for an ability that needs a response. Aetheria places both under the same movable boss frame and gives each attack family its own engraved symbol. [Blizzard's Boss Warnings overview](https://worldofwarcraft.blizzard.com/en-us/news/24244455/midnight-pre-expansion-content-update-notes)
+
+In the final chamber of the Choir of Salt, Ithren conducts 28 stopped bronze pipes in four ranks. Each note opens its own wind shutters. Echoing Bell opens all four ranks at the octave. A continuous carved case sits on the north parapet. Two antlered sea dragons face each other across its recessed limestone frieze. The albedo and tangent-space normal map follow the three faces of the panel so the carving catches the court's light. The stopped-pipe sound was synthesized for the instrument.
+
+Ithren has 3,200 health. To answer a chord, start inside the attack and reach safety before impact. Falling Choir marks every living party member. Clear all of its overlapping circles to earn one answer. A successful answer restores up to 18 mana and 14 Dragonsong charge. The cue shows the amount the Wizard actually received. Both the instrument and the boss clock pause with the game.
+
+The Windows export checked 233 attack forecasts against the authored boss scores and tested the moving tide, overlapping circles, freezes, pauses and phase changes. In a live 1920 × 1080 run on a GeForce GTX 1650, the Wizard entered all three chambers of the Choir, moved 3.41 meters to evade Undertow and recovered 18 mana. The boss fight lasted 14.9 seconds on the combat clock and the Wizard finished with 256 health. The combat interface and carving were also checked at 1280 × 720. The headless campaign regression cleared 18 Standard and 18 High Tide expeditions.
+
+The footage follows the ordinary cast sequence with game audio in a 1440 × 810 recording at a fixed 30 frames per second. Several early graphical launches stopped in the NVIDIA driver on the low-memory test host. The subsequent local 720p, 1080p and live runs passed with the default graphics settings. RTX 4080 performance and hardware ray tracing remain unmeasured.
+
+The Windows archive is 97,186,200 bytes. SHA-256 `1a08dc94ec1a4347efa5e8303897be4b05d7c83d5ceb28e6b1c2fb1473b0ebf7`.
+
 ## 12 December 2026 — Aurel and the sounding court
 
 An independent checkout retrieved the Windows build from GitHub without credentials. [Public release](https://github.com/ReveHerbert/aetheria-offline-mmo/tree/703365bd7b5cde01751df49a996dc5c5ab1ee6a1). The ZIP, launcher, four screenshots and gameplay clip matched the local files by SHA-256. The extracted portable game passed the full headless campaign and the rendered combat checks at 1280 × 720. Both the local release and the extracted public executable then cleared all 18 Standard and 18 High Tide expeditions in Vulkan. Each copy produced a rendered frame in all 96 chambers with all four AI companions alive.

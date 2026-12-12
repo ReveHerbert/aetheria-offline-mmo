@@ -216,6 +216,15 @@ func warning(p:Vector3,aim:Vector3,kind:String,radius:float,life:float):
 		ring(p,radius,color,life)
 		if kind=="bell":ring(p,radius*.48,Color("#d9c596"),life)
 	return o
+
+func boss_warning(p: Vector3, aim: Vector3, kind: String, radius: float, duration: float, back: float, reach: float) -> Node3D:
+	var seal := preload("res://code/encounter_seal.gd").new()
+	add_child(seal)
+	seal.setup(p, aim, kind, radius, duration, back, reach)
+	var life := duration + (.96 if kind == "tide" else 0.) + .06
+	flashes.append({"node":seal, "left":life, "max":life})
+	return seal
+
 func exhale(a:Vector3,aim:Vector3):
 	var o=group(.60);var color=palette.breath;var side=Vector3(aim.z,0,-aim.x)
 	var vapor=ShaderMaterial.new();vapor.shader=preload("res://code/white_breath.gdshader")

@@ -13,6 +13,11 @@ const FocusOrder = preload("res://code/focus_order.gd")
 const MenderCurrent = preload("res://code/mender_current.gd")
 const PassageRecord = preload("res://code/passage_record.gd")
 const AurelFlight = preload("res://code/aurel_flight.gd")
+const EncounterScore = preload("res://code/encounter_score.gd")
+const ORGAN_PITCHES = {"U":1.0, "K":1.12246, "F":1.33484, "X":1.49831, "T":2.0}
+const ITHREN_HEALTH := 3200.
+const CHORD_MANA := 18.
+const CHORD_CHARGE := 14.
 const LOOKS = ["The Wanderer","The Winter Queen","The Stargazer","The Blind Oracle","The Fen Pilgrim","The Faceless Exile"]
 const MOUNTS = ["Ivory Drake","Veil Manta","Obsidian Seadrake"]
 const FOCI = ["Pilgrim’s Lens","Bellkeeper’s Silver","The Last Star","Tideglass Prism"]
@@ -86,6 +91,8 @@ var travelers=[]
 var hazards=[]
 var pearl_voice: AudioStreamPlayer
 var rime_voice: AudioStreamPlayer
+var organ_voice: AudioStreamPlayer
+var tidal_organ
 var bolts=[]
 var meteors=[]
 var allies_root:Node3D
@@ -141,7 +148,7 @@ func _ready():
 	focus_order.changed.connect(sync_focus_standard)
 	sync_focus_standard()
 	add_child(tide_wave)
-	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","toll_recoil","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard","mending_arrival","watchfire_draw","watchfire_break","cinderbolt","focus_call"]:
+	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","toll_recoil","tidal_organ","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard","mending_arrival","watchfire_draw","watchfire_break","cinderbolt","focus_call"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -180,10 +187,10 @@ func save():
 	for k in profile:file.set_value("wizard",k,profile[k])
 	file.save(save_path)
 
-func sound(key, fixed_pitch: bool=false) -> AudioStreamPlayer:
+func sound(key, fixed_pitch: bool=false, pitch: float=1.) -> AudioStreamPlayer:
 	if ending_session or not sfx.has(key):return null
 	var audio=AudioStreamPlayer.new();audio.stream=sfx[key];audio.volume_db=-12
-	audio.pitch_scale=1.0 if fixed_pitch else rng.randf_range(.96,1.04)
+	audio.pitch_scale=pitch if fixed_pitch else rng.randf_range(.96,1.04)
 	add_child(audio);audio.finished.connect(audio.queue_free);audio.play()
 	return audio
 
@@ -252,7 +259,34 @@ func boss_actor():
 		if e.boss and e.hp>0:return e
 	return {}
 
+func current_score_boss(boss: Dictionary) -> bool:
+	if town or run_finished or end_clock > 0. or hp <= 0. or not boss.get("boss", false) or boss.hp <= 0.:
+		return false
+	for enemy in enemies:
+		if is_same(enemy, boss): return true
+	return false
+
+func encounter_forecast(boss: Dictionary) -> Dictionary:
+	return EncounterScore.forecast(self, boss) if current_score_boss(boss) else {}
+
+func encounter_response(boss: Dictionary) -> Dictionary:
+	return EncounterScore.response(self, boss) if current_score_boss(boss) else {}
+
+func hide_score_marks(source_boss: Dictionary = {}) -> void:
+	for h in hazards:
+		if h.has("score_mark") and (source_boss.is_empty() or is_same(h.e, source_boss)) and is_instance_valid(h.marker):
+			h.marker.hide()
+
+func silence_organ() -> void:
+	if is_instance_valid(organ_voice):
+		organ_voice.stop()
+		organ_voice.queue_free()
+	organ_voice = null
+	if is_instance_valid(tidal_organ):tidal_organ.silence()
+
 func reset_stage(asset):
+	silence_organ()
+	tidal_organ = null
 	focus_order.clear()
 	watchfire.reset()
 	mending.reset(self)
@@ -312,12 +346,16 @@ func enter_room():
 	var bell_crypt = site == 0 and r.get("name","") == "The Bell Diver"
 	var glasswater_vault = site == 1 and r.get("name","") == "Velis, Unblinking"
 	var wyrm_landing = site == 2 and chamber == route().rooms.size()-1 and r.get("name","") == "Harrow of the Stair"
+	var choir_court: bool = site == 3 and chamber == route().rooms.size()-1 and r.get("name","") == "Ithren of the Choir"
 	var stage_asset: String = MAPS[int(r.map)]
 	if bell_crypt:stage_asset="bellcrypt"
 	elif glasswater_vault:stage_asset="glassvault"
 	elif wyrm_landing:stage_asset="wyrm_landing"
 	elif site==17:stage_asset="sanctum"
 	reset_stage(stage_asset)
+	if choir_court:
+		tidal_organ = load("res://code/tidal_organ.gd").new()
+		world.stage.add_child(tidal_organ)
 	for i in 4:
 		var look: int = (profile.look+i+1) % LOOKS.size()
 		var a=actor("wizard%d"%look,player.position+Vector3((i%2*2-1)*1.6,0,(i/2)*1.8-1),NAMES[(3+site+i)%12])
@@ -349,6 +387,7 @@ func enter_room():
 			a.gaze_breaks = 0
 			a.gaze_phase = -1
 		a.sounding = false
+		a.ithren = is_boss and choir_court
 		a.harrow = is_boss and wyrm_landing
 		a.vaelora = asset == "vaelora"
 		if a.vaelora:RimeEncounter.setup(a)
@@ -356,6 +395,10 @@ func enter_room():
 		a.boss=is_boss;a.kind=kind;a.phase=0;a.cycle=0;a.mark=0.;a.frozen=0.;a.wait=.9+.46*i
 		a.max_hp=(3900. if site==17 else 1950. if site>=10 else 935.) if is_boss else (220.+12.*site)
 		if a.bell_diver: a.max_hp = BELL_DIVER_HEALTH
+		if a.ithren:
+			a.max_hp = ITHREN_HEALTH
+			a.answered_chords = 0
+			a.last_chord_gain = {"mana":0., "charge":0.}
 		a.hp=a.max_hp;enemies.append(a)
 		if a.harrow:watchfire.setup(self,a)
 func nearest(pos,list,reach=INF,skip=[]):
@@ -534,6 +577,8 @@ func _physics_process(dt):
 		pearl_voice.stream_paused = paused
 	if is_instance_valid(rime_voice) and rime_voice.stream_paused != paused:
 		rime_voice.stream_paused = paused
+	if is_instance_valid(organ_voice) and organ_voice.stream_paused != paused:
+		organ_voice.stream_paused = paused
 	hud.refresh(dt)
 	if hud.page!="":
 		cancel_revive()
@@ -693,6 +738,9 @@ func hit(enemy,n):
 	if enemy.hp<=0:return
 	enemy.hp-=n;charge=minf(100.,charge+n*.042)
 	if enemy.hp<=0:
+		if enemy.boss:
+			hide_score_marks(enemy)
+			if is_instance_valid(tidal_organ):silence_organ()
 		if is_same(focus_order.target,enemy):focus_order.clear()
 		if is_same(selected_enemy,enemy):selected_enemy={}
 		if enemy.shatter_sigil!=null:release_shatter_sigil(enemy)
@@ -714,6 +762,8 @@ func damage_player(amount: float) -> void:
 		return
 	hp = maxf(0., hp - amount)
 	if hp == 0.:
+		hide_score_marks()
+		silence_organ()
 		focus_order.clear()
 		watchfire.cancel()
 		mending.reset(self)
@@ -806,15 +856,11 @@ func advance_revive(dt: float) -> void:
 	hud.toast("%s is back on their feet." % ally.tag, 1.6)
 
 func telegraph(e):
-	var r=room();var moves=r.get("score","KF") if e.boss else {"C":"K","J":"FO","D":"BF","W":"FU","S":"UW"}[e.kind]
-	if e.boss and e.phase>0:moves="WBU" if site==17 and e.phase==1 else r.get("last",moves)
-	if e.harrow:moves = "I" + moves
+	var code := EncounterScore.next_code(self, e)
+	e.cycle = EncounterScore.score_index(e) + 1
 	if e.velis:
-		moves = "G" + moves
-		if e.gaze_phase != e.phase:
-			e.gaze_phase = e.phase
-			e.cycle = 0
-	var code=moves.substr(e.cycle%moves.length(),1);e.cycle+=1
+		e.gaze_phase = e.phase
+	var kind := EncounterScore.kind_for(code, e)
 	if code == "I":
 		watchfire.begin(self,e)
 		return
@@ -828,8 +874,7 @@ func telegraph(e):
 		start_toll(e, anchor, false)
 		e.wait = FIRST_TOLL_TIME + RETURN_TOLL_TIME + 2.0
 		return
-	var kind={"B":"breath","T":"bell","W":"tide","K":"claw","U":"undertow","O":"starburst","F":"shards","X":"choir"}[code]
-	e.attack={"B":"White Breath","T":"Echoing Bell","W":"Winter Tide","K":"Breaking Shell","U":"Undertow","O":"Starburst","F":"Shard Fan","X":"Falling Choir"}[code]
+	e.attack=EncounterScore.ATTACKS[kind].name
 	var point:Vector3=player.position
 	var direction:Vector3=e.node.position.direction_to(point)
 	if direction.length_squared()<.1:direction=Vector3.FORWARD
@@ -838,20 +883,34 @@ func telegraph(e):
 	elif kind=="tide":point=Vector3(player.position.x,0,-5.7)
 	elif kind=="bell":point=e.node.position
 	var duration=1.14 if kind=="breath" else 1.08 if kind=="tide" else .89
+	var choir_note: bool = e.get("ithren", false) and site == 3 and chamber == route().rooms.size()-1 and ORGAN_PITCHES.has(code)
+	if choir_note and is_instance_valid(tidal_organ):
+		silence_organ()
+		tidal_organ.voice(code, duration)
+		organ_voice = sound("tidal_organ", true, ORGAN_PITCHES[code])
 	var centers=[point]
 	if kind=="choir":
 		for a in companions:
 			if a.hp>0:centers.append(a.node.position)
 	if kind=="starburst" or kind=="shards":
 		for i in [-1,1]:centers.append(point+Vector3(i*2.7,0,i*(.8 if kind=="starburst" else -.32)))
+	var chord: Dictionary = {}
+	if choir_note:
+		chord = {"eligible":false, "all_clear":true, "remaining":centers.size()}
 	for center in centers:
 		var hazard={"kind":kind,"pos":center,"aim":direction,"r":radius,"left":duration,"max":duration,"e":e,"struck":[]}
+		if choir_note:
+			hazard.chord = chord
+			if EncounterScore.covers(player.position,self,hazard): chord.eligible = true
 		if e.vaelora and kind=="breath":
 			RimeEncounter.begin(e)
 			stop_rime_inhale()
 			rime_voice=sound("rime_inhale",true)
 			hazard.rime_eligible=hp>0 and inside_breath(player.position,center,direction,radius)
 			hazard.marker=magic.rime_lane(center,direction,radius,BREATH_BACK,BREATH_REACH,duration)
+		elif e.boss:
+			hazard.score_mark=true
+			hazard.marker=magic.boss_warning(center,direction,kind,radius,duration,BREATH_BACK,BREATH_REACH)
 		else:
 			hazard.marker=magic.warning(center,direction,kind,radius,duration+(.98 if kind=="tide" else 0.))
 		hazards.append(hazard)
@@ -891,7 +950,7 @@ func start_pearl_gaze(e: Dictionary) -> void:
 	e.exposed_until = 0.0
 	e.iris_shatter_until = 0.0
 	e.optics.set_state(Vector4.ZERO)
-	e.attack = "Pearl Gaze"
+	e.attack = EncounterScore.ATTACKS.pearl_gaze.name
 	e.cast = GAZE_TIME
 	e.wait = GAZE_TIME + 2.0
 	var animator: AnimationPlayer = e.figure.get_node("Animator")
@@ -952,7 +1011,7 @@ func start_toll(e, center: Vector3, returning: bool, escaped_first: bool = false
 	var outer = RETURN_TOLL_RADIUS if returning else FIRST_TOLL_RADIUS
 	var inner = RETURN_TOLL_INNER if returning else 0.0
 	e.shell_open_until = 0.0
-	e.attack = "Returning Toll" if returning else "First Toll"
+	e.attack = "Returning Toll" if returning else EncounterScore.ATTACKS.toll.name
 	e.cast = duration
 	e.sounding = true
 	var animator:AnimationPlayer=e.figure.get_node("Animator")
@@ -969,6 +1028,7 @@ func hazards_step(dt):
 			if is_instance_valid(h.marker):h.marker.visible=false
 			hazards.remove_at(i)
 			continue
+		if h.has("score_mark") and hp > 0. and is_instance_valid(h.marker):h.marker.set_cast(h.left)
 		if h.kind=="pearl_gaze":
 			var elapsed := clampf(h.max-h.left,0.0,GAZE_TIME)
 			h.open = elapsed + .000001 >= GAZE_OPEN_TIME_START
@@ -1024,27 +1084,52 @@ func hazards_step(dt):
 		if h.kind=="breath":
 			var muzzle=h.e.figure.find_child("Muzzle",true,false);var start=h.e.node.position+Vector3.UP*1.55 if muzzle==null else muzzle.global_position
 			magic.exhale(start,aim);sound("frost")
-			hurt(point,46,inside_breath.bind(point,aim,r))
+			hurt(point,46,EncounterScore.covers.bind(self,h))
 			if h.has("rime_eligible"):
 				stop_rime_inhale()
 				var earned: bool=h.rime_eligible and hp>0 and not inside_breath(player.position,point,aim,r)
 				RimeEncounter.release(h.e,self,earned)
 		elif h.kind=="tide":
-			var z=point.z-h.left*15.
+			var z := EncounterScore.tide_front_z(h)
 			if is_instance_valid(h.marker):h.marker.position.z=z
-			if absf(player.position.z-z)<.7 and absf(player.position.x-point.x)>r and not h.struck.has(player):
+			if EncounterScore.covers(player.position,self,h) and not h.struck.has(player):
 				damage_player(30);h.struck.append(player)
 			for a in companions:
-				if a.hp>0 and absf(a.node.position.z-z)<.7 and absf(a.node.position.x-point.x)>r and not h.struck.has(a.node):
+				if a.hp>0 and EncounterScore.covers(a.node.position,self,h) and not h.struck.has(a.node):
 					damage_companion(a,22);h.struck.append(a.node)
-			if h.left>-.96:continue
+			if h.left > -EncounterScore.TIDE_CROSSING:continue
 		elif h.kind=="bell":
-			hurt(point,32,func(at):var d=at.distance_to(point);return d>=r*.48 and d<r)
+			hurt(point,32,EncounterScore.covers.bind(self,h))
 			magic.ring(point,r,Color("#d4c098"),.28)
 		else:
-			hurt(point,28,func(at):return at.distance_to(point)<r)
+			hurt(point,28,EncounterScore.covers.bind(self,h))
 			magic.ring(point,r,Color("#cf927e"),.26)
+		if h.has("chord"):resolve_chord_strike(h)
+		if h.has("score_mark") and is_instance_valid(h.marker):h.marker.hide()
 		hazards.remove_at(i)
+
+func resolve_chord_strike(h: Dictionary) -> void:
+	# All circles struck by the same note share this verdict. A refuge in
+	# one circle can still lie inside a neighbor's attack.
+	var chord: Dictionary = h.chord
+	chord.remaining -= 1
+	if EncounterScore.covers(player.position,self,h): chord.all_clear = false
+	if chord.remaining > 0 or not chord.all_clear or not chord.eligible: return
+	if hud.page != "" or not current_score_boss(h.e): return
+	var mana_gain := minf(CHORD_MANA, maxf(0.,100.-mana))
+	var charge_gain := minf(CHORD_CHARGE, maxf(0.,100.-charge))
+	mana += mana_gain
+	charge += charge_gain
+	h.e.answered_chords += 1
+	h.e.last_chord_gain = {"mana":mana_gain, "charge":charge_gain}
+	var parts := PackedStringArray(["Answered chord"])
+	if mana_gain > 0.: parts.append(chord_amount(mana_gain) + " mana")
+	if charge_gain > 0.: parts.append(chord_amount(charge_gain) + " Dragonsong")
+	hud.toast("   ·   ".join(parts),1.6)
+
+func chord_amount(gain: float) -> String:
+	if gain < .01: return "<0.01"
+	return "+" + ("%.2f" % gain).rstrip("0").trim_suffix(".")
 
 func ring_escape(h, position: Vector3, goal: Vector3) -> Vector3:
 	var offset: Vector3 = position - h.pos
@@ -1074,6 +1159,7 @@ func ring_escape(h, position: Vector3, goal: Vector3) -> Vector3:
 
 func fight(dt):
 	if run_finished:return
+	if is_instance_valid(tidal_organ):tidal_organ.advance(dt)
 	focus_order.advance(self,dt)
 	for i in range(bolts.size()-1,-1,-1):
 		var b=bolts[i];b.time-=dt

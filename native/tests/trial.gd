@@ -331,6 +331,19 @@ func run(game):
 	var focus_order_trial=preload("res://tests/focus_order_trial.gd").new(self,layout_trial)
 	var passage_trial=preload("res://tests/passage_trial.gd").new(self,layout_trial)
 	var aurel_trial=preload("res://tests/aurel_trial.gd").new(self,layout_trial)
+	var score_trial=preload("res://tests/score_trial.gd").new(self,layout_trial)
+	if "--score-qa" in layout_args or "--score-live" in layout_args:
+		var live:bool = "--score-live" in layout_args
+		var sample:Dictionary = {}
+		if await layout_trial.prepare_window(layout_args):
+			sample = await score_trial.live() if live else await score_trial.run()
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("SCORE_LIVE " if live else "SCORE_QA ", JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	var aurel_modes := {"--aurel-qa":["all","AUREL_QA"],"--aurel-live":["live","AUREL_LIVE"],
 			"--aurel-flight-qa":["flight","AUREL_FLIGHT_QA"],"--aurel-bell-qa":["bell","AUREL_BELL_QA"]}
 	for arg in layout_args:
@@ -628,6 +641,7 @@ func run(game):
 	await focus_order_trial.run()
 	await passage_trial.run()
 	await aurel_trial.run()
+	await score_trial.run()
 	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
 	g.end_session(0 if errors.is_empty() else 1)
 

@@ -1,0 +1,111 @@
+extends RefCounted
+
+const CREATURE_SCORES = {"C":"K", "J":"FO", "D":"BF", "W":"FU", "S":"UW"}
+const KINDS = {"B":"breath", "T":"bell", "W":"tide", "K":"claw", "U":"undertow",
+		"O":"starburst", "F":"shards", "X":"choir", "G":"pearl_gaze", "I":"whiteout"}
+const ATTACKS = {
+	"breath": {"name":"White Breath", "prep":"Leave room to sidestep", "move":"Sidestep the breath", "safe":"Clear of the breath"},
+	"bell": {"name":"Echoing Bell", "prep":"Watch for the inner refuge", "move":"Step clear of the ring", "safe":"Clear of the ring"},
+	"tide": {"name":"Winter Tide", "prep":"Watch for the gap"},
+	"claw": {"name":"Breaking Shell", "prep":"Leave room to sidestep", "move":"Leave the circle", "safe":"Clear of the strike"},
+	"undertow": {"name":"Undertow", "prep":"Leave room to sidestep", "move":"Leave the undertow", "safe":"Clear of the undertow"},
+	"starburst": {"name":"Starburst", "prep":"Watch for the three circles", "move":"Leave the marked circles", "safe":"Clear of the circles"},
+	"shards": {"name":"Shard Fan", "prep":"Watch for the three circles", "move":"Leave the marked circles", "safe":"Clear of the circles"},
+	"choir": {"name":"Falling Choir", "prep":"Give the party room", "move":"Leave the marked circles", "safe":"Clear of the circles"},
+	"pearl_gaze": {"name":"Pearl Gaze", "prep":"Ready Frostbind"},
+	"whiteout": {"name":"Whiteout", "prep":"Watch the two beacons"},
+	"toll": {"name":"First Toll", "prep":"Prepare to cross the rim"}
+}
+const TIDE_SPEED := 15.0
+const TIDE_HALF_DEPTH := 0.7
+const TIDE_CROSSING := 0.96
+const BELL_REFUGE := 0.48
+
+static func score_index(enemy: Dictionary) -> int:
+	# Velis opens each phase with Pearl Gaze, even halfway through the old score.
+	if enemy.velis and enemy.gaze_phase != enemy.phase:
+		return 0
+	return enemy.cycle
+
+static func next_code(game, enemy: Dictionary) -> String:
+	var room: Dictionary = game.room()
+	var score: String = room.get("score", "KF") if enemy.boss else CREATURE_SCORES[enemy.kind]
+	if enemy.boss and enemy.phase > 0:
+		score = "WBU" if game.site == 17 and enemy.phase == 1 else room.get("last", score)
+	if enemy.harrow: score = "I" + score
+	if enemy.velis: score = "G" + score
+	return score.substr(score_index(enemy) % score.length(), 1)
+
+static func kind_for(code: String, enemy: Dictionary) -> String:
+	return "toll" if code == "T" and enemy.bell_diver else KINDS[code]
+
+static func forecast(game, boss: Dictionary) -> Dictionary:
+	var code := next_code(game, boss)
+	var attack: Dictionary = ATTACKS[kind_for(code, boss)]
+	# The scheduler decrements all three clocks concurrently.
+	var seconds := maxf(0., maxf(boss.wait, maxf(boss.cast, boss.frozen)))
+	if boss.sounding:
+		if boss.harrow and game.watchfire.mode == "warning":
+			seconds = maxf(seconds, game.watchfire.remaining)
+		elif boss.bell_diver:
+			for h in game.hazards:
+				if h.kind == "toll" and is_same(h.e, boss):
+					seconds = maxf(seconds, h.left + (game.RETURN_TOLL_TIME if h.inner == 0. else 0.))
+					break
+	return {"name":attack.name, "code":code, "seconds":seconds, "hint":attack.prep}
+
+static func tide_front_z(h: Dictionary) -> float:
+	return h.pos.z + maxf(-h.left, 0.) * TIDE_SPEED
+
+static func covers(at: Vector3, game, h: Dictionary) -> bool:
+	var center: Vector3 = h.pos
+	var radius: float = h.r
+	match h.kind:
+		"breath":
+			return game.inside_breath(at, center, h.aim, radius)
+		"tide":
+			return h.left <= 0. and absf(at.z - tide_front_z(h)) < TIDE_HALF_DEPTH and absf(at.x - center.x) > radius
+		"bell":
+			var distance := at.distance_to(center)
+			return distance >= radius * BELL_REFUGE and distance < radius
+		_:
+			return at.distance_to(center) < radius
+
+static func tide_response(game, h: Dictionary) -> Dictionary:
+	var at: Vector3 = game.player.position
+	var front := tide_front_z(h)
+	var finish: float = h.pos.z + TIDE_SPEED * TIDE_CROSSING
+	var cleared := at.z + TIDE_HALF_DEPTH <= front or at.z - TIDE_HALF_DEPTH >= finish
+	var reached: bool = h.struck.has(game.player)
+	var in_gap: bool = absf(at.x - h.pos.x) <= h.r
+	var travel := maxf(0., (at.z - TIDE_HALF_DEPTH - h.pos.z) / TIDE_SPEED)
+	var seconds := maxf(0., h.left + travel)
+	if cleared or reached: seconds = 0.
+	var hint := "Reach the gap"
+	if reached: hint = "Wave already reached you"
+	elif cleared: hint = "Clear of the wave"
+	elif in_gap: hint = "Hold the gap"
+	return {"name":ATTACKS.tide.name, "kind":"tide", "seconds":seconds,
+			"progress":clampf(1. - seconds / (h.max + travel), 0., 1.), "hint":hint,
+			"threat":not (in_gap or reached or cleared)}
+
+static func response(game, boss: Dictionary) -> Dictionary:
+	var first: Dictionary = {}
+	var threatened := false
+	for h in game.hazards:
+		if not is_same(h.e, boss) or h.kind in ["toll", "pearl_gaze"] or h.has("rime_eligible"): continue
+		if h.kind == "tide": return tide_response(game, h)
+		if h.left <= 0.: continue
+		if first.is_empty(): first = h
+		# Starburst, Shard Fan and Choir place several simultaneous strikes.
+		if h.kind == first.kind and covers(game.player.position, game, h):
+			threatened = true
+	if first.is_empty(): return {}
+	var attack: Dictionary = ATTACKS[first.kind]
+	var hint: String = attack.move if threatened else attack.safe
+	if first.kind == "bell" and game.player.position.distance_to(first.pos) < first.r * BELL_REFUGE:
+		hint = "Hold the inner refuge"
+	if not threatened and first.has("chord") and first.chord.eligible:
+		hint = "Hold clear to answer"
+	return {"name":attack.name, "kind":first.kind, "seconds":first.left,
+			"progress":clampf(1. - first.left / first.max, 0., 1.), "hint":hint, "threat":threatened}
