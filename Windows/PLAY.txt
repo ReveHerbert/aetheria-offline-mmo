@@ -1,4 +1,4 @@
-AETHERIA  |  DRAGONSONG
+WORLD OF WIZARD GANG
 Windows x64
 
 Keep Aetheria.exe and Aetheria.pck together. Launch Aetheria.exe.
