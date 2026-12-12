@@ -1,6 +1,6 @@
 extends VBoxContainer
 
-const Portraits = preload("res://code/party_frames.gd")
+const Portraits = preload("res://code/wizard_portraits.gd")
 const WEAVES = [
 	"Ash-gray wool and weathered felt",
 	"Silver filigree and midnight velvet",
@@ -76,10 +76,11 @@ func setup(hud) -> void:
 	highlight.border_width_left=3
 	_looks.add_theme_stylebox_override("selected",highlight)
 	_looks.add_theme_stylebox_override("selected_focus",highlight)
+	_looks.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for id in _game.LOOKS.size():
 		var portrait := AtlasTexture.new()
-		portrait.atlas=Portraits.PORTRAITS
-		portrait.region=Portraits.FACES[id]
+		portrait.atlas=Portraits.ATLAS
+		portrait.region=Portraits.region(id)
 		portrait.filter_clip=true
 		_looks.add_item(_game.LOOKS[id],portrait)
 	choices.add_child(_looks)

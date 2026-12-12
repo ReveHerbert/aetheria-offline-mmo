@@ -29,6 +29,7 @@ var focus_top := 0.0
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	focus_mode = Control.FOCUS_NONE
 
 func setup(heading: Font, body: Font) -> void:

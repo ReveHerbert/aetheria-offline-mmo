@@ -1,5 +1,21 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — Winterglass
+
+The six Wizard appearances now have dedicated painted portraits. The same face follows the Wizard from the harbor dock to the atelier, pause menu, party frames and Mending Current card. The blind oracle wears an ivory veil. The Stargazer carries an astrolabe clasp. The Faceless Exile wears a hammered silver mask. Each painting keeps its own crop as the HUD changes size. [Six Wizard portraits](native/art/party_portraits.png)
+
+The five numbered spell icons and the two utility icons use filtered images at each HUD size. The button and its tooltip draw from the same painting. This pass uses the adjustable party frames and cooldown visibility of World of Warcraft as a reference. [Blizzard's interface update](https://worldofwarcraft.blizzard.com/en-us/news/24245217/)
+
+The Windows game opens on a painting of Lysmer while it reads the waterfront, six Wizard models and three mounts in sequence. The progress line follows the resource loader. The city then uses those same models for the arriving Wizard and twelve residents. Balanced uses 2048-pixel shadow maps for the moon and room lights. High uses 4096. The clustered-light buffer has room for 64 elements. The campaign test counted at most six when entering any chamber.
+
+The exported Windows game cleared all 18 destinations on Standard and High Tide in headless testing, covering 96 chambers. On a GeForce GTX 1650, the desktop OpenGL combat trial ran in Glasswater Vault at 1280 × 720 and 1920 × 1080 with a locally populated driver cache. At each resolution the Wizard selected an enemy with Tab, inspected the Warden's painted portrait and cast spells 1–5 with the physical number row at Compact, Standard and Large. Clicking Frostbind inflicted 47 damage and its card showed the recharge. The gameplay checks passed. Godot reported 26 objects still registered when the OpenGL trial exited.
+
+At both PC resolutions, the same native OpenGL build cleared Choir of Salt, Glasswater Vault and The Last Constellation in succession. Four companions stayed with the Wizard through seven chambers, the single-boss encounter with Vaelora and the return to Lysmer. The sole unmet assertion in these two itinerary reports checks specifically for the Vulkan backend.
+
+The default Vulkan Forward+ renderer displayed the arrival in 720p and 1080p with an empty game cache. The three-expedition Vulkan validation remains open. On the test VM a run stopped as Windows commit headroom fell to 42 MiB. RTX 4080 performance and hardware ray tracing remain unmeasured.
+
+The Windows preview runs offline. From the extracted folder, use `Aetheria.exe` for the default Vulkan renderer. To reproduce the tested desktop OpenGL configuration, run `.\Aetheria.exe --rendering-method gl_compatibility` in PowerShell. The stable Windows version on the main branch is Long Voyage.
+
 ## 12 December 2026 — The long voyage
 
 An independent download of the public Windows archive passed all 18 destinations on Standard and High Tide in the headless campaign. With an empty save and a Vulkan cache prepared on the same GeForce GTX 1650, the downloaded game also cleared all seven chambers of the voyage at 1280 × 720, kept four companions throughout and returned to Lysmer. The archive and six published screenshots were retrieved without signing in. [Tested Windows build](https://github.com/ReveHerbert/aetheria-offline-mmo/tree/515996f795f785556ac44cb47aac8195539adc36)

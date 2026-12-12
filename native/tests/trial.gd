@@ -668,7 +668,7 @@ func run(game):
 	await passage_trial.run()
 	await aurel_trial.run()
 	await score_trial.run()
-	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
+	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"peak_clustered_elements":maxi(standard.peak_elements,challenges.peak_elements),"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
 	g.end_session(0 if errors.is_empty() else 1)
 
 func route_range_trial(arg: String, args: PackedStringArray, layout) -> void:
@@ -732,11 +732,19 @@ func sample_route_chamber(id: int) -> Dictionary:
 	return {"id": id, "index": g.chamber, "stage": g.world.stage_asset, "companions": g.companions.size(),
 		"hp": g.hp, "boss": g.room().get("name",""), "render_px": [pixels.x, pixels.y]}
 
+func clustered_elements() -> int:
+	var total := 0
+	for kind in ["OmniLight3D", "SpotLight3D", "Decal", "ReflectionProbe"]:
+		total += g.find_children("*",kind,true,false).size()
+	return total
+
 func clear_expeditions(challenge:bool,first:int=0,last:int=-1,inspect_chambers:bool=false)->Dictionary:
 	var cleared=[]
 	var rooms=0
 	var routes_with_crossing=[]
 	var details: Array[Dictionary] = []
+	var cluster_limit := int(ProjectSettings.get_setting("rendering/limits/cluster_builder/max_clustered_elements"))
+	var peak_elements := clustered_elements()
 	var stop: int = g.routes.size() if last<0 else last+1
 	for id in range(first,stop):
 		if inspect_chambers:
@@ -753,6 +761,8 @@ func clear_expeditions(challenge:bool,first:int=0,last:int=-1,inspect_chambers:b
 				check(ok,"Playable environment %d, chamber %d"%[id,g.chamber+1])
 				if not ok:break
 				rooms+=1
+				peak_elements = maxi(peak_elements, clustered_elements())
+				check(peak_elements <= cluster_limit, "All lights, decals and probes fit the Forward+ buffer")
 				if inspect_chambers:
 					details.append(await sample_route_chamber(id))
 					if not errors.is_empty(): break
@@ -785,7 +795,7 @@ func clear_expeditions(challenge:bool,first:int=0,last:int=-1,inspect_chambers:b
 			if id==0:
 				check("Tideglass Prism" in g.reward_note,"First challenge awards Tideglass Prism")
 				await snap("High-Tide-Victory")
-	return {"routes":cleared,"rooms":rooms,"crossings":routes_with_crossing,"details":details}
+	return {"routes":cleared,"rooms":rooms,"crossings":routes_with_crossing,"details":details,"peak_elements":peak_elements}
 
 func high_tide_trial():
 	check(g.sfx.has("surge_draw") and g.sfx.has("surge_break"),"Both surge audio cues are in the build")

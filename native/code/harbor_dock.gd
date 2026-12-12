@@ -1,6 +1,6 @@
 extends Control
 
-const WIZARDS = preload("res://art/wizards.webp")
+const Portraits = preload("res://code/wizard_portraits.gd")
 const MOUNTS = "res://art/abyss.webp"
 const JOURNAL = "res://art/expedition_journal.png"
 const FOCUS_ART = "res://art/arcane_foci.png"
@@ -24,6 +24,7 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
 	game = realm
 	heading = heading_font
 	body = body_font
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var x := 0.0
@@ -72,7 +73,7 @@ func refresh():
 	if not visible: return
 	if items[0].art == null:
 		items[0].art = load(JOURNAL)
-		items[1].art = WIZARDS
+		items[1].art = Portraits.ATLAS
 		items[2].art = load(FOCUS_ART)
 		items[3].art = load(MOUNTS)
 	var look = int(game.profile.look)
@@ -84,8 +85,7 @@ func refresh():
 	mount_type=mount
 	focus_id=focus
 	hero_name=name_now
-	var wizard_tile = Vector2((look%3)*512.,floori(look/3.)*512.)
-	items[1].region=Rect2(wizard_tile+Vector2(185,0),Vector2(223,223))
+	items[1].region=Portraits.region(look)
 	var cell=Vector2(items[2].art.get_size())*.5
 	items[2].region=Rect2(cell*Vector2(focus%2,floori(focus/2.0)),cell)
 	items[2].tooltip_text="Equipment  [I]\nEquipped: "+game.FOCI[focus]
@@ -99,12 +99,11 @@ func inscription(font: Font, at: Vector2, width: float, caption: String, height:
 
 func _draw():
 	if wizard_look < 0:return
-	var tile=Vector2((wizard_look%3)*512.,floori(wizard_look/3.)*512.)
 	var badge=Rect2(25.,20.,43.,48.)
 	var bg=PackedVector2Array([Vector2(21,27),Vector2(27,17),Vector2(65,17),Vector2(73,25),Vector2(73,64),Vector2(62,72),Vector2(29,72),Vector2(21,65)])
 	draw_colored_polygon(bg,Color("#111820ef"))
 	draw_polyline(bg+PackedVector2Array([bg[0]]),EDGE,1.3,true)
-	draw_texture_rect_region(WIZARDS,badge,Rect2(tile+Vector2(188,0),Vector2(218,244)))
+	draw_texture_rect_region(Portraits.ATLAS,badge,Portraits.region(wizard_look))
 	draw_line(Vector2(24,66),Vector2(69,66),Color("#8b8576aa"),1.)
 	inscription(heading,Vector2(84.,41.),260.,hero_name,23,PAPER)
 	inscription(body,Vector2(85.,63.),245.,"Level 80 Wizard",15,MUTED)

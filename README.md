@@ -2,9 +2,15 @@
 
 Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wizard. The harbor is home to twelve AI travelers and their mounts. Enter an expedition and four AI Wizards join you. Ten dungeons and eight raids are open from the start. In *The Last Constellation*, the party faces Vaelora alone through three phases.
 
+## Winterglass preview for Windows
+
+The Wizard you choose in Lysmer now has a painted portrait throughout the party interface. Inspect an ally or hover over one of the five numbered spells during combat. The native Windows preview completed three consecutive expeditions on a GeForce GTX 1650 at 720p and 1080p using desktop OpenGL. To use that renderer, open PowerShell in the extracted folder and run `.\Aetheria.exe --rendering-method gl_compatibility`. Vulkan is the default renderer. Its full expedition run is still in testing.
+
+[Arrival in Lysmer](Previews/Native-Winterglass-Arrival.png) · [Party frames and spell bar in Glasswater Vault](Previews/Native-Winterglass-Spellbar.png)
+
 ## Play on Windows
 
-[Download the Windows x64 game](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Aetheria-Windows-x64.zip), extract the archive to a folder, and launch `Aetheria.exe`. Keep `Aetheria.pck` beside it. The game runs offline after download.
+[Download the Windows x64 game](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/preview/winterglass/Aetheria-Windows-x64.zip), extract the archive to a folder, and launch `Aetheria.exe`. Keep `Aetheria.pck` beside it. The game runs offline after download.
 
 To keep the Wizard save, Godot cache and temporary files on the same drive as the game, launch **Play Portable.cmd** from the extracted folder. It creates a private **Player data** folder. On the first portable launch it copies an existing standard Wizard save when one is available. Subsequent portable launches use the portable copy.
 

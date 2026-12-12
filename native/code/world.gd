@@ -14,6 +14,8 @@ var sky_light:OmniLight3D
 const FieldRevival = preload("res://code/field_revival.gd")
 
 func setup() -> void:
+	if RenderingServer.get_rendering_device() != null:
+		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	var sky=Sky.new()
 	var atmosphere=ProceduralSkyMaterial.new()
 	atmosphere.sky_top_color=Color("#34455c");atmosphere.sky_horizon_color=Color("#8493a3")
@@ -23,8 +25,8 @@ func setup() -> void:
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=Color("#92a6bc");env.ambient_light_energy=.61
 	env.tonemap_mode=Environment.TONE_MAPPER_ACES;env.tonemap_exposure=.92
 	env.fog_enabled=true;env.fog_light_color=Color("#778ba2");env.fog_density=.009
-	env.ssao_enabled=true;env.ssao_radius=.8;env.ssao_intensity=1.4
-	env.ssr_enabled=true;env.ssr_max_steps=48
+	env.ssao_radius=.8;env.ssao_intensity=1.4
+	env.ssr_max_steps=48
 	env.glow_enabled=true;env.glow_intensity=.32;env.glow_bloom=.045
 	environment_node=WorldEnvironment.new();environment_node.environment=env;add_child(environment_node)
 	moon=DirectionalLight3D.new();moon.light_color=Color("#d0e1fc");moon.light_energy=2.1

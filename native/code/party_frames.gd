@@ -1,13 +1,8 @@
 extends Control
 
-const PORTRAITS = preload("res://art/wizards.webp")
+const Portraits = preload("res://code/wizard_portraits.gd")
 const DetailCard = preload("res://code/spell_tooltip.gd")
 const FocusCommand = preload("res://code/focus_command.gd")
-# Painted face crops follow the six Wizard appearances in the atelier.
-const FACES = [
-	Rect2(246,0,133,148), Rect2(722,0,133,148), Rect2(1253,0,133,148),
-	Rect2(245,512,133,148), Rect2(737,512,133,148), Rect2(1263,512,133,148),
-]
 const ARCH = [
 	Vector2(0,1), Vector2(0,.39), Vector2(.05,.25), Vector2(.2,.11),
 	Vector2(.5,0), Vector2(.8,.11), Vector2(.95,.25), Vector2(1,.39), Vector2(1,1),
@@ -54,6 +49,7 @@ func setup(realm, heading_font: Font, body_font: Font):
 	game = realm
 	heading = heading_font
 	body = body_font
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for slot in range(-1, game.ROLES.size()):
 		var hit := MendPortrait.new()
@@ -87,10 +83,11 @@ func setup(realm, heading_font: Font, body_font: Font):
 	focus_button.pressed.connect(game.toggle_focus_order)
 	add_child(focus_button)
 	focus_button.hide()
-	for face in FACES:
+	for index in Portraits.COUNT:
+		var face := Portraits.region(index)
 		var coords := PackedVector2Array()
 		for p in ARCH:
-			coords.append((face.position+p*face.size)/PORTRAITS.get_size())
+			coords.append((face.position+p*face.size)/Portraits.ATLAS.get_size())
 		_portrait_uvs.append(coords)
 	for tip in [Vector2(-10,0),Vector2(-6,-4),Vector2(-2,-6),Vector2(2,-6),
 			Vector2(6,-4),Vector2(10,0),Vector2(6,3),Vector2(2,5),Vector2(-2,5),Vector2(-6,3)]:
@@ -111,7 +108,7 @@ func set_layout_preview(on: bool) -> void:
 		for i in game.ROLES.size():
 			_sample_party.append({
 				"tag":game.NAMES[4+i], "role":game.ROLES[i], "slot":i,
-				"look":(game.profile.look+i+1) % FACES.size(),
+				"look":(game.profile.look+i+1) % Portraits.COUNT,
 				"hp":[82.,96.,63.,100.][i], "max_hp":100.
 			})
 	queue_redraw()
@@ -190,7 +187,7 @@ func refresh_mend_tip() -> void:
 		mend_tip.display(focus_button.details,FocusCommand.INSIGNIA,Rect2(Vector2.ZERO,FocusCommand.INSIGNIA.get_size()))
 	else:
 		var portrait := hovered as MendPortrait
-		mend_tip.display(portrait.details,PORTRAITS,FACES[portrait.look_index])
+		mend_tip.display(portrait.details,Portraits.ATLAS,Portraits.region(portrait.look_index))
 	var area := get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
 	var corner := hovered.position + Vector2(hovered.size.x+49.,0.)
 	if corner.x + mend_tip.size.x > area.end.x-6.:
@@ -254,7 +251,7 @@ func draw_portrait(box: Rect2, look: int, tint: Color, rim: Color):
 		border.append(box.position+box.size*point)
 		inset.append(inside.position+inside.size*point)
 	draw_colored_polygon(border,INK)
-	draw_polygon(inset,PackedColorArray([tint]),_portrait_uvs[look],PORTRAITS)
+	draw_polygon(inset,PackedColorArray([tint]),_portrait_uvs[look],Portraits.ATLAS)
 	draw_polyline(border+PackedVector2Array([border[0]]),rim,1.3,true)
 	draw_line(box.position+Vector2(1.,box.size.y+2.),box.end+Vector2(-1.,2.),rim.darkened(.3),1.)
 

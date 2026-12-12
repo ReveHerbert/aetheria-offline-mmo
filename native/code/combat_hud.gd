@@ -132,6 +132,7 @@ func setup(realm, heading: Font, body: Font):
 		var primary = i < 5
 		var rect = Rect2(-149 + 61*i, -86, 54, 75) if primary else Rect2(-200 if i == 5 else 160, -67, 40, 56)
 		add_to_belt(cell, rect)
+		cell.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		cell.lettering = title_font
 		cell.figures = body_font
 		cell.binding = BINDINGS[i]

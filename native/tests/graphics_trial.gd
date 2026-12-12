@@ -40,6 +40,7 @@ func panel() -> bool:
 func assert_mode(selected: String) -> void:
 	var actual: String = game.graphics.automatic if selected=="auto" else selected
 	var atlas := 4096 if actual=="high" else 2048
+	trial.check(game.get_viewport().positional_shadow_atlas_size==atlas,"Room lights use the selected shadow size")
 	var env: Environment = game.world.environment_node.environment
 	trial.check(game.profile.graphics_mode==selected and game.graphics.active==actual and game.graphics.shadow_size==atlas
 			and env.ssr_enabled==(actual=="high") and env.ssao_enabled==(actual=="high"),

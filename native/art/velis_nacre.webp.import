@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://wim0y4uj7r6x"
-path="res://.godot/imported/velis_nacre.webp-520f545e319b4b95429c05c757df4df6.ctex"
+path.bptc="res://.godot/imported/velis_nacre.webp-520f545e319b4b95429c05c757df4df6.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/velis_nacre.webp"
-dest_files=["res://.godot/imported/velis_nacre.webp-520f545e319b4b95429c05c757df4df6.ctex"]
+dest_files=["res://.godot/imported/velis_nacre.webp-520f545e319b4b95429c05c757df4df6.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

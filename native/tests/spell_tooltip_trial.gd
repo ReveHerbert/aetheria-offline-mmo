@@ -9,7 +9,7 @@ var input
 var game
 var hud
 var combat
-var report := {"hovered_slots": [], "edge_positions": 0}
+var report := {"hovered_slots": [], "edge_positions": 0, "number_row": []}
 
 func _init(harness, viewport_input) -> void:
 	trial = harness
@@ -136,6 +136,54 @@ func inspect_edges() -> void:
 					"The card fits beside the relocated %s button at HUD scale %d and belt anchor %s" % [game.SPELLS[slot], scale_id, corner])
 			report.edge_positions += 1
 
+func inspect_number_row() -> void:
+	const NUMBER_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5]
+	const SIZES := ["Compact", "Standard", "Large"]
+	var frames = combat.party_frames
+	var viewport_rect: Rect2 = trial.get_viewport().get_visible_rect()
+	combat.set_layout({})
+	for scale_id in SIZES.size():
+		# Each scale starts with the same living encounter and a full spell belt.
+		game.enter_room()
+		game.profile.hud_scale = scale_id
+		hud.apply_combat_scale()
+		game.cooldowns.fill(0.)
+		game.charge = 100.
+		game.mana = 100.
+		hud.refresh(0.)
+		await input.settle()
+		input.press_key(KEY_TAB)
+		trial.check(not game.selected_enemy.is_empty(), "Tab selects a live enemy at " + SIZES[scale_id])
+		var portrait = frames.mend_button(0)
+		input.motion(input.center(portrait))
+		frames.refresh_mend_tip()
+		var deadline := Time.get_ticks_msec() + 1200
+		while not frames.mend_tip.is_visible_in_tree() and Time.get_ticks_msec() < deadline:
+			await trial.get_tree().process_frame
+			frames.refresh_mend_tip()
+		trial.check(frames.mend_tip.is_visible_in_tree() and frames.mend_tip.icon_texture == frames.Portraits.ATLAS
+				and frames.mend_tip.icon_region == frames.Portraits.region(game.companions[0].look),
+				"The Warden's card shows the matching painted portrait at " + SIZES[scale_id])
+		var casts := PackedStringArray()
+		for slot in NUMBER_KEYS.size():
+			var cell = combat.spells[slot]
+			if not hover(slot): continue
+			var rect: Rect2 = cell.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, cell.size)
+			trial.check(viewport_rect.encloses(rect) and cell.binding == KEYS[slot]
+					and hud.spell_tip.details.binding == cell.binding and hud.spell_tip.icon_texture == cell.art
+					and hud.spell_tip.icon_region == cell.region
+					and cell.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS,
+					"Visible number, painting and hover card agree for " + game.SPELLS[slot] + " at " + SIZES[scale_id])
+			if slot == 1 and "--spell-tip-qa" in OS.get_cmdline_user_args():
+				await trial.snap("Spell-Belt-" + SIZES[scale_id])
+			input.press_key(NUMBER_KEYS[slot])
+			hud.refresh(0.)
+			trial.check(game.cooldowns[slot+1] == game.SPELL_COOLDOWNS[slot+1]
+					and cell.seconds == game.cooldowns[slot+1],
+					"Pressing " + KEYS[slot] + " casts " + game.SPELLS[slot] + " and updates its recharge at " + SIZES[scale_id])
+			casts.append(cell.binding)
+		report.number_row.append({"size": SIZES[scale_id], "keys": Array(casts)})
+
 func inspect_dismissal() -> void:
 	input.motion(trial.get_viewport().get_visible_rect().get_center())
 	hud.refresh(0.)
@@ -193,6 +241,7 @@ func run() -> Dictionary:
 	await focus_and_cast(boss)
 	inspect_resources()
 	inspect_edges()
+	await inspect_number_row()
 	await inspect_dismissal()
 	game.profile = profile
 	combat.set_layout(profile.hud_layout)

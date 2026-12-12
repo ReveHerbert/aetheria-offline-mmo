@@ -1,7 +1,7 @@
 extends VBoxContainer
 
 const Journal = preload("res://code/expedition_journal.gd")
-const Portraits = preload("res://code/party_frames.gd")
+const Portraits = preload("res://code/wizard_portraits.gd")
 const IVORY = Color("#e8e2d5")
 const PEWTER = Color("#b4c1c5")
 const SILVER = Color("#c1b292")
@@ -140,10 +140,11 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 	identity.add_theme_constant_override("separation",10)
 	parent.add_child(identity)
 	var face := AtlasTexture.new()
-	face.atlas = Portraits.PORTRAITS
-	face.region = Portraits.FACES[game.profile.look]
+	face.atlas = Portraits.ATLAS
+	face.region = Portraits.region(game.profile.look)
 	face.filter_clip = true
 	var portrait := TextureRect.new()
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	portrait.texture = face
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED

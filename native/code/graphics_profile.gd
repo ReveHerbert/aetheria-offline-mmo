@@ -36,6 +36,7 @@ func apply() -> void:
 	active = chosen
 	var high := active == "high"
 	shadow_size = 4096 if high else 2048
+	game.get_viewport().positional_shadow_atlas_size = shadow_size
 	var depth_16 := bool(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/16_bits", true))
 	RenderingServer.directional_shadow_atlas_set_size(shadow_size, depth_16)
 	var environment: Environment = game.world.environment_node.environment
