@@ -2,7 +2,9 @@ extends VBoxContainer
 
 const MAP_ART = "res://art/expedition_journal.png"
 const GLASSWATER_ART = "res://art/glasswater_vault.png"
+const OSSUARY_ART = "res://art/pearl_ossuary.webp"
 const PassageRecord = preload("res://code/passage_record.gd")
+const EncounterScore = preload("res://code/encounter_score.gd")
 const PARCHMENT = Color("#dce1df")
 const PEWTER = Color("#a8b8bf")
 const SILVER = Color("#d3c4a4")
@@ -32,6 +34,17 @@ var _tally: Label
 var _rewards: Label
 var _encounters := VBoxContainer.new()
 var _details := ScrollContainer.new()
+
+class JournalRoom:
+	var site: int
+	var entry: Dictionary
+
+	func _init(id: int, encounter: Dictionary) -> void:
+		site = id
+		entry = encounter
+
+	func room() -> Dictionary:
+		return entry
 
 func setup(hud, initial_high_tide := false) -> void:
 	_hud = hud
@@ -66,6 +79,7 @@ func setup(hud, initial_high_tide := false) -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_setup_hero(right)
 	_details.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_details.follow_focus = true
 	_details.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_details)
 	var report := _vertical(_details, 7)
@@ -99,10 +113,6 @@ func setup(hud, initial_high_tide := false) -> void:
 	_button(_enter,"EnterExpedition","Enter dungeon",_enter_expedition,true)
 	_enter.custom_minimum_size.x = 176
 	foot.add_child(_enter)
-	var stops := [_dungeons,_raids,_list,_tide_toggle,_enter,_close]
-	for i in stops.size():
-		stops[i].focus_next = stops[i].get_path_to(stops[(i+1)%stops.size()])
-		stops[i].focus_previous = stops[i].get_path_to(stops[posmod(i-1,stops.size())])
 	var initial: int = clampi(hud.selection,0,_game.routes.size()-1)
 	var category := 10 if initial >= 10 else 0
 	_last[category] = initial
@@ -260,11 +270,15 @@ func select_category(start: int) -> void:
 		var clears := int(_game.profile.clears.get(str(id),0))
 		var title: String = route.name + ("  ✓" if clears>0 else "")
 		var thumbnail = _plates[int(route.rooms[0].map)]
-		if id == 1:
+		if id == 1 or id == 6:
 			thumbnail = AtlasTexture.new()
-			thumbnail.atlas = load(GLASSWATER_ART)
+			thumbnail.atlas = load(GLASSWATER_ART if id == 1 else OSSUARY_ART)
 			var plate_size: Vector2 = thumbnail.atlas.get_size()
-			thumbnail.region = Rect2(plate_size*Vector2(.47,.02),plate_size*Vector2(.47,.96))
+			if id == 1:
+				thumbnail.region = Rect2(plate_size*Vector2(.47,.02),plate_size*Vector2(.47,.96))
+			else:
+				var crop_width := minf(plate_size.x, plate_size.y * 55.0 / 41.0)
+				thumbnail.region = Rect2((plate_size.x-crop_width)*.5, 0., crop_width, plate_size.y)
 			thumbnail.filter_clip = true
 		var row := _list.add_item(title,thumbnail)
 		_list.set_item_tooltip(row,"%s\n%s"%[route.name,_clear_record(clears)])
@@ -303,6 +317,71 @@ func _set_high_tide(requested: bool) -> void:
 	_tide_toggle.set_pressed_no_signal(selected_high_tide)
 	_update_mode()
 
+func _opening_kind(id: int, chamber: int, room: Dictionary) -> String:
+	var final_room: bool = chamber == _game.routes[id].rooms.size()-1
+	# Ask the combat scheduler for its phase-zero entry, including scripted openers.
+	var boss := {"boss":true,"phase":0,"cycle":0,"gaze_phase":-1,
+		"velis":id == 1 and room.name == "Velis, Unblinking",
+		"harrow":id == 2 and final_room and room.name == "Harrow of the Stair",
+		"bell_diver":id == 0 and room.name == "The Bell Diver"}
+	var code := EncounterScore.next_code(JournalRoom.new(id,room),boss)
+	return EncounterScore.kind_for(code,boss)
+
+func _opening_response(kind: String, boss: String) -> String:
+	match kind:
+		"toll": return "Leave the first circle, then step inside the returning ring to expose the Bell Diver."
+		"pearl_gaze": return "Cast Frostbind (2) when the pearl iris opens to interrupt the gaze."
+		"whiteout": return "Reach the lit watchfire before Whiteout lands. Fire Starbolt (1) to return its flame."
+		"breath":
+			if boss == "Vaelora, Last of the Stars":
+				return "Bait the breath, sidestep it, then use Chain Lightning (4) on the exposed Rimeheart."
+			return "Move sideways out of the breath path before the dragon exhales."
+		"claw": return "Leave the circle before the claw lands. Mist Step (Space) can carry you clear."
+		"bell": return "Hold the inner refuge or move beyond the outer rim before the bell sounds."
+		"tide": return "Move into the gap and hold your position as the wave passes."
+		"undertow":
+			if boss == "Ithren of the Choir": return "Leave the circle and stay clear until the organ finishes its note."
+			return "Step outside the marked circle before the current breaks."
+		"shards", "starburst": return "Move clear of all three circles before they strike."
+		"choir": return "Circles form under the party. Move into clear ground away from your companions."
+	return EncounterScore.ATTACKS[kind].get("move",EncounterScore.ATTACKS[kind].prep)
+
+func _boss_row(row: Control, id: int, chamber: int, room: Dictionary) -> Button:
+	var column := _vertical(row,4)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var kind := _opening_kind(id,chamber,room)
+	var button := Button.new()
+	_button(button,"BossChamber%d" % (chamber+1),"+   "+String(room.name),Callable())
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.toggle_mode = true
+	button.tooltip_text = "Show or hide the opening attack and Wizard response."
+	for state in ["normal","hover","pressed"]:
+		var surface := _surface("#18262e" if state != "hover" else "#293d46","#556773" if state == "normal" else "#9b927c",3)
+		surface.content_margin_left = 9.
+		button.add_theme_stylebox_override(state,surface)
+	column.add_child(button)
+	var note := _vertical(column,1)
+	note.name = "OpeningBrief%d" % (chamber+1)
+	var heading := _text(note,"Opening attack   ·   "+String(EncounterScore.ATTACKS[kind].name),16,true,SILVER)
+	heading.name = "OpeningAttack"
+	var answer := _text(note,_opening_response(kind,room.name),16)
+	answer.name = "WizardResponse"
+	answer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.hide()
+	button.toggled.connect(func(opened: bool):
+		note.visible = opened
+		button.text = ("−   " if opened else "+   ")+String(room.name)
+		if opened: _reveal_brief(note)
+	)
+	return button
+
+func _reveal_brief(note: Control) -> void:
+	# Wait for the newly visible wrapped response to receive its final row height.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(note) and note.is_visible_in_tree() and _details.is_ancestor_of(note):
+		_details.ensure_control_visible(note)
+
 func _show_destination(id: int) -> void:
 	if id != selected_id:
 		selected_high_tide = false
@@ -311,27 +390,42 @@ func _show_destination(id: int) -> void:
 	_hud.selection = id
 	var route: Dictionary = _game.routes[id]
 	var rooms: Array = route.rooms
-	_art.texture = load(GLASSWATER_ART) if id==1 else _plates[int(rooms[0].map)]
+	match id:
+		1: _art.texture = load(GLASSWATER_ART)
+		6: _art.texture = load(OSSUARY_ART)
+		_: _art.texture = _plates[int(rooms[0].map)]
 	_destination.text = route.name
 	match id:
 		0: _lore.text = "The Bell Diver rings the stone beneath distant Wizards. Leave the first circle, then step inside the returning ring to send the toll back through its shell."
 		1: _lore.text = "Velis keeps watch over the flooded observatory. Cast Frostbind when its pearl iris opens, or retreat beyond the circle before it strikes."
 		2: _lore.text = "When Harrow calls Whiteout, reach the lit watchfire and send its flame back with Starbolt."
+		6: _lore.text = "A leviathan lies buried beneath the flagstones. Watch the Reef Warden’s raised claw. When it winds up Breaking Shell, step out of the circle before the claw closes."
 		17: _lore.text = "Vaelora guards the court alone through three phases. Bait White Breath and leave its path before she exhales. When the scales beneath her jaw part, strike the exposed Rimeheart with Chain Lightning."
 		_: _lore.text = route.lore
+	var focused := get_viewport().gui_get_focus_owner()
+	if is_instance_valid(focused) and _encounters.is_ancestor_of(focused): _list.grab_focus()
 	for old in _encounters.get_children():
 		_encounters.remove_child(old)
 		old.queue_free()
+	var stops: Array[Control] = [_dungeons,_raids,_list]
 	for i in rooms.size():
 		var row := _horizontal(_encounters,12)
 		var stage := _text(row,"Chamber %d" % (i+1),15,false,PEWTER)
 		stage.custom_minimum_size.x = 82
+		stage.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		if rooms[i].has("name") and not String(rooms[i].get("score","")).is_empty():
+			stops.append(_boss_row(row,id,i,rooms[i]))
+			continue
 		var foe := _text(row,PassageRecord.room_name(rooms[i]),17,false,Color("#eee6d4") if rooms[i].has("name") else PARCHMENT)
 		foe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		foe.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tide_toggle.disabled = not _game.can_enter_high_tide(id)
-	_list.focus_next = _list.get_path_to(_enter if _tide_toggle.disabled else _tide_toggle)
-	_enter.focus_previous = _enter.get_path_to(_list if _tide_toggle.disabled else _tide_toggle)
+	if not _tide_toggle.disabled: stops.append(_tide_toggle)
+	stops.append(_enter)
+	stops.append(_close)
+	for i in stops.size():
+		stops[i].focus_next = stops[i].get_path_to(stops[(i+1)%stops.size()])
+		stops[i].focus_previous = stops[i].get_path_to(stops[posmod(i-1,stops.size())])
 	_set_high_tide(selected_high_tide)
 	_details.scroll_vertical = 0
 

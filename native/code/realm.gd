@@ -14,6 +14,7 @@ const MenderCurrent = preload("res://code/mender_current.gd")
 const PassageRecord = preload("res://code/passage_record.gd")
 const AurelFlight = preload("res://code/aurel_flight.gd")
 const EncounterScore = preload("res://code/encounter_score.gd")
+const LeviathanFossil = preload("res://code/leviathan_fossil.gd")
 const ORGAN_PITCHES = {"U":1.0, "K":1.12246, "F":1.33484, "X":1.49831, "T":2.0}
 const ITHREN_HEALTH := 3200.
 const CHORD_MANA := 18.
@@ -96,6 +97,7 @@ var pearl_voice: AudioStreamPlayer
 var rime_voice: AudioStreamPlayer
 var organ_voice: AudioStreamPlayer
 var tidal_organ
+var ossuary_fossil: LeviathanFossil
 var bolts=[]
 var meteors=[]
 var chain_casts: Array[Dictionary] = []
@@ -295,6 +297,7 @@ func silence_organ() -> void:
 	if is_instance_valid(tidal_organ):tidal_organ.silence()
 
 func reset_stage(asset, actor_models:=PackedStringArray()):
+	ossuary_fossil = null
 	silence_organ()
 	tidal_organ = null
 	focus_order.clear()
@@ -387,6 +390,10 @@ func enter_room():
 		enemy_models.append(model)
 	reset_stage(stage_asset, party_models + enemy_models)
 	if site == 6:
+		preload("res://code/ossuary_paving.gd").new().install(world.stage,chamber)
+		ossuary_fossil = LeviathanFossil.new()
+		ossuary_fossil.chamber_index = chamber
+		world.stage.add_child(ossuary_fossil)
 		world.stage.add_child(preload("res://code/ossuary_reliquaries.gd").new())
 	if choir_court:
 		tidal_organ = load("res://code/tidal_organ.gd").new()
@@ -626,7 +633,10 @@ func _physics_process(dt):
 		dodge_time-=dt;player.position=bound(player.position+aim_last*20*dt)
 	elif direction.length_squared()>0:
 		cancel_revive()
+		var before_step: Vector3 = player.global_position
 		aim_last=direction.normalized();face(player,aim_last);player.position=bound(player.position+aim_last*(7.5 if riding else 4.65)*dt)
+		if is_instance_valid(ossuary_fossil) and hp > 0. and not run_finished:
+			ossuary_fossil.walk_contact(before_step, player.global_position)
 	if cast_time<=0 and revive_ally.is_empty():animate(player.get_node("Figure"),"walk" if direction.length_squared()>.01 else "idle")
 	var focus_offset := Vector3.ZERO
 	if selected_enemy.get("vaelora",false):

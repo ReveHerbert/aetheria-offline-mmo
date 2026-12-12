@@ -1,5 +1,19 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — The Leviathan Pavement
+
+In the Expedition Journal, select a destination and click a boss’s name to read its opening attack and how your Wizard can answer it. From the destination list, press **Tab** to focus the first boss, **Enter** to expand or collapse the briefing, and **Shift+Tab** to go back. In Glasswater Vault, for example, Velis always opens with Pearl Gaze. Save Frostbind (2) for the moment the iris opens. The journal reads the same opening score as the combat scheduler. Its separation of encounter preparation from live warnings takes its cue from World of Warcraft’s Adventure Guide and Boss Warnings. [Blizzard’s interface notes](https://worldofwarcraft.blizzard.com/en-us/news/24244455/)
+
+The 28 journal briefings were checked against bosses spawned in their actual chambers across all 18 destinations. The keyboard trial opened, closed and revisited different entries. The Mourner in Pearl opens with a circle the Wizard can escape using Mist Step. The Ash Vicar’s breath calls for a sideways dodge.
+
+The Pearl Ossuary has its own panoramic journal painting. A leviathan lies beneath a coastal cloister, with twin shell reliquaries overlooking the water. In the corresponding playable chambers, mineralized ribs emerge from irregular slate flagstones. The three rooms each expose a different part or angle of the burial. The Wizard’s boots make a hollow sound where a foot meets bone and a damp scrape on bare slate. [The journal and encounter briefing](Previews/Native-Fossil-Journal.png) · [The five Wizards on the causeway](Previews/Native-Fossil-Procession.png) · [The fossil in the stone](Previews/Native-Fossil-Slate.png)
+
+The native Windows export completed all 18 destinations on Standard and High Tide in headless testing, covering 96 chambers. On a GeForce GTX 1650 the journal, both walking surfaces, the four-companion queue, the Warden’s strike and Chain Lightning (4) passed at 1280 × 720 and 1920 × 1080 with Vulkan Forward+ and desktop OpenGL. In a continuous Vulkan session at each resolution the party left Lysmer, cleared the Choir of Salt, Glasswater Vault and The Last Constellation, then rode through the harbor again. The 720p run started with an empty game profile and shader-cache directory. Hardware ray tracing and RTX 4080 performance have not been measured. [Breaking Shell above the pavement](Previews/Native-Fossil-Windup.png)
+
+The 8-second clip follows the Wizard through the journal and across the skeleton, then into combat. It uses the exported game content, recorded with the Godot movie recorder and the game’s audio. To play, extract the Windows ZIP and run **Play Portable.cmd** for Vulkan or **Play OpenGL.cmd** for desktop OpenGL. The portable launchers keep your Wizard save next to the game. [Watch the expedition with audio](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/preview/winterglass/Previews/Native-Leviathan-Pavement.mp4)
+
+The renderer still emits a shutdown warning after successful graphical runs. A verbose Vulkan run listed 30 reference-counted engine objects at exit. Its three expeditions and return to Lysmer completed. The cause of the warning remains open.
+
 ## 12 December 2026 — The Reef Warden
 
 The Reef Warden has a three-plate carapace, eight articulated legs and two different pincers. Its left claw carries crushing teeth. Its right claw has longer hooked fingers. Dark joints separate the plates, with calcite along worn edges. The 9,310-triangle creature replaces the ordinary Reef Warden throughout the game. The Bell Diver keeps its own model. Two scallop reliquaries in stone and tarnished metal stand behind the northern combat lane in the Pearl Ossuary. [The five-member party in the Ossuary](Previews/Native-Reef-Warden-Ossuary.png) · [The carapace and claws up close](Previews/Native-Reef-Warden-Carapace.png)

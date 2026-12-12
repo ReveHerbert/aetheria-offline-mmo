@@ -4,6 +4,12 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 
 ## Winterglass preview for Windows
 
+### The Leviathan Pavement
+
+Open the Expedition Journal with **J**. Choose any of the 18 destinations and click a boss’s name to read its opening attack before you enter. All 28 journal entries matched the opening attacks of their bosses in the native game. Choose **The Pearl Ossuary** to visit the procession road. An ancient leviathan lies beneath the processional road. Follow its ribs across the wet slate and listen for the hollow note of calcite underfoot. If a Reef Warden draws back its claw, use Mist Step to clear the strike.
+
+[Watch the expedition with game audio](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/preview/winterglass/Previews/Native-Leviathan-Pavement.mp4) · [The expedition painting](Previews/Native-Fossil-Journal.png) · [The party on the procession road](Previews/Native-Fossil-Procession.png) · [The exposed skeleton](Previews/Native-Fossil-Slate.png) · [Breaking Shell](Previews/Native-Fossil-Windup.png)
+
 ### The Reef Warden
 
 In the Pearl Ossuary, select a Reef Warden to read Breaking Shell above its carapace. Watch its heavy left claw draw back, then move out of the circle before it closes. The target frame confirms when the Wizard is clear. Two open shells in pewter mounts mark the northern wall.
@@ -16,7 +22,7 @@ Press **4** to strike your target. Each return stroke searches for its next enem
 
 [Watch the game footage with audio](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/preview/winterglass/Previews/Native-Chain-Lightning.mp4) · [The discharge in the Ossuary](Previews/Native-Chain-Lightning-Path.png) · [The live spell card](Previews/Native-Chain-Lightning-Reach.png)
 
-The Wizard you choose in Lysmer now has a painted portrait throughout the party interface. Inspect an ally or hover over one of the five numbered spells during combat. The native Windows preview completed three consecutive expeditions on a GeForce GTX 1650 at 720p and 1080p using desktop OpenGL. To use that renderer, open PowerShell in the extracted folder and run `.\Aetheria.exe --rendering-method gl_compatibility`. Vulkan is the default renderer. Its full expedition run is still in testing.
+The Wizard you choose in Lysmer now has a painted portrait throughout the party interface. Inspect an ally or hover over one of the five numbered spells during combat. The native Windows preview completed three consecutive expeditions on a GeForce GTX 1650 at 720p and 1080p using desktop OpenGL. To use that renderer, open PowerShell in the extracted folder and run `.\Aetheria.exe --rendering-method gl_compatibility`. Vulkan Forward+ is the default renderer. The Windows build completed Choir of Salt, Glasswater Vault and The Last Constellation in succession and returned to Lysmer at both 1280 × 720 and 1920 × 1080 on the NVIDIA GeForce GTX 1650. The 720p run started with a fresh local profile. The 1080p run used a local shader cache.
 
 [Arrival in Lysmer](Previews/Native-Winterglass-Arrival.png) · [Party frames and spell bar in Glasswater Vault](Previews/Native-Winterglass-Spellbar.png)
 
