@@ -1,4 +1,4 @@
-# Stillwater 7.0.2 · Leviathan Rising
+# Stillwater 7.0.3 · Leviathan Rising
 
 World of Wizard Gang is an offline Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
 
@@ -10,12 +10,13 @@ Open `native/project.godot` with Godot 4.7.2 and press F5. For a Windows build, 
 ./native/Build-Windows.ps1 -Godot "C:/path/to/Godot_v4.7.2-stable_win64_console.exe"
 ```
 
-Launch `Leviathan/Stillwater-7.0.2.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
+Launch `Leviathan/Stillwater-7.0.3.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
 
 [English controls](Leviathan/PLAY.txt) · [Guide en français](Leviathan/LIRE-MOI.txt)
 
 ## Leviathan Rising
 
+* **Vespers at Stillwater** adds weathered baroque arches, copper domes and shell inlays to the college, a drowned abbey on the raid horizon and a matching bronze treatment for menus. To rebuild the three meshes, run the Godot editor headlessly with `--path native --script res://tools/vesper_basilica.gd`.
 * **Hub controller support** uses the left stick to walk and the right stick to orbit in MMO or zoom in ARPG. Press R3 to reset, Cross/A to interact, Square/X to dash or jump and Triangle/Y to ride or dismount. Options/Start pauses. Choose **Stick dead zone** to adjust drift. Keep keyboard and mouse for menus, flight altitude and combat.
 
 * **Tab** or **Commands** opens the hub controls. Move the pointer to the bottom edge for a temporary view, or over the compass for practice spells. Tab still selects enemies in combat.

@@ -60,7 +60,7 @@ void fragment() {
 	float tide = .5+.5*cos(rim*8.6+7.13*sweep+3.18*vein);
 	vec3 nacre = mix(vec3(.091,.17,.169),vec3(.169,.171,.19),tide);
 	vec3 verdigris = vec3(.064,.137,.116);
-	vec3 shell = vec3(.29,.274,.197);
+	vec3 shell = vec3(.63,.39,.11);
 	vec3 grain = COLOR.rgb;
 	vec3 pigment = grain;
 	vec3 glow = vec3(.0);
@@ -87,7 +87,7 @@ void fragment() {
 		float gloss = smoothstep(.28,.61,sweep-.37*crack+.18*grit);
 		float shine = .034*flank+.057*crust;
 		float ash = clamp(.31+.91*scatter-.21*wash,.5,1.53);
-		vec3 rock = vec3(.57,.71,.805)*bed*bed*ash;
+		vec3 rock = vec3(.65,.65,.59)*bed*bed*ash;
 		pigment = rock*(.64+.47*wash)+.1*grain;
 		pigment += vec3(.55,.74,.72)*shine;
 		pigment *= 1.-.53*crack;
@@ -109,7 +109,7 @@ void fragment() {
 			float shade = 1.-smoothstep(.056,1.47,seat);
 			pigment *= 1.-.66*shade;
 			gloss *= 1.-.77*shade;
-			float k = theta*7.+.33*sin(radius*3.);
+			float k = theta*7.+.23*sin(radius*3.);
 			float tooth = abs(fract(4.*k/TAU+.5)-.5);
 			float leaf = cutline(radius-2.03-.158*cos(k*2.),.022,aa);
 			float hours = cutline(tooth,.048,aa*.9)*cutline(radius-2.22,.13,aa);
@@ -127,6 +127,33 @@ void fragment() {
 		pigment *= 1.-.64*rim_dark;
 		pigment = mix(pigment,mix(shell,verdigris,wash),.86*min(1.,inlay)*chipped);
 		pigment += nacre*crust*rust*.65;
+		// Seven shell fans, each enclosed by two scalloped gilt wires.
+		// Both radial and circumferential distances are in floor metres.
+		if (!bridge) {
+			float u=abs(fract(theta*7./TAU+.25)-.5)*TAU/7.;
+			float x0=radius*sin(u);
+			float y0=radius*cos(u)-2.36;
+			float a=atan(x0,max(.001,y0));
+			float d=length(vec2(x0,y0));
+			float boundary=d-2.46+.33*a-.087*cos(a*17.);
+			float blade=x0-.452*y0-.51*sin(y0*1.17);
+			float field=smoothstep(.03,.11,y0)*(1.-smoothstep(-.012,.025,boundary));
+			float panel=field*(1.-smoothstep(.01,.05,blade));
+			float rib=cutline(sin(a*8.5)*d*.117,.016,aa)*panel;
+			float rim=cutline(blade,.042,aa)*field+cutline(boundary,.043,aa)*(1.-smoothstep(-.04,.04,blade));
+			float coils=0.;
+			for(int i=0;i<2;i++){
+				vec2 q=vec2(x0-.992,y0-1.722);
+				float curl=atan(q.y,q.x+.0001)/TAU+.5;
+				float line=abs(length(q)-(.065+.186*curl+float(i)*.186));
+				coils+=cutline(line,.036,aa)*smoothstep(.01,.16,curl)*(1.-smoothstep(.9,1.,curl));
+			}
+			float braid=cutline(radius-7.48-.24*sin(theta*28.),.024,aa)+cutline(radius-7.48+.24*sin(theta*28.),.02,aa);
+			float foil=min(1.,.72*rib+.91*rim+coils*.74+inlay*.71+.84*braid)*(.18+.82*chipped);
+			pigment*=1.-.33*panel;
+			pigment=mix(pigment,vec3(.48,.318,.138),foil*.61);
+			glow+=vec3(.082,.045,.013)*foil;
+		}
 		metal = .086+.34*min(1.,inlay)+.19*inset;
 		rough = .70-.33*gloss+.07*crack+.08*(grit-.213);
 		bump = .92-.41*gloss;
@@ -161,6 +188,10 @@ void fragment() {
 				rough = .89;
 			}
 		}
+	}
+	if(!floor_stone) {
+		float v=dot(pigment,vec3(.24,.66,.1));
+		pigment=mix(pigment,v*vec3(1.09,.97,.72),.68);
 	}
 	NORMAL = hewn(VERTEX,normalize(n),uv,perturb*bump);
 	ALBEDO = OUTPUT_IS_SRGB ? pow(max(pigment,vec3(.0001)),vec3(.4545)) : pigment;

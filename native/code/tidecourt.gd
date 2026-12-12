@@ -67,6 +67,17 @@ func install(g)->void:
 	silhouette.name="Landmark"
 	add_child(silhouette)
 	silhouette.call("build",g.site)
+	# Behind the eastern sea, well outside every combat and camera lane.
+	# Stagger the skyline and tide level for each of the eight raid sites.
+	if id>=10 and not g.endless.active:
+		var abbey:=MeshInstance3D.new()
+		abbey.name="HorizonOfTheDrowned"
+		abbey.mesh=preload("res://art/vesper_estuary.res")
+		abbey.rotation.y=-PI*.5
+		abbey.scale=Vector3.ONE*(.64+.052*(id%4))
+		abbey.position=Vector3(26.+4.*(id%3),-2.85-1.6*(id%4),-12.-float((id*17)%30))
+		abbey.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(abbey)
 	# Cool bounce from the water and a warm side key, leaving the central
 	# field dark enough for damage circles and player trails.
 	for side in [-1,1]:
@@ -79,26 +90,28 @@ func install(g)->void:
 		lamp.omni_range=14.75
 		add_child(lamp)
 	var env:Environment=g.world.environment_node.environment
-	env.fog_light_color=Color("506676").lerp(glow,.22)
-	env.ambient_light_color=Color("9fb3c1").lerp(glow,.19)
+	env.fog_light_color=Color("716452").lerp(glow,.14)
+	env.ambient_light_color=Color("c2b9a2").lerp(glow,.15)
 	env.fog_density=.0093
 	env.glow_intensity=.45
 	env.volumetric_fog_density=.0065
+	g.world.moon.light_color=g.world.moon.light_color.lerp(Color("ffdfa4"),.64)
+	g.world.sky_light.light_color=Color("f9e3c3")
 	if id<10 and g.voyage.active:
 		# Put the break in the cloud above the northern piers. Keep the
 		# floor darker than the combat tells, with pools of warm light
 		# beside the locks. World.place restores the travelling rig.
 		env.sky_rotation=Vector3(0,-1.62,0)
-		env.fog_light_color=Color("284454").lerp(Color("386f67"),.27)
+		env.fog_light_color=Color("524935").lerp(Color("386f67"),.29)
 		env.fog_density=.0105
 		env.fog_sky_affect=.33
 		env.ambient_light_energy=.325
-		env.ambient_light_color=Color("94adc5")
+		env.ambient_light_color=Color("c3b99f")
 		env.ssao_intensity=2.16
 		env.ssao_light_affect=.25
 		env.glow_bloom=.009
 		g.world.moon.light_energy=.94
-		g.world.moon.light_color=Color("badbef")
+		g.world.moon.light_color=Color("ffdaa2")
 		g.world.moon.rotation_degrees=Vector3(-32.,-61.,0.)
 		g.world.sky_light.light_energy=1.48
 

@@ -3,7 +3,7 @@ extends Control
 const HARBOR := "res://realm.tscn"
 const PAINTING := "res://art/crown_of_the_deep.png"
 const Enamel=preload("res://code/mariner_ui.gd")
-const INK := Color("#030e14")
+const INK := Color("#110f0b")
 const PAPER := Enamel.IVORY
 const SILVER := Enamel.SILVER
 const BRONZE := Enamel.BRASS
@@ -160,14 +160,20 @@ func _draw() -> void:
 	draw_set_transform(art_rect.position,0.,Vector2.ONE*art_rect.size.x/1440.)
 	# The compass and rays are aligned with the vertical axis of the chapter title.
 	var at:=Vector2(300.,123.)
+	for j in 56:
+		var ray:=Vector2.from_angle(j*TAU/56.)
+		var h:=44.+(13. if j%7==0 else 8. if j%2==0 else 2.)
+		draw_line(at+ray*37.,at+ray*h,Color(BRONZE,.74),1.,true)
 	Enamel.rose(self,at,43.)
 	for side:float in [-1.,1.]:
 		draw_colored_polygon(PackedVector2Array([at+Vector2(52.*side,0),at+Vector2(107.*side,-1.2),at+Vector2(182.*side,0),at+Vector2(107.*side,1.2)]),BRONZE)
 		Enamel.gem(self,at+Vector2(107.*side,0),4.,Enamel.LIGHT)
+		for hand:float in [-1.,1.]:
+			Enamel.volute(self,at+Vector2(63.*side,1.*hand),Vector2(side,0),Vector2(0,hand),39.)
 	_ink(body_font,Vector2(60.,196.),"WORLD OF WIZARD GANG",18,Enamel.LIGHT,480.,HORIZONTAL_ALIGNMENT_CENTER)
 	_ink(title_font,Vector2(45.,276.),"Leviathan",62,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
 	_ink(title_font,Vector2(45.,348.),"Rising",77,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(body_font,Vector2(60.,392.),"S T I L L W A T E R      /      7 . 0",18,Enamel.FOAM,480.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(body_font,Vector2(60.,392.),"S T I L L W A T E R      /      "+str(ProjectSettings.get_setting("application/config/version","7.0")).replace("."," . "),18,Enamel.FOAM,480.,HORIZONTAL_ALIGNMENT_CENTER)
 	var y:=678.
 	var start:=111.
 	var finish:=1329.

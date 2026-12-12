@@ -106,13 +106,23 @@ void fragment() {
 	float sides = smoothstep(-40.5,-17.,p.x+taper)*(1.-smoothstep(76.,91.,p.x-taper));
 	float top = smoothstep(37.,63.,p.y);
 	sky = mix(sky,vec3(.231,.292,.366),top);
+	// Sunlight through a ragged bank of ash. The wave keeps its sea glass.
+	float wick = smoothstep(.57,.98,1.-.00051*r2);
+	float density = smoothstep(.04,.77,h*.023+weather*.68);
+	float luma = dot(sky,vec3(.23,.66,.11));
+	vec3 gilt = mix(vec3(.151,.238,.241),vec3(.95,.698,.373),density*.72+.28*wick);
+	vec3 evening = luma*gilt + vec3(.064,.046,.026)*max(weather,-.08);
+	evening += vec3(.74,.50,.23)*wick*max(.19,.62+weather)*smoothstep(3.,30.,h);
+	// Horizontal shreds of rain catch the setting sun above the sea.
+	evening *= .74+.26*smoothstep(-.19,.13,weather+beds*.29);
+	sky = mix(evening,sky*vec3(.75,.86,.72),.64*body);
 	sky = max(sky,vec3(.003));
 	ALBEDO = OUTPUT_IS_SRGB ? pow(sky,vec3(1./2.2)) : sky;
 	// The camera can travel outside the arc and see it edge-on. Use the
 	// continuous radial normal, not a per-triangle normal, to soften the
 	// grazing outline while leaving the front of the painting untouched.
 	vec2 sight = (INV_VIEW_MATRIX * vec4(VIEW,0.)).xz;
-	vec2 inward = vec2(-sin(p.x/42.),cos(p.x/42.));
+	vec2 inward = vec2(-sin(p.x/58.),cos(p.x/58.));
 	float face = dot(inward,sight) / max(.0001,length(sight));
 	// Fade across several degrees of sky when circling the western cliff.
 	// Keep the sea crest dense at normal incidence.

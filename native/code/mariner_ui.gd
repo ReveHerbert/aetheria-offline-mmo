@@ -2,16 +2,16 @@ extends RefCounted
 
 # Mariner's brasswork. Canvas primitives only; the slate is shared with the stable.
 const SLATE=preload("res://art/slate.webp")
-const INK=Color("#041218")
-const NIGHT=Color("#071b20")
-const PETROL=Color("#10323a")
-const JADE=Color("#1a5454")
-const FOAM=Color("#9bead4")
-const BRASS=Color("#b89461")
-const LIGHT=Color("#f1d49a")
+const INK=Color("#100f0c")
+const NIGHT=Color("#191b18")
+const PETROL=Color("#30342c")
+const JADE=Color("#34504b")
+const FOAM=Color("#bcdfcd")
+const BRASS=Color("#bc995f")
+const LIGHT=Color("#f2d89f")
 const IVORY=Color("#f5ebd6")
-const SILVER=Color("#b3cdc9")
-const ETCH=Color("#7f876e")
+const SILVER=Color("#cec6b6")
+const ETCH=Color("#8c7d60")
 
 # The two wings share one portal, map marker and discovery with Tideglass.
 static func location_text(gates,district:int)->PackedStringArray:
@@ -26,15 +26,15 @@ static func style(bg:Color,edge:Color,margin:=9.)->StyleBoxFlat:
 	s.bg_color=bg
 	s.border_color=edge
 	s.set_border_width_all(1)
-	s.set_corner_radius_all(3)
+	s.set_corner_radius_all(1)
 	s.set_content_margin_all(margin)
 	return s
 
 static func skin(b:Button,primary:=false,margin:=9.)->void:
-	b.add_theme_stylebox_override("normal",style(Color("#164442") if primary else Color("#0e2930ef"),BRASS if primary else Color("#466260"),margin))
-	b.add_theme_stylebox_override("hover",style(Color("#1b5053"),FOAM,margin))
-	b.add_theme_stylebox_override("pressed",style(Color("#092023"),LIGHT,margin))
-	b.add_theme_stylebox_override("disabled",style(Color("#0c2026cc"),Color("#374948"),margin))
+	b.add_theme_stylebox_override("normal",style(Color("#364238") if primary else Color("#25231fed"),BRASS if primary else Color("#675c45"),margin))
+	b.add_theme_stylebox_override("hover",style(Color("#55452f"),FOAM,margin))
+	b.add_theme_stylebox_override("pressed",style(Color("#221d13"),LIGHT,margin))
+	b.add_theme_stylebox_override("disabled",style(Color("#1c1c18cc"),Color("#374948"),margin))
 	var focus:=style(Color.TRANSPARENT,LIGHT,0.)
 	focus.draw_center=false
 	focus.set_border_width_all(2)
@@ -82,6 +82,23 @@ static func rose(c:CanvasItem,at:Vector2,r:float)->void:
 	c.draw_circle(at,r*.23,INK,true,-1,true)
 	gem(c,at,r*.18)
 
+# Pair each shell with two tapered scrolls. A point reflects at the
+# horizontal and vertical bezel so all ornament stays in the margin.
+static func volute(c:CanvasItem,p:Vector2,v:Vector2,u:Vector2,length:float)->void:
+	var line:=PackedVector2Array()
+	for i in 28:
+		var t:=i/27.
+		var a:=t*PI*2.65-.5*PI
+		var r:=.5+3.46*pow(1.-t,1.36)
+		line.append(p+v*(9.+cos(a)*r)+u*(4.+sin(a)*r))
+	c.draw_polyline(line,BRASS,1.14,true)
+	for j in 3:
+		var d:=13.+j*7.
+		var at:=p+v*d
+		c.draw_colored_polygon(PackedVector2Array([at+u*1.1,at+v*5.2+u*5.7,at+v*12.+u*6.6,at+v*6.+u*3.5]),BRASS if j==1 else ETCH)
+		c.draw_line(at+u*1.2,at+v*7.+u*4.8,LIGHT,.72,true)
+	c.draw_line(p+v*37.+u*6.4,p+v*length+u*1.8,BRASS,.76,true)
+
 # Four engraved corner shells. The whole flourish fits inside the margin.
 static func filigree(c:Control,inset:float)->void:
 	var box:=Rect2(Vector2.ZERO,c.size).grow(-inset)
@@ -93,6 +110,7 @@ static func filigree(c:Control,inset:float)->void:
 		for axis:Vector2 in [Vector2.RIGHT,Vector2.DOWN]:
 			var v:=s*axis
 			var u:=s-v
+			if box.size.dot(axis)>190.:volute(c,origin+v*33.,v,u,54.)
 			c.draw_polyline(PackedVector2Array([origin+u*24.,origin+v*5.+u*12.,origin+v*16.+u*4.,origin+v*38.+u*4.,origin+v*43.]),BRASS,1.,true)
 			c.draw_colored_polygon(PackedVector2Array([origin+v*15.,origin+v*24.+u*2.7,origin+v*37.]),LIGHT)
 		gem(c,origin+s*6.,4.7)
@@ -105,10 +123,10 @@ static func filigree(c:Control,inset:float)->void:
 
 static func frame(c:Control)->void:
 	var area:=Rect2(Vector2.ZERO,c.size)
-	plate(c,area.grow(-2.),Color("#14383b"),Color("#041015"),Color("#554931"),10.)
-	c.draw_texture_rect(SLATE,area.grow(-4.),false,Color("#aac8b92d"))
+	plate(c,area.grow(-2.),Color("#312c23"),Color("#10100e"),Color("#907143"),10.)
+	c.draw_texture_rect(SLATE,area.grow(-4.),false,Color("#dcc69735"))
 	var edge:=area.grow(-15.)
-	plate(c,edge,Color("#0c2027ab"),Color("#020911c0"),Color("#8c89684a"),12.)
+	plate(c,edge,Color("#1c1d19ba"),Color("#060806bd"),Color("#a3875c7a"),12.)
 	filigree(c,9.)
 
 # Low-contrast washes keep text legible against bright skies without boxing the scene in.
@@ -118,8 +136,8 @@ static func wash(c:CanvasItem,r:Rect2,right:=false)->void:
 	var y:=r.position.y
 	var h:=r.end.y
 	var p:=PackedVector2Array([Vector2(x,y),Vector2(x+dx*.6,y),Vector2(x+dx,y),Vector2(x+dx,h),Vector2(x+dx*.6,h),Vector2(x,h)])
-	var fade:=Color("#081c2200")
-	c.draw_polygon(p,PackedColorArray([Color("#0c3236f3"),Color("#0e3036ca"),fade,fade,Color("#05111acb"),Color("#06151bf1")]))
+	var fade:=Color("#15161200")
+	c.draw_polygon(p,PackedColorArray([Color("#2b2c25ef"),Color("#27241eca"),fade,fade,Color("#13120fcb"),Color("#100f0df1")]))
 	c.draw_line(Vector2(x,y),Vector2(x,h),BRASS,1.)
 	c.draw_colored_polygon(PackedVector2Array([Vector2(x,h),Vector2(x+dx*.82,h),Vector2(x,h-1.6)]),BRASS)
 

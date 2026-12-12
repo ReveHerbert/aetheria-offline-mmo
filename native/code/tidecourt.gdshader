@@ -128,7 +128,14 @@ void fragment(){
 	float cut=clamp((grain.r+.2*grain.b+.095)*2.1,0.,1.);
 	vec3 gilt=mix(vec3(.086,.119,.092),vec3(.69,.42,.155),cut);
 	float nacre_band=line(edge-.65,.042)+line(r-4.36,.018)+pearl;
-	ALBEDO=mix(stone,gilt,brass*.76)+nacre*nacre_band*.17;
+	// Quiet, tarnished metal stays below the spell telegraphs. The darker
+	// marble keeps a trace of each room's tide colour at the joints.
+	stone=mix(stone,vec3(1.05,.94,.75)*dot(stone,vec3(.24,.63,.13)),.42);
+	vec2 edge_uv=vec2(abs(fract(p.x*.31+.5)-.5)*3.2258,edge);
+	float loop=abs(length((edge_uv-vec2(.73,.79))*vec2(.88,1.))-.49);
+	float edging=line(loop-.086,.024)+line(loop+.038,.013);
+	brass=max(brass,.72*edging*(1.-smoothstep(.85,1.6,edge)));
+	ALBEDO=mix(stone,gilt,brass*.84)+nacre*nacre_band*.15;
 	EMISSION=nacre*(.086*nacre_band+.016*water)+gilt*.043*brass+stone*.042+reflection;
 	ROUGHNESS=mix(.77-.31*water,.32+.24*(1.-cut),brass);
 	METALLIC=.075+.56*brass;

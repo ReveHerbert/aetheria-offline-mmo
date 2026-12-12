@@ -704,7 +704,15 @@ func draw_boss():
 	var rail = Rect2(-half+2.,48.,w-4.,8.)
 	Enamel.plate(self,rail.grow(3.),Enamel.PETROL,SHADE,BRASS,4.)
 	for side:float in [-1.,1.]:
-		Enamel.gem(self,Vector2(half*side,52.),7.,Enamel.FOAM if hover or engaged else Enamel.LIGHT)
+		var end_cap:=Vector2(half*side,52.)
+		var sweep:=Vector2(side,0.)
+		# Two small leaves frame the rail without touching its tick marks.
+		for slope:float in [-1.,1.]:
+			var tip:=Vector2(0.,slope)
+			var leaf:=PackedVector2Array([end_cap-sweep*3.,end_cap+sweep*9.+tip*8.,end_cap+sweep*22.+tip*9.,end_cap+sweep*10.+tip*4.])
+			draw_colored_polygon(leaf,BRASS)
+			draw_line(leaf[1],leaf[2],Enamel.LIGHT,.85,true)
+		Enamel.gem(self,end_cap,7.,Enamel.FOAM if hover or engaged else Enamel.LIGHT)
 	draw_rect(rail.grow(1.),Color("#a8bdbe94"),false,1.)
 	draw_rect(rail,Color("#0c1a21"))
 	var fraction = clampf(boss.hp/boss.max_hp,0.,1.)

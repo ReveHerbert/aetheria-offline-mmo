@@ -1,10 +1,16 @@
-STILLWATER 7.0.2    /    LEVIATHAN RISING
+STILLWATER 7.0.3    /    LEVIATHAN RISING
 
-Close other versions before you start Stillwater-7.0.2.exe. Keep all the
+Close other versions before you start Stillwater-7.0.3.exe. Keep all the
 files in this folder together. This edition continues your Moonwake save.
 Running an older version on that profile can overwrite newer settings.
 
 LEVIATHAN RISING
+
+VESPERS AT STILLWATER
+
+Look up from the court to see the copper domes and the shell above
+the gate. Switch to ARPG for a view of the seven gold fans set into
+the stone. In raids, look east for the drowned abbey in the mist.
 
 EXPLORE WITH A CONTROLLER
 

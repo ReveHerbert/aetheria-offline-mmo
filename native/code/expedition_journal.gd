@@ -8,8 +8,8 @@ const MOURNER_ART = "res://art/mourner_in_pearl.webp"
 const Horizons = preload("res://code/horizon_art.gd")
 const PassageRecord = preload("res://code/passage_record.gd")
 const EncounterScore = preload("res://code/encounter_score.gd")
-const PARCHMENT = Color("#dce1df")
-const PEWTER = Color("#a8b8bf")
+const PARCHMENT = Color("#ede7d7")
+const PEWTER = Color("#c3b9a7")
 const SILVER = Color("#d3c4a4")
 
 var selected_id := 0
@@ -224,9 +224,9 @@ func _button(button: Button, key: String, caption: String, action: Callable, pri
 	button.add_theme_font_override("font",_hud.words)
 	button.add_theme_font_size_override("font_size",17)
 	button.add_theme_color_override("font_color",PARCHMENT)
-	button.add_theme_stylebox_override("normal",_surface("#293941" if primary else "#141f27","#9b927c" if primary else "#3d5059",7))
-	button.add_theme_stylebox_override("hover",_surface("#293d46","#99aab0",7))
-	button.add_theme_stylebox_override("pressed",_surface("#34414a","#b2ac98",7))
+	button.add_theme_stylebox_override("normal",_surface("#494333" if primary else "#23221d","#b89c65" if primary else "#5f5542",7))
+	button.add_theme_stylebox_override("hover",_surface("#524331","#d6b985",7))
+	button.add_theme_stylebox_override("pressed",_surface("#615442","#b2ac98",7))
 	button.add_theme_stylebox_override("focus",_focus_frame())
 	if action.is_valid(): button.pressed.connect(action)
 
@@ -241,14 +241,14 @@ func _setup_list(parent: Control) -> void:
 	_list.add_theme_font_size_override("font_size",17)
 	_list.add_theme_constant_override("v_separation",5)
 	_list.add_theme_constant_override("icon_margin",9)
-	_list.add_theme_stylebox_override("panel",_surface("#0b131a","#394a53",4))
-	var chosen := _surface("#263944","#83979c",3)
+	_list.add_theme_stylebox_override("panel",_surface("#131511","#564d3a",4))
+	var chosen := _surface("#48402f","#ab9567",3)
 	chosen.border_width_left = 3
 	_list.add_theme_stylebox_override("selected",chosen)
 	_list.add_theme_stylebox_override("selected_focus",chosen)
 	var focus := _focus_frame()
 	focus.set_border_width_all(1)
-	focus.border_color = Color("#99adb4")
+	focus.border_color = Color("#ceb883")
 	_list.add_theme_stylebox_override("focus",focus)
 	_list.add_theme_color_override("font_color",PARCHMENT)
 	_list.add_theme_color_override("font_selected_color",Color("#faf1db"))
@@ -293,7 +293,7 @@ func _role_button(row: Control, button: Button, key: String, caption: String, in
 	button.toggle_mode = true
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var lit := _surface("#23363c","#b2ac98",7)
-	lit.bg_color = Color("#14222b").lerp(ink,.13)
+	lit.bg_color = Color("#24221c").lerp(ink,.13)
 	lit.border_color = ink.darkened(.23)
 	lit.border_width_bottom = 3
 	button.add_theme_stylebox_override("pressed",lit)
@@ -551,7 +551,7 @@ func _boss_row(row: Control, id: int, room: Dictionary) -> Button:
 	button.toggle_mode = true
 	button.tooltip_text = "Show or hide the opening attack and Wizard response."
 	for state in ["normal","hover","pressed"]:
-		var surface := _surface("#18262e" if state != "hover" else "#293d46","#556773" if state == "normal" else "#9b927c",3)
+		var surface := _surface("#26251e" if state != "hover" else "#524331","#6a5a46" if state == "normal" else "#b89c65",3)
 		surface.content_margin_left = 9.
 		button.add_theme_stylebox_override(state,surface)
 	column.add_child(button)

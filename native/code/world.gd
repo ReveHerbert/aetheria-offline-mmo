@@ -180,10 +180,10 @@ func place(asset:String, actor_models:=PackedStringArray()):
 	if harbor or asset=="stars":preload("res://code/open_water.gd").dress(stage,harbor)
 	first_light.reset(harbor and get_parent().town)
 	harbor_surface.set_shader_parameter("harbor", harbor)
-	env.fog_light_color=Color("#586f86") if harbor else Color("#697f97")
-	env.fog_density = .011 if harbor else .0062
-	env.ambient_light_energy = .41 if harbor else .42 if crypt else .46 if vault else .53
-	env.ambient_light_color = Color("#8baad1") if harbor else Color("#92a6bc")
+	env.fog_light_color=Color("#5b6866") if harbor else Color("#697f97")
+	env.fog_density = .0075 if harbor else .0062
+	env.ambient_light_energy = .37 if harbor else .42 if crypt else .46 if vault else .53
+	env.ambient_light_color = Color("#a9b5b8") if harbor else Color("#92a6bc")
 	env.glow_intensity = .62 if harbor else .32
 	env.glow_bloom = .0 if harbor else .045
 	env.ssao_intensity = 2.2 if harbor else 1.4
@@ -195,12 +195,12 @@ func place(asset:String, actor_models:=PackedStringArray()):
 		stage.add_child(preload("res://code/harbor_mist.gd").new())
 		stage.add_child(preload("res://code/harbor_rowan.gd").new())
 		stage.add_child(preload("res://code/harbor_votives.gd").new())
-		env.volumetric_fog_density = .016
-		env.volumetric_fog_albedo = Color("#8ab9d4")
+		env.volumetric_fog_density = .0105
+		env.volumetric_fog_albedo = Color("#81928c")
 		env.volumetric_fog_length = 43.
-		env.volumetric_fog_anisotropy = .41
+		env.volumetric_fog_anisotropy = .34
 		env.volumetric_fog_ambient_inject = .12
-		window_light(Vector3(7,8,-6),Vector3(-.2,.3,1.3),Color("#98e3f7"),6.2)
+		window_light(Vector3(7,8,-6),Vector3(-.2,.3,1.3),Color("#ffe1ad"),6.2)
 	if crypt or vault:
 		env.volumetric_fog_density=.009 if vault else .012
 		env.volumetric_fog_albedo=Color("#96aebb")
@@ -213,12 +213,12 @@ func place(asset:String, actor_models:=PackedStringArray()):
 	if vault:
 		window_light(Vector3(-6,7,-8),Vector3(-1,0,0),Color("#a1c9d5"),5.4)
 		window_light(Vector3(5,7.6,-7.5),Vector3(3.4,0,-.2),Color("#c8d6cb"),6.2)
-	moon.rotation_degrees=Vector3(-32,141,0) if harbor else Vector3(-41,-51,0) if crypt else Vector3(-53,-32,0)
-	moon.light_color = Color("#b3d5ff") if harbor else Color("#d0e1fc")
-	moon.light_energy=1.89 if harbor else 1.5 if crypt else 1.41 if vault else 1.78
-	moon.light_volumetric_fog_energy=.64 if harbor else .26 if crypt else 1.0
-	sky_light.light_energy = 1.59 if harbor else 1.15
-	sky_light.light_color = Color("#c0ebe6") if harbor else Color("#b9d8e9")
+	moon.rotation_degrees=Vector3(-28,131,0) if harbor else Vector3(-41,-51,0) if crypt else Vector3(-53,-32,0)
+	moon.light_color = Color("#ffe3af") if harbor else Color("#d0e1fc")
+	moon.light_energy=2.06 if harbor else 1.5 if crypt else 1.41 if vault else 1.78
+	moon.light_volumetric_fog_energy=.39 if harbor else .26 if crypt else 1.0
+	sky_light.light_energy = 1.77 if harbor else 1.15
+	sky_light.light_color = Color("#fff0cf") if harbor else Color("#b9d8e9")
 	sky_light.light_volumetric_fog_energy=.0
 
 # A grazing key reveals the archivolts and the low bevels of the wet paving.

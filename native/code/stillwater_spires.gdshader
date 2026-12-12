@@ -114,6 +114,13 @@ void fragment() {
 		rough = .34;
 		weight = .09;
 	}
+	if (material_type<1.5) {
+		float chalk=dot(base,vec3(.26,.64,.10));
+		base=mix(base,chalk*mix(vec3(.73,.81,.75),vec3(1.27,1.08,.74),step(.5,material_type)),.81);
+		light*=vec3(1.25,.84,.42);
+	} else {
+		light=mix(light,vec3(1.62,.92,.35)*dot(light,vec3(.26,.64,.10)),.74);
+	}
 	NORMAL = hewn(VERTEX,n,uv,perturb*weight);
 	ALBEDO = OUTPUT_IS_SRGB ? pow(max(base,vec3(0.)),vec3(.4545)) : base;
 	EMISSION = light;

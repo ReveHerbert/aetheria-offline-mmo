@@ -183,7 +183,7 @@ func location_banner() -> void:
 	words.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	words.offset_left = 101.
 	words.offset_right = -20.
-	words.add_child(hud.label("Game Paused     /     Stillwater   7.0.2",16,false,SILVER))
+	words.add_child(hud.label("Game Paused     /     Stillwater   7.0.3",16,false,SILVER))
 	words.add_child(hud.label(title,32,true,IVORY))
 	words.add_child(hud.label(detail,17,false,PEWTER))
 	if not game.town and game.endless.active:
@@ -278,7 +278,7 @@ func action(parent: VBoxContainer, id: String, caption: String, callback: Callab
 	button.focus_mode = FOCUS_ALL
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	button.draw.connect(_command_mark.bind(button))
-	var normal:=Enamel.style(Enamel.JADE if primary else Color("#0f292fe5"), Enamel.BRASS if primary else Color("#466260"))
+	var normal:=Enamel.style(Enamel.JADE if primary else Color("#24241fe9"), Enamel.BRASS if primary else Color("#6c5a40"))
 	normal.content_margin_left = 41
 	button.add_theme_stylebox_override("normal",normal)
 	for state in ["hover","pressed"]:

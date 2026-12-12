@@ -53,6 +53,11 @@ vec3 winter_light(vec3 dir, vec2 co){
 	float bank=smoothstep(.49,.76,folds(vec2(co.x*6.,8.21)));
 	float cliffs=bank*(.12+rough)+.3*rough+tooth;
 	color=mix(color,vec3(.042,.083,.118)*(.66+rain*.6),(.2+.48*bank)*(1.-smoothstep(cliffs-.003,cliffs,dir.y)));
+	// Ivory breaks in a sky of smoked green, reflected by the sea.
+	float silver=dot(color,vec3(.21,.72,.07));
+	vec3 ember=mix(vec3(.33,.56,.58),vec3(1.21,.97,.61),smoothstep(.07,.38,silver));
+	ember+=vec3(.7,.31,.07)*falloff;
+	color=mix(color*vec3(.71,.81,.64),silver*ember,.8);
 	return color;
 }
 

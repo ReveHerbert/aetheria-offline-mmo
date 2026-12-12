@@ -1,10 +1,17 @@
-STILLWATER 7.0.2    /    LEVIATHAN RISING
+STILLWATER 7.0.3    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.2.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.3.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
+
+VÊPRES AU COLLÈGE
+
+Depuis le parvis, lève les yeux vers les coupoles de cuivre et le
+coquillage qui couronne la porte. La vue ARPG révèle les sept éventails
+d'or dans la pierre. Au large des raids, les clochers engloutis
+réapparaissent dans la brume.
 
 EXPLORER À LA MANETTE
 

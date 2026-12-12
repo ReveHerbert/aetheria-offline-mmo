@@ -8,11 +8,11 @@ const EAST:=29.4
 const COURT:=Plan.COURT
 const QUAY:=Vector3(12.1,0.,2.8)
 const RADIUS:=Plan.RADIUS
-const SHELL:=Color("#b1c7d7")
+const SHELL:=Color("#a69d87")
 const SILVER:=Color("#d4ddd9")
-const FOLD:=Color("#59768e")
-const NIGHT:=Color("#182b43")
-const SILL:=Color("#40576f")
+const FOLD:=Color("#685f52")
+const NIGHT:=Color("#1d2626")
+const SILL:=Color("#47463e")
 const LAMP:=Color("#ffeaca")
 const GLASS:=Color("#8fd8cf")
 const PEARL:=Vector3(-5.79,4.24,-6.97)
@@ -73,6 +73,22 @@ func _ready() -> void:
 	bridge.name="Crossing"
 	add_child(bridge)
 	add_child(preload("res://code/college_horizon.gd").new())
+	# The portal and distant arcade are outside the college's walkable disc.
+	for label in ["vesper_horizon","vesper_portal"]:
+		var stone:=MeshInstance3D.new()
+		stone.name="LanternDrums" if label=="vesper_horizon" else "ScallopFront"
+		stone.mesh=load("res://art/"+label+".res")
+		if label=="vesper_horizon":stone.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(stone)
+	for hand:float in [-1.,1.]:
+		var oil:=OmniLight3D.new()
+		oil.position=Vector3(hand*6.37,3.04,-15.99)
+		oil.light_color=Color("#ffb96b")
+		oil.light_energy=4.3
+		oil.omni_range=7.6
+		oil.light_specular=.7
+		oil.light_volumetric_fog_energy=.19
+		add_child(oil)
 	archive.add_child(preload("res://code/stillwater_spires.gd").new())
 	add_child(preload("res://code/college_lake.gd").new())
 	archive.add_child(preload("res://code/college_gardens.gd").new())
