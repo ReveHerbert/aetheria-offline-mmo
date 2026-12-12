@@ -1,6 +1,10 @@
-# Stillwater 7.0.3 · Leviathan Rising
+# Stillwater 7.0.4 · Leviathan Rising
 
 World of Wizard Gang is an offline Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
+
+## 4K UHD
+
+Choose **Esc → Graphics → 3D resolution → 4K UHD**. At 1920 × 1080 and 2560 × 1440 the game renders the 3D scene at 3840 × 2160 before downsampling. At 3840 × 2160 the game uses the full display resolution. The HUD stays at display density. The top banner gives the output size and the new row gives the 3D size. The game preserves aspect ratio, caps supersampling at 2× per axis and keeps higher resolutions at native scale. **Native** is the default. Free Flight keeps this choice for the current session only.
 
 ## Build and play
 
@@ -10,7 +14,7 @@ Open `native/project.godot` with Godot 4.7.2 and press F5. For a Windows build, 
 ./native/Build-Windows.ps1 -Godot "C:/path/to/Godot_v4.7.2-stable_win64_console.exe"
 ```
 
-Launch `Leviathan/Stillwater-7.0.3.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
+Launch `Leviathan/Stillwater-7.0.4.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
 
 [English controls](Leviathan/PLAY.txt) · [Guide en français](Leviathan/LIRE-MOI.txt)
 
@@ -261,7 +265,7 @@ Your first High Tide victory awards the **Tideglass Prism**. Press **I** in Lysm
 
 ## Graphics
 
-Open **Esc → Graphics** to see your GPU, window resolution and active render quality. **Automatic** chooses a profile at startup using system memory. **Balanced** uses a 2048-pixel directional shadow map and sky reflections. **High** uses 4096-pixel shadows, screen-space reflections and ambient occlusion. Both render the 3D world and interface at the window's native resolution. Changing quality takes effect immediately and saves with your Wizard. [Graphics panel](Previews/Native-Graphics-Settings.png)
+Open **Esc → Graphics** to see your GPU, window resolution and active render quality. **Automatic** chooses a profile at startup using system memory. **Balanced** uses a 2048-pixel directional shadow map and sky reflections. **High** uses 4096-pixel shadows, screen-space reflections and ambient occlusion. With Native selected, both render the world and interface at window resolution. Changing quality takes effect immediately and saves with your Wizard. [Graphics panel](Previews/Native-Graphics-Settings.png)
 
 The renderer uses Vulkan Forward+. Hardware ray tracing has a separate switch on supported devices. Ray tracing and RTX 4080 performance still require verification on compatible hardware.
 

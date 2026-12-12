@@ -43,8 +43,10 @@ try {
     Invoke-NocturneTest vespers vespers --free-flight
     $padId=[guid]::NewGuid().ToString('N')
     Invoke-NocturneTest pad_settings padcfg --study $padId
+    Invoke-NocturneTest uhd uhdcfg --study $padId
     $env:MODE_LEDGER_RELOAD='1'
     Invoke-NocturneTest pad_settings padcfg --study $padId
+    Invoke-NocturneTest uhd uhdcfg --study $padId
     $env:MODE_LEDGER_RELOAD='0'
     Invoke-NocturneTest personal personal
     Invoke-NocturneTest beastnames beastnames

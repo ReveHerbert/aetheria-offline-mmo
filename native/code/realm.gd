@@ -124,7 +124,7 @@ var crew:=preload("res://code/crew_tactics.gd").new()
 var quick_choices := [0,10]
 var payout_granted := false
 const Transmog = preload("res://code/transmog.gd")
-var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"tide_records":{},"passage_records":{},"rt":null,"ambient_occlusion":true,"graphics_mode":"auto","hud_scale":1,"hud_layout":{},"discoveries":{},"transmog":Transmog.sanitize({}),"school":Schools.ARCANE}
+var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"tide_records":{},"passage_records":{},"rt":null,"ambient_occlusion":true,"graphics_mode":"auto","render_uhd":false,"hud_scale":1,"hud_layout":{},"discoveries":{},"transmog":Transmog.sanitize({}),"school":Schools.ARCANE}
 var town=true
 var site=0
 var chamber=0
@@ -299,6 +299,8 @@ func load_profile():
 			season.xp+=mini(credit,season.MAX_XP-season.xp)
 			season.game=self
 			season._sync()
+		var uhd: Variant = file.get_value("wizard","render_uhd",false)
+		profile.render_uhd = uhd is bool and uhd
 		var saved_graphics: Variant = file.get_value("wizard","graphics_mode","auto")
 		profile.graphics_mode = saved_graphics if saved_graphics in graphics.MODES else "auto"
 		var saved_ao: Variant = file.get_value("wizard","ambient_occlusion",true)

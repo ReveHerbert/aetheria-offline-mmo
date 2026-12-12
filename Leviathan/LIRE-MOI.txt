@@ -1,10 +1,23 @@
-STILLWATER 7.0.3    /    LEVIATHAN RISING
+STILLWATER 7.0.4    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.3.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.4.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
+
+4K UHD
+
+Échap → Graphics → 3D resolution → 4K UHD. Le changement est immédiat.
+Sur un écran UHD en plein écran, la scène et l'interface s'affichent en
+3 840 × 2 160. En 1080p ou 1440p, le jeu calcule la scène en 4K puis
+la réduit à la taille de l'écran. Les textes gardent leur taille.
+Le bandeau indique la sortie, la ligne 3D resolution indique le rendu.
+
+Le jeu conserve les proportions en fenêtre et sur écran large. L'échelle
+est limitée à 2× par axe. Le mode Native reste le réglage de départ.
+Pour gagner en fluidité, reviens à Native. Le choix reste enregistré
+avec ton profil, sauf en vol libre.
 
 VÊPRES AU COLLÈGE
 

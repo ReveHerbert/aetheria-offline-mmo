@@ -2,8 +2,8 @@
 config_version=5
 
 [application]
-config/version="7.0.3"
-config/name="World of Wizard Gang 7.0.3  |  Leviathan Rising"
+config/version="7.0.4"
+config/name="World of Wizard Gang 7.0.4  |  Leviathan Rising"
 ; Continue the Moonwake 3.0 profile. The installed game and 2.0 stay separate.
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Stillwater Tidemarks 3 Study"

@@ -1,6 +1,8 @@
 extends RefCounted
 
 const MODES := ["auto", "balanced", "high", "ultra"]
+const UHD := Vector2i(3840, 2160)
+const MAX_SUPERSAMPLE := 2.0
 const MIB := 1048576
 const AUTO_HEADROOM := 2048 * MIB
 const SWAPCHAIN_SETTING := "rendering/rendering_device/vsync/swapchain_image_count"
@@ -33,6 +35,8 @@ func setup(realm) -> void:
 	forward_plus = RenderingServer.get_rendering_device() != null and RenderingServer.get_current_rendering_method() == "forward_plus"
 	automatic = choose_automatic(OS.get_memory_info(), RenderingServer.get_video_adapter_name(),
 			forward_plus and RenderingServer.get_current_rendering_driver_name() == "vulkan")
+	if not game.get_viewport().size_changed.is_connected(refresh_resolution):
+		game.get_viewport().size_changed.connect(refresh_resolution)
 	if game.profile.get("graphics_mode", "auto") not in MODES: game.profile.graphics_mode = "auto"
 	if not game.world.raytracing_changed.is_connected(refresh_effects):
 		game.world.raytracing_changed.connect(refresh_effects)
@@ -44,9 +48,43 @@ func select(mode: String) -> void:
 	apply()
 	game.save()
 
+# CanvasItems remain at display density. Only the world, spells and lighting
+# use this scale. Keep one uniform ratio, even on wider monitors and in windows.
+static func render_scale(output: Vector2i, uhd: bool) -> float:
+	if not uhd or output.x <= 0 or output.y <= 0: return 1.0
+	var fit := minf(float(UHD.x) / output.x, float(UHD.y) / output.y)
+	return clampf(fit, 1.0, MAX_SUPERSAMPLE)
+
+func select_resolution(uhd: bool) -> Error:
+	var previous: bool = game.profile.render_uhd
+	if uhd == previous: return OK
+	game.profile.render_uhd = uhd
+	var result: Error = game.save()
+	if result != OK:
+		game.profile.render_uhd = previous
+		return result
+	refresh_resolution()
+	return OK
+
+func refresh_resolution() -> void:
+	var view: Viewport = game.get_viewport()
+	var scale_factor := render_scale(game.get_window().size, game.profile.render_uhd)
+	var supersample := scale_factor > 1.0
+	# Supersampling replaces edge AA. Stacking 4x MSAA on top of a 4K
+	# offscreen buffer can cost more memory than the whole scene.
+	var msaa := Viewport.MSAA_DISABLED
+	if not supersample:
+		if active == "high": msaa = Viewport.MSAA_2X
+		if active == "ultra": msaa = Viewport.MSAA_4X
+	view.msaa_3d = msaa
+	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if active == "balanced" and not supersample else Viewport.SCREEN_SPACE_AA_DISABLED
+	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	view.scaling_3d_scale = scale_factor
+
 func apply() -> void:
 	var chosen: String = automatic if game.profile.graphics_mode == "auto" else game.profile.graphics_mode
 	if chosen == active:
+		refresh_resolution()
 		refresh_effects()
 		return
 	active = chosen
@@ -58,8 +96,8 @@ func apply() -> void:
 	view.anisotropic_filtering_level = Viewport.ANISOTROPY_16X
 	view.positional_shadow_atlas_size = local_shadow_size
 	view.texture_mipmap_bias = -.35 if ultra else (-.15 if high else 0.)
-	view.msaa_3d = Viewport.MSAA_4X if ultra else (Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED)
-	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if not high else Viewport.SCREEN_SPACE_AA_DISABLED
+	refresh_resolution()
+
 	var depth_16 := bool(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/16_bits", true))
 	RenderingServer.directional_shadow_atlas_set_size(shadow_size, depth_16)
 	var softness := RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM

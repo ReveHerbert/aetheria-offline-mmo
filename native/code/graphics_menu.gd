@@ -11,6 +11,9 @@ var detail: Label
 var device: Label
 var fullscreen: OptionButton
 var presentation: Label
+var resolution: OptionButton
+var render_detail: Label
+var write_failed := false
 var occlusion: Button
 var ao_detail: Label
 var tracing: Button
@@ -23,7 +26,7 @@ func setup(owner_hud) -> void:
 	game = hud.game
 	name = "GraphicsMenu"
 	size_flags_vertical = SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 12)
+	add_theme_constant_override("separation", 8)
 	var banner := PanelContainer.new()
 	banner.custom_minimum_size.y = 97
 	banner.clip_contents = true
@@ -98,6 +101,14 @@ func setup(owner_hud) -> void:
 	display.add_child(fullscreen)
 	presentation = hud.label("",16,false,PEWTER)
 	display.add_child(presentation)
+	var rendering := row("3D resolution")
+	resolution = picker("RenderResolution", ["Native", "4K UHD"])
+	resolution.item_selected.connect(change_resolution)
+	resolution.tooltip_text = "4K UHD targets 3840 × 2160. Smaller displays receive a supersampled image up to 2× per axis.\nHigher GPU load. Choose Native to restore display resolution."
+	if game.free_flight: resolution.tooltip_text += "\nFree Flight   ·   Session only"
+	rendering.add_child(resolution)
+	render_detail = hud.label("",16,false,PEWTER)
+	rendering.add_child(render_detail)
 	var ambient := row("Ambient occlusion")
 	occlusion = hud.button("",toggle_occlusion)
 	occlusion.name = "AmbientOcclusion"
@@ -166,6 +177,10 @@ func toggle_occlusion() -> void:
 	game.graphics.toggle_occlusion()
 	refresh()
 
+func change_resolution(index: int) -> void:
+	write_failed = game.graphics.select_resolution(index == 1) != OK
+	refresh()
+
 func change_display(index: int) -> void:
 	get_window().mode = Window.MODE_FULLSCREEN if index == 1 else Window.MODE_WINDOWED
 	refresh()
@@ -179,7 +194,18 @@ func refresh() -> void:
 	for i in presets.size(): presets[i].set_pressed_no_signal(game.graphics.MODES[i] == chosen)
 	var level: String = game.graphics.active.capitalize()
 	var view := get_viewport()
-	var aa := "FXAA"
+	var scale_3d := view.scaling_3d_scale
+	var pixels := Vector2i((Vector2(size_px) * scale_3d).round())
+	resolution.select(int(game.profile.render_uhd))
+	var method := "Native output"
+	if scale_3d > 1.0:
+		method = "Supersampled"
+		if scale_3d >= game.graphics.MAX_SUPERSAMPLE and pixels.x < game.graphics.UHD.x and pixels.y < game.graphics.UHD.y:
+			method = "2× window limit"
+	render_detail.text = "%d × %d   ·   %s" % [pixels.x, pixels.y, method]
+	if write_failed: render_detail.text = "Save failed   ·   Select again to retry"
+	render_detail.modulate = Color("#ffbd91") if write_failed else Color.WHITE
+	var aa := "SSAA" if scale_3d > 1.0 else "FXAA"
 	if view.msaa_3d == Viewport.MSAA_2X: aa = "2× MSAA"
 	if view.msaa_3d == Viewport.MSAA_4X: aa = "4× MSAA"
 	var filtering := 1 << int(view.anisotropic_filtering_level)
@@ -187,7 +213,7 @@ func refresh() -> void:
 	var env: Environment = game.world.environment_node.environment
 	detail.text = "Screen-space reflections" if env.ssr_enabled else "Sky reflections"
 	if game.world.raytracing_active(): detail.text = "Ray-traced reflections"
-	detail.text += "   ·   Native resolution"
+	if game.free_flight: detail.text += "   ·   Session only"
 	if chosen == "auto": detail.text += "   ·   Selected at startup"
 	fullscreen.select(1 if get_window().mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN] else 0)
 	presentation.text = "V-Sync on" if DisplayServer.window_get_vsync_mode() == DisplayServer.VSYNC_ENABLED else "V-Sync off"
