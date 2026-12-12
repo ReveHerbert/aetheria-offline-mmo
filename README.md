@@ -4,6 +4,14 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 
 ## Winterglass preview for Windows
 
+### The Pearl Beneath the Claw
+
+At the end of The Pearl Ossuary, a black pearl sits in the fossil skull. Stand beside it until the Mourner locks Breaking Shell onto the stone, then leave the circle. The fracture deals 120 damage and staggers the boss for 2.4 seconds. The pearl can break once per attempt. Read the boss frame for the moment to move. In Lysmer, press **J**, choose **The Pearl Ossuary** and expand **Mourner in Pearl** to study its opening.
+
+![The painted Mourner entry and opening attack in the game's Expedition Journal](Previews/Native-Mourner-Journal.png)
+
+[Watch the lure, dodge and counterattack with game audio](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/preview/winterglass/Previews/Native-Mourner-in-Pearl.mp4) · [The pearl under the claw](Previews/Native-Mourner-Strike.png) · [The broken setting](Previews/Native-Mourner-Fracture.png)
+
 ### The Leviathan Pavement
 
 Open the Expedition Journal with **J**. Choose any of the 18 destinations and click a boss’s name to read its opening attack before you enter. All 28 journal entries matched the opening attacks of their bosses in the native game. Choose **The Pearl Ossuary** to visit the procession road. An ancient leviathan lies beneath the processional road. Follow its ribs across the wet slate and listen for the hollow note of calcite underfoot. If a Reef Warden draws back its claw, use Mist Step to clear the strike.

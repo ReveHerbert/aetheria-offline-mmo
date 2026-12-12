@@ -3,6 +3,7 @@ extends VBoxContainer
 const MAP_ART = "res://art/expedition_journal.png"
 const GLASSWATER_ART = "res://art/glasswater_vault.png"
 const OSSUARY_ART = "res://art/pearl_ossuary.webp"
+const MOURNER_ART = "res://art/mourner_in_pearl.webp"
 const PassageRecord = preload("res://code/passage_record.gd")
 const EncounterScore = preload("res://code/encounter_score.gd")
 const PARCHMENT = Color("#dce1df")
@@ -25,6 +26,7 @@ var _enter := Button.new()
 var _tide_toggle := CheckButton.new()
 var _tide_hint: Label
 var _art := TextureRect.new()
+var _mourner_portrait: Texture2D
 var _hero := PanelContainer.new()
 var _destination: Label
 var _kind: Label
@@ -336,7 +338,10 @@ func _opening_response(kind: String, boss: String) -> String:
 			if boss == "Vaelora, Last of the Stars":
 				return "Bait the breath, sidestep it, then use Chain Lightning (4) on the exposed Rimeheart."
 			return "Move sideways out of the breath path before the dragon exhales."
-		"claw": return "Leave the circle before the claw lands. Mist Step (Space) can carry you clear."
+		"claw":
+			if boss == "Mourner in Pearl":
+				return "Bait the claw onto the pearl in the fossil skull. Leave the circle with Mist Step (Space) to break the pearl and stagger the Mourner."
+			return "Leave the circle before the claw lands. Mist Step (Space) can carry you clear."
 		"bell": return "Hold the inner refuge or move beyond the outer rim before the bell sounds."
 		"tide": return "Move into the gap and hold your position as the wave passes."
 		"undertow":
@@ -371,6 +376,9 @@ func _boss_row(row: Control, id: int, chamber: int, room: Dictionary) -> Button:
 	button.toggled.connect(func(opened: bool):
 		note.visible = opened
 		button.text = ("−   " if opened else "+   ")+String(room.name)
+		if selected_id == 6 and id == 6 and room.name == "Mourner in Pearl" and button.is_inside_tree():
+			if opened and _mourner_portrait == null: _mourner_portrait = load(MOURNER_ART)
+			_art.texture = _mourner_portrait if opened else load(OSSUARY_ART)
 		if opened: _reveal_brief(note)
 	)
 	return button

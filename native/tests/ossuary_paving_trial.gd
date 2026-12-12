@@ -1,6 +1,7 @@
 extends RefCounted
 
 const JOURNAL_ART := "res://art/pearl_ossuary.webp"
+const MOURNER_ART := "res://art/mourner_in_pearl.webp"
 const PAVING_ART := "res://art/paving.webp"
 const FOSSIL := preload("res://code/leviathan_fossil.gd")
 
@@ -33,6 +34,8 @@ func enter_from_journal() -> bool:
 	var presented: bool = journal.selected_id == 6 and picture != null and picture.resource_path == JOURNAL_ART and thumb != null and thumb.atlas == picture
 	trial.check(presented and "Breaking Shell" in journal._lore.text, "The selected Pearl Ossuary has its own painting, matching thumbnail and attack briefing")
 	report["journal_art"] = presented
+	trial.check(journal._mourner_portrait == null,"Browsing destinations leaves the boss painting unloaded until its first disclosure")
+	await trial.snap("Fossil-Journal")
 	var boss := journal.find_child("BossChamber3",true,false) as Button
 	var note := journal.find_child("OpeningBrief3",true,false) as Control
 	if boss == null or note == null:
@@ -43,9 +46,13 @@ func enter_from_journal() -> bool:
 			"Tab from the selected destination reaches the collapsed boss briefing")
 	input.press_key(KEY_ENTER)
 	await input.settle()
+	var portrait: Texture2D = journal._art.texture
+	var correct_portrait := portrait != null and portrait.resource_path == MOURNER_ART and portrait != picture
+	trial.check(correct_portrait and thumb.atlas == picture and journal._destination.text == game.routes[6].name,
+			"Opening the Mourner changes the banner while retaining the Ossuary name and location thumbnail")
 	input.press_key(KEY_ENTER)
-	trial.check(not note.visible and boss.has_focus() and not boss.button_pressed,
-			"Activating the boss again folds the briefing without losing keyboard focus")
+	trial.check(not note.visible and boss.has_focus() and not boss.button_pressed and journal._art.texture == picture,
+			"Activating the boss again restores the location painting and retains keyboard focus")
 	input.press_key(KEY_ENTER)
 	await input.settle()
 	await input.settle()
@@ -56,7 +63,10 @@ func enter_from_journal() -> bool:
 	var legible: bool = shown and clip.encloses(attack.get_global_rect()) and clip.encloses(answer.get_global_rect())
 	trial.check(legible,"The opening attack and the Wizard's response fit inside the journal before entering")
 	report["journal_opening"] = {"boss":"Mourner in Pearl","attack":attack.text,"response":answer.text,"in_view":legible}
-	await trial.snap("Fossil-Journal")
+	trial.check(correct_portrait and journal._art.texture == portrait and not journal.selected_high_tide and "HIGH TIDE" not in journal._kind.text,
+			"Reopening the briefing restores the boss painting and retains Standard difficulty")
+	report["journal_portrait"] = correct_portrait
+	if "--paving-qa" in OS.get_cmdline_user_args(): await trial.snap("Mourner-Journal")
 	input.press_key(KEY_TAB,true)
 	trial.check(list.has_focus() and journal.selected_id == 6 and note.visible,
 			"Shift and Tab returns to the selected destination without dismissing the open boss briefing")
@@ -66,22 +76,51 @@ func enter_from_journal() -> bool:
 	if neighbor == null:
 		trial.check(false,"The neighboring dungeon has its own boss briefing")
 		return false
-	trial.check(journal.selected_id == 5 and journal._art.texture != picture and not neighbor.visible,
+	var neighbor_art: Texture2D = journal._art.texture
+	trial.check(journal.selected_id == 5 and neighbor_art != picture and neighbor_art != portrait and not neighbor.visible,
 			"The neighboring dungeon restores its own banner and a folded briefing")
 	input.press_key(KEY_TAB)
 	input.press_key(KEY_ENTER)
 	await input.settle()
-	trial.check(neighbor.visible and "White Breath" in neighbor.get_node("OpeningAttack").text and "Move sideways" in neighbor.get_node("WizardResponse").text,
+	trial.check(neighbor.visible and journal._art.texture == neighbor_art and "White Breath" in neighbor.get_node("OpeningAttack").text and "Move sideways" in neighbor.get_node("WizardResponse").text,
 			"The Ash Vicar shows the breath and its lateral dodge after switching destinations")
 	input.press_key(KEY_TAB,true)
 	input.press_key(KEY_DOWN)
 	await input.settle()
 	var returned := journal.find_child("OpeningBrief3",true,false) as Control
-	trial.check(journal.selected_id == 6 and is_instance_valid(returned) and not returned.visible,
+	trial.check(journal.selected_id == 6 and journal._art.texture == picture and is_instance_valid(returned) and not returned.visible,
 			"Returning to the Ossuary restores its folded room list")
+	await check_portrait_mode(journal,modal,picture,portrait)
 	if not input.click_control(modal, "EnterExpedition"): return false
 	await input.settle()
 	return not game.town and game.site == 6 and game.chamber == 0 and game.companions.size() == 4
+
+func check_portrait_mode(journal,modal: Control,location: Texture2D,portrait: Texture2D) -> void:
+	# Exercise the unlocked difficulty in memory, then return to the original profile before entry.
+	var original: Dictionary = game.profile.clears
+	game.profile.clears = original.duplicate()
+	game.profile.clears["6"] = 1
+	journal.select_destination(6)
+	await input.settle()
+	journal._list.grab_focus()
+	input.press_key(KEY_TAB)
+	input.press_key(KEY_ENTER)
+	await input.settle()
+	input.click_control(modal,"HighTideToggle")
+	await input.settle()
+	trial.check(journal.selected_high_tide and "HIGH TIDE" in journal._kind.text and journal._art.texture == portrait,
+			"The open boss painting remains paired with the selected High Tide difficulty")
+	input.click_control(modal,"RaidTab")
+	await input.settle()
+	trial.check(journal.selected_id >= 10 and journal._art.texture != portrait and "RAID" in journal._kind.text and not journal.selected_high_tide,
+			"Switching to raids restores the raid artwork and Standard mode")
+	input.click_control(modal,"DungeonTab")
+	await input.settle()
+	trial.check(journal.selected_id == 6 and journal._art.texture == location and not journal.selected_high_tide and "HIGH TIDE" not in journal._kind.text,
+			"Returning to the remembered dungeon restores the Ossuary location painting and Standard mode")
+	game.profile.clears = original
+	journal.select_destination(6)
+	await input.settle()
 
 func inspect_floor(floor_piece: MeshInstance3D, fossil: MeshInstance3D) -> void:
 	trial.check(floor_piece.mesh != null and fossil.mesh != null and floor_piece.is_visible_in_tree() and fossil.is_visible_in_tree(),

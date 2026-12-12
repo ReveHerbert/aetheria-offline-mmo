@@ -78,6 +78,34 @@ static func draw_response(hud, card: Dictionary) -> void:
 	var tint := BRONZE if card.threat else GLACIER
 	plate(hud, 69., 124., tint.darkened(.43))
 	die(hud,Vector2(-122,85),EncounterScore.KINDS.find_key(card.kind),tint)
+	draw_cast_details(hud, card, tint)
+
+static func draw_mourner(hud, card: Dictionary) -> void:
+	var tint := SILVER
+	if card.state == "strike":
+		tint = BRONZE if card.threat else GLACIER
+	elif card.state == "stagger" or card.primed:
+		tint = GLACIER
+	plate(hud,69.,124.,tint.darkened(.43))
+	var center := Vector2(-122,85)
+	var split: bool = card.state == "stagger"
+	# The black pearl rests in a silver setting. Its two halves separate on impact.
+	for side: float in [-1.,1.]:
+		var origin := center + Vector2(3.1*side if split else 0.,1.3 if split and side>0. else 0.)
+		var rim := PackedVector2Array([origin+Vector2(0,-7),origin+Vector2(4.5*side,-6),
+			origin+Vector2(7*side,-2),origin+Vector2(7*side,2),origin+Vector2(4*side,5.5),origin+Vector2(0,6.6)])
+		var silhouette := rim.duplicate()
+		if split: silhouette.append_array(PackedVector2Array([origin+Vector2(1.9,-1),origin+Vector2(-.9,-2)]))
+		hud.draw_colored_polygon(silhouette,Color("#41545d") if side<0. else Color("#263840"))
+		hud.draw_polyline(rim,tint,1.3,true)
+		if split:
+			hud.draw_polyline(PackedVector2Array([rim[-1],origin+Vector2(1.9,-1),origin+Vector2(-.9,-2),rim[0]]), IVORY,1.,true)
+		hud.draw_polyline(PackedVector2Array([center+Vector2(10*side,2),center+Vector2(7*side,8),center+Vector2(2*side,10)]),STEEL,1.5,true)
+	if not split:
+		hud.draw_line(center+Vector2(-4,-2),center+Vector2(-1,-5),IVORY,1.4,true)
+	draw_cast_details(hud,card,tint)
+
+static func draw_cast_details(hud, card: Dictionary, tint: Color) -> void:
 	hud.lettering(hud.title_font, Vector2(-101,91), 170., card.name, 17, IVORY)
 	hud.lettering(hud.body_font, Vector2(76,91), 52., time_text(card.seconds), 17, tint, HORIZONTAL_ALIGNMENT_RIGHT)
 	var rail := Rect2(-128.,98.,256.,3.)
@@ -86,4 +114,4 @@ static func draw_response(hud, card: Dictionary) -> void:
 	if width > 0.:
 		hud.draw_rect(Rect2(rail.position,Vector2(width,rail.size.y)),tint.darkened(.18))
 		hud.draw_line(rail.position,rail.position+Vector2(width,0),tint,1.)
-	hud.lettering(hud.body_font,Vector2(-132,119),264.,card.hint,16,IVORY if card.threat else GLACIER,HORIZONTAL_ALIGNMENT_CENTER)
+	hud.lettering(hud.body_font,Vector2(-132,119),264.,card.hint,16,IVORY if card.threat else tint,HORIZONTAL_ALIGNMENT_CENTER)

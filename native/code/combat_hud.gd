@@ -37,6 +37,7 @@ var boss = {}
 var active_tell = {}
 var forecast_card: Dictionary = {}
 var response_card: Dictionary = {}
+var mourner_card: Dictionary = {}
 var encounter_panel: StringName = &""
 var score_display: StringName:
 	get:
@@ -307,12 +308,14 @@ func refresh():
 func refresh_encounter_panel() -> void:
 	forecast_card = {}
 	response_card = {}
+	mourner_card = {}
 	encounter_panel = &""
 	if boss.is_empty():
 		return
 	if boss.has("node"):
 		forecast_card = game.encounter_forecast(boss)
 		response_card = game.encounter_response(boss)
+		mourner_card = game.mourner_cue(boss)
 	if not bell_card.is_empty():
 		encounter_panel = &"bell"
 	elif not watchfire_card.is_empty() and (watchfire_card.state == "warning" or active_tell.is_empty() and response_card.is_empty()):
@@ -321,6 +324,8 @@ func refresh_encounter_panel() -> void:
 		encounter_panel = &"rime"
 	elif boss.get("velis", false) and (boss.get("exposed_until", 0.) > game.clock or active_tell.get("kind", "") == "pearl_gaze"):
 		encounter_panel = &"pearl"
+	elif not mourner_card.is_empty():
+		encounter_panel = &"mourner"
 	elif not response_card.is_empty():
 		encounter_panel = &"response"
 	elif not forecast_card.is_empty():
@@ -461,6 +466,7 @@ func draw_boss():
 		&"watchfire": draw_watchfire_cast()
 		&"rime": draw_rime_cast()
 		&"pearl": draw_pearl_cast(boss.get("exposed_until", 0.) - game.clock)
+		&"mourner": EncounterStrip.draw_mourner(self, mourner_card)
 		&"forecast": EncounterStrip.draw_forecast(self, forecast_card)
 		&"response": EncounterStrip.draw_response(self, response_card)
 	draw_set_transform(Vector2.ZERO)

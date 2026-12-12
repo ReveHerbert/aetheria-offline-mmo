@@ -15,6 +15,8 @@ const PassageRecord = preload("res://code/passage_record.gd")
 const AurelFlight = preload("res://code/aurel_flight.gd")
 const EncounterScore = preload("res://code/encounter_score.gd")
 const LeviathanFossil = preload("res://code/leviathan_fossil.gd")
+const MournerEncounter = preload("res://code/mourner_encounter.gd")
+const OssuaryPearl = preload("res://code/ossuary_pearl.gd")
 const ORGAN_PITCHES = {"U":1.0, "K":1.12246, "F":1.33484, "X":1.49831, "T":2.0}
 const ITHREN_HEALTH := 3200.
 const CHORD_MANA := 18.
@@ -37,6 +39,7 @@ const NAMES = ["Aveline","Corven","Miriel","Theon","Isolde","Silas","Lirien","Ed
 const ROLES = ["Warden","Mender","Evoker","Invoker"]
 const MAPS = ["belfry","frost","stars","lysmer","reef","eclipse"]
 const FIRST_TOLL_RADIUS = 4.2
+const GROUND_STRIKE_RADIUS := 2.
 const RETURN_TOLL_INNER = 3.2
 const RETURN_TOLL_RADIUS = 6.65
 const FIRST_TOLL_TIME = 1.4
@@ -98,6 +101,7 @@ var rime_voice: AudioStreamPlayer
 var organ_voice: AudioStreamPlayer
 var tidal_organ
 var ossuary_fossil: LeviathanFossil
+var mourner_pearl: OssuaryPearl
 var bolts=[]
 var meteors=[]
 var chain_casts: Array[Dictionary] = []
@@ -284,6 +288,9 @@ func encounter_forecast(boss: Dictionary) -> Dictionary:
 func encounter_response(boss: Dictionary) -> Dictionary:
 	return EncounterScore.response(self, boss) if current_score_boss(boss) else {}
 
+func mourner_cue(boss: Dictionary) -> Dictionary:
+	return MournerEncounter.cue(self, boss)
+
 func hide_score_marks(source_boss: Dictionary = {}) -> void:
 	for h in hazards:
 		if h.has("score_mark") and (source_boss.is_empty() or is_same(h.e, source_boss)) and is_instance_valid(h.marker):
@@ -297,6 +304,7 @@ func silence_organ() -> void:
 	if is_instance_valid(tidal_organ):tidal_organ.silence()
 
 func reset_stage(asset, actor_models:=PackedStringArray()):
+	mourner_pearl = null
 	ossuary_fossil = null
 	silence_organ()
 	tidal_organ = null
@@ -369,6 +377,7 @@ func enter_room():
 	var glasswater_vault = site == 1 and r.get("name","") == "Velis, Unblinking"
 	var wyrm_landing = site == 2 and chamber == route().rooms.size()-1 and r.get("name","") == "Harrow of the Stair"
 	var choir_court: bool = site == 3 and chamber == route().rooms.size()-1 and r.get("name","") == "Ithren of the Choir"
+	var mourner_room: bool = site == 6 and chamber == route().rooms.size()-1 and r.get("name","") == "Mourner in Pearl"
 	var stage_asset: String = MAPS[int(r.map)]
 	if bell_crypt:stage_asset="bellcrypt"
 	elif glasswater_vault:stage_asset="glassvault"
@@ -395,6 +404,11 @@ func enter_room():
 		ossuary_fossil.chamber_index = chamber
 		world.stage.add_child(ossuary_fossil)
 		world.stage.add_child(preload("res://code/ossuary_reliquaries.gd").new())
+		if mourner_room:
+			mourner_pearl = OssuaryPearl.new()
+			mourner_pearl.name = "OssuaryPearl"
+			mourner_pearl.position = Vector3(-3.52,0.,-.7)
+			ossuary_fossil.add_child(mourner_pearl)
 	if choir_court:
 		tidal_organ = load("res://code/tidal_organ.gd").new()
 		world.stage.add_child(tidal_organ)
@@ -409,6 +423,10 @@ func enter_room():
 		var asset: String = enemy_models[i]
 		var a=actor(asset,Vector3(4.4+i%2*2.7,0,-1.4+(i/2)*2.5),tag)
 		a.node.scale=Vector3.ONE*(1.55 if is_boss and asset.begins_with("beast") else 1.0)
+		if mourner_room and is_boss and kind == "C":
+			# The baked Thorax pivot also drives the original shell (Joint47).
+			var thorax: Node3D = a.figure.get_node("Joint0/Joint1/Joint2")
+			thorax.add_child(preload("res://code/mourner_mantle.gd").new())
 		a.pick_meshes=a.figure.find_children("*","MeshInstance3D",true,false)
 		a.plate_height=0.0
 		for part:MeshInstance3D in a.pick_meshes:
@@ -430,6 +448,10 @@ func enter_room():
 		if a.vaelora:RimeEncounter.setup(a)
 		a.shatter_sigil = null
 		a.boss=is_boss;a.kind=kind;a.phase=0;a.cycle=0;a.mark=0.;a.frozen=0.;a.wait=.9+.46*i
+		if mourner_room and is_boss and kind == "C":
+			a.mourner = true
+			a.mourner_stagger_until = 0.
+			a.wait = MournerEncounter.OPENING
 		a.max_hp=(3900. if site==17 else 1950. if site>=10 else 935.) if is_boss else (220.+12.*site)
 		if a.bell_diver: a.max_hp = BELL_DIVER_HEALTH
 		if a.ithren:
@@ -609,6 +631,8 @@ func _physics_process(dt):
 	if not is_instance_valid(player):return
 	# Held encounter sounds follow the paused cast clock.
 	var paused: bool = hud.page != ""
+	if is_instance_valid(mourner_pearl):
+		mourner_pearl.set_paused(paused)
 	watchfire.set_paused(paused)
 	if is_instance_valid(pearl_voice) and pearl_voice.stream_paused != paused:
 		pearl_voice.stream_paused = paused
@@ -621,6 +645,8 @@ func _physics_process(dt):
 		cancel_revive()
 		primary_keys.clear();held_basic=false;input_mouse=false;return
 	clock+=dt;magic.advance(dt)
+	if is_instance_valid(mourner_pearl) and hp > 0. and not run_finished:
+		mourner_pearl.advance(dt)
 	for i in range(1,cooldowns.size()):cooldowns[i]=maxf(0,cooldowns[i]-dt)
 	invulnerable=maxf(0,invulnerable-dt);cast_time=maxf(0,cast_time-dt)
 	var direction=Vector3(int(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),0,int(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-int(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
@@ -829,6 +855,8 @@ func hit(enemy,n):
 		if enemy.boss:
 			hide_score_marks(enemy)
 			if is_instance_valid(tidal_organ):silence_organ()
+			if enemy.get("mourner", false) and is_instance_valid(mourner_pearl) and not mourner_pearl.spent:
+				mourner_pearl.set_state(&"idle")
 		if is_same(focus_order.target,enemy):focus_order.clear()
 		if is_same(selected_enemy,enemy):selected_enemy={}
 		if enemy.shatter_sigil!=null:release_shatter_sigil(enemy)
@@ -851,6 +879,8 @@ func damage_player(amount: float) -> void:
 	hp = maxf(0., hp - amount)
 	if hp == 0.:
 		hide_score_marks()
+		if is_instance_valid(mourner_pearl) and not mourner_pearl.spent:
+			mourner_pearl.set_state(&"idle")
 		silence_organ()
 		focus_order.clear()
 		watchfire.cancel()
@@ -944,6 +974,7 @@ func advance_revive(dt: float) -> void:
 	hud.toast("%s is back on their feet." % ally.tag, 1.6)
 
 func telegraph(e):
+	if e.get("mourner_stagger_until", 0.) > clock: return
 	var code := EncounterScore.next_code(self, e)
 	e.cycle = EncounterScore.score_index(e) + 1
 	if e.velis:
@@ -966,7 +997,7 @@ func telegraph(e):
 	var point:Vector3=player.position
 	var direction:Vector3=e.node.position.direction_to(point)
 	if direction.length_squared()<.1:direction=Vector3.FORWARD
-	var radius=1.65 if kind=="breath" else 3.45 if kind=="bell" else 1.72 if kind=="tide" else 2.0
+	var radius=1.65 if kind=="breath" else 3.45 if kind=="bell" else 1.72 if kind=="tide" else GROUND_STRIKE_RADIUS
 	if kind=="breath":point=e.node.position;face(e.node,direction);animate(e.figure,"breath")
 	elif kind=="tide":point=Vector3(player.position.x,0,-5.7)
 	elif kind=="bell":point=e.node.position
@@ -987,7 +1018,10 @@ func telegraph(e):
 		chord = {"eligible":false, "all_clear":true, "remaining":centers.size()}
 	for center in centers:
 		var hazard={"kind":kind,"pos":center,"aim":direction,"r":radius,"left":duration,"max":duration,"e":e,"struck":[]}
-		if kind == "claw" and not e.boss and e.kind == "C":
+		var mourner_claw: bool = kind == "claw" and e.get("mourner", false) and is_instance_valid(mourner_pearl)
+		if mourner_claw:
+			MournerEncounter.lock_strike(self, hazard)
+		if kind == "claw" and e.kind == "C" and (not e.boss or mourner_claw):
 			face(e.node, direction)
 			var pincers: AnimationPlayer = e.figure.get_node("Animator")
 			pincers.play("cast", 0.0)
@@ -1208,6 +1242,8 @@ func hazards_step(dt):
 		else:
 			hurt(point,28,EncounterScore.covers.bind(self,h))
 			magic.ring(point,r,Color("#cf927e"),.26)
+			if h.has("mourner_pearl"):
+				MournerEncounter.resolve(self, h)
 		if h.has("chord"):resolve_chord_strike(h)
 		if h.has("score_mark") and is_instance_valid(h.marker):h.marker.hide()
 		hazards.remove_at(i)
@@ -1378,7 +1414,7 @@ func fight(dt):
 			e.phase=0
 			for threshold in boss_phase_thresholds():
 				if e.hp<e.max_hp*threshold:e.phase+=1
-		if e.cast<=0 and e.frozen<=0 and not e.sounding:
+		if e.cast<=0 and e.frozen<=0 and not e.sounding and e.get("mourner_stagger_until", 0.) <= clock:
 			var target=companions[0].node.position if companions[0].hp>0 and e.cycle%3!=1 else player.position
 			var reach := 4.1 if e.vaelora else 2.9
 			var goal=e.node.position if e.node.position.distance_to(target)<reach else target
