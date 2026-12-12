@@ -1,10 +1,6 @@
 extends Control
 
 const Enamel=preload("res://code/mariner_ui.gd")
-const Portraits = preload("res://code/wizard_portraits.gd")
-const MOUNTS = "res://art/abyss.webp"
-const JOURNAL = "res://art/expedition_journal.png"
-const FOCUS_ART = "res://art/arcane_foci.png"
 const INK = Enamel.INK
 const EDGE = Enamel.BRASS
 const HIGHLIGHT = Enamel.LIGHT
@@ -36,6 +32,15 @@ var _place_size:=22
 var _place:=PackedStringArray(["",""])
 var portals:=Button.new()
 var station:=Button.new()
+var commands:=Button.new()
+var pinned:=false
+var _hold:=0.
+var _fade:=0.
+var _practice:=0.
+var _last_alpha:=-1.
+var _over_edge:=false
+var _pointer:=Vector2.INF
+var _dragging:=false
 
 func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
 	game = realm
@@ -79,22 +84,27 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
 	for item in items:
 		item.offset_left-=dock_width*.5
 		item.offset_right-=dock_width*.5
-	items[0].region=Rect2(312,10,295,295)
+	add_child(commands)
+	commands.name="Commands"
+	commands.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	commands.offset_left=26.
+	commands.offset_right=194.
+	commands.offset_top=-69.
+	commands.offset_bottom=-23.
+	commands.tooltip_text="Tab   ·   Show spells, waves, dungeons and equipment"
+	commands.pressed.connect(toggle_commands)
+	_lettering(commands,HORIZONTAL_ALIGNMENT_LEFT)
+	commands.text="Tab    ·    Commands"
 	for button:Button in [portals,station]:
 		add_child(button)
 		button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		button.offset_left=-256.
 		button.offset_right=-24.
-		button.offset_top=83. if button==portals else 120.
-		button.offset_bottom=button.offset_top+33.
-		button.add_theme_font_override("font",body)
-		button.add_theme_font_size_override("font_size",17)
-		button.add_theme_color_override("font_color",PAPER)
-		button.focus_mode=Control.FOCUS_NONE
-		button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-		Enamel.skin(button,false,3.)
+		button.offset_top=24. if button==portals else 60.
+		button.offset_bottom=button.offset_top+34.
+		_lettering(button,HORIZONTAL_ALIGNMENT_RIGHT)
 	portals.name="Portals"
-	portals.text="Portals     "+game.key_label(KEY_P)
+	portals.text="Portals    ·    "+game.key_label(KEY_P)
 	portals.pressed.connect(select_page.bind("portals"))
 	station.name="Interact"
 	station.pressed.connect(func():game.gates.interact(game))
@@ -111,6 +121,75 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
 		key.pressed.connect(game.cast.bind(i+1,true))
 		add_child(key)
 		spell_keys.append(key)
+
+func _lettering(button:Button,align:HorizontalAlignment)->void:
+	button.focus_mode=Control.FOCUS_NONE
+	button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	button.alignment=align
+	button.add_theme_font_override("font",body)
+	button.add_theme_font_size_override("font_size",18)
+	button.add_theme_color_override("font_color",PAPER)
+	button.add_theme_color_override("font_hover_color",HIGHLIGHT)
+	button.add_theme_color_override("font_pressed_color",Enamel.FOAM)
+	button.add_theme_color_override("font_outline_color",Color("#030912df"))
+	button.add_theme_constant_override("outline_size",4)
+	for state in ["normal","hover","pressed","disabled"]:
+		button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+
+func toggle_commands()->void:
+	pinned=not pinned
+	_hold=0.
+	commands.text="Tab    ·    Close" if pinned else "Tab    ·    Commands"
+	# Mouse users can pin the shelf, move to any command, then release
+	# it without affecting their camera or the selection in the journal.
+	queue_redraw()
+
+func _present(amount:float)->void:
+	if is_equal_approx(_last_alpha,amount):return
+	_last_alpha=amount
+	var row:HBoxContainer=$QuickPlay
+	row.visible=amount>0.
+	row.modulate.a=amount
+	for item in items:
+		item.visible=amount>0.
+		item.modulate.a=amount
+	queue_redraw()
+
+# Follow the actual viewport event. Desktop coordinates differ from the
+# canvas with letterboxing or display scaling. Never consume a world drag.
+func _input(event:InputEvent)->void:
+	if not event is InputEventMouse:return
+	_dragging=(event.button_mask&(MOUSE_BUTTON_MASK_LEFT|MOUSE_BUTTON_MASK_RIGHT))!=0
+	if not is_visible_in_tree() or Input.mouse_mode!=Input.MOUSE_MODE_VISIBLE:
+		_pointer=Vector2.INF
+		return
+	_pointer=get_global_transform_with_canvas().affine_inverse()*event.position
+
+func _explore(dt:float)->void:
+	var cursor:=_pointer if _pointer.is_finite() else get_local_mouse_position()
+	var free:=Input.mouse_mode==Input.MOUSE_MODE_VISIBLE
+	var at_foot:bool=free and cursor.y>=size.y-119. and cursor.y<=size.y and absf(cursor.x-size.x*.5)<$QuickPlay.size.x*.5+14.
+	var at_corner:=free and not _dragging and Rect2(7,12,292,222).has_point(cursor)
+	# The lowest clear strip unfolds the shelf on approach. A camera
+	# drag across the screen never pulls a menu into the shot.
+	var edge:bool=at_foot and cursor.y>=size.y-22. and not _dragging
+	if edge and not _over_edge:_hold=1.25
+	_over_edge=edge
+	if at_foot and _hold>0.:_hold=1.25
+	else:_hold=maxf(0.,_hold-dt)
+	var reveal:=pinned or _hold>0.
+	_fade=move_toward(_fade,1. if reveal else 0.,dt*(6. if reveal else 4.5))
+	_present(smoothstep(0.,1.,_fade))
+	var spellbook:=at_corner or reveal
+	for key in spell_keys:
+		if game.social_magic.ready[key.number]>game.clock:spellbook=true
+	var next:=move_toward(_practice,1. if spellbook else 0.,dt*6.)
+	if next!=_practice:
+		_practice=next
+		queue_redraw()
+	var portrait:bool=game.world.distance<(3. if game.world.mmo else 10.)
+	var hot:=at_corner or (free and cursor.x>size.x-275. and cursor.y<112.) or commands.is_hovered()
+	modulate.a=move_toward(modulate.a,0. if portrait and not hot and not reveal else 1.,dt*5.)
 
 class HubKey extends BaseButton:
 	var art:Texture2D
@@ -144,9 +223,8 @@ func _shortcuts() -> void:
 	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(row)
 	row.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	var links_width:=maxf(dock_width,1010.)
-	row.offset_left=-links_width*.5
-	row.offset_right=links_width*.5
+	_fit_links()
+	resized.connect(_fit_links)
 	row.offset_top=-108.
 	row.offset_bottom=-75.
 	row.add_theme_constant_override("separation",0)
@@ -184,6 +262,11 @@ func _shortcuts() -> void:
 		row.add_child(link)
 	_sync_quick_keys()
 
+func _fit_links()->void:
+	var links_width:=clampf(size.x*.89,1010.,1280.)
+	$QuickPlay.offset_left=-links_width*.5
+	$QuickPlay.offset_right=links_width*.5
+
 func _sync_quick_keys() -> void:
 	var shoulder:bool=game.world.mmo
 	if displayed_mmo==int(shoulder):return
@@ -193,15 +276,16 @@ func _sync_quick_keys() -> void:
 	$QuickPlay/QuickRaid.text="Raid    "+prefix+game.key_label(KEY_E)
 	queue_redraw()
 
-func refresh():
-	if not game.town:
-		if items[0].art != null:
-			for item in items:
-				item.art = null
-				item.queue_redraw()
-			wizard_look = -1
+func refresh(dt:=0.):
+	if not game.town or not visible:
+		if pinned:toggle_commands()
+		_pointer=Vector2.INF
+		_over_edge=false
+		_hold=0.
+		_fade=0.
+		_practice=0.
+		_present(0.)
 		return
-	if not visible: return
 	_sync_quick_keys()
 	var location:int=game.gates.where(game)
 	if district!=location or _last_wing!=game.gates.wing:
@@ -212,22 +296,11 @@ func refresh():
 		queue_redraw()
 	var action:String=game.gates.action(game)
 	station.visible=not action.is_empty()
-	if station.visible:station.text=action+"     "+game.key_label(KEY_F)
+	if station.visible:station.text=action+"    ·    "+game.key_label(KEY_F)
 	portals.disabled=game.gates.pending>=0
 	var link:Button=$QuickPlay/College
 	link.text=("Quay    " if location in [0,2] else "College    ")+game.key_label(KEY_L)
-	# Let the portrait frame clear when the player zooms in. Moving the
-	# pointer toward the controls brings them back before the first click.
-	var portrait: bool = game.world.distance < (3. if game.world.mmo else 10.)
-	var pointer:=get_local_mouse_position()
-	var at_dock := pointer.y >= size.y - 122. or (pointer.x>size.x-275. and pointer.y<175.) or (pointer.x<283. and pointer.y<(231. if game.riding else 196.))
-	var target_alpha := .0 if portrait and not at_dock else 1.
-	modulate.a = move_toward(modulate.a, target_alpha, get_physics_process_delta_time()*5.)
-	if items[0].art == null:
-		items[0].art = load(JOURNAL)
-		items[1].art = Portraits.ATLAS
-		items[2].art = load(FOCUS_ART)
-		items[3].art = load(MOUNTS)
+	_explore(dt)
 	var look = int(game.profile.look)
 	var mount = int(game.profile.mount)
 	var remaining:int=-1 if game.riding else ceili(game.leap.hub.cooldown*10.)
@@ -237,7 +310,8 @@ func refresh():
 	var aspect:int=game.profile.get("aspect",0)
 	var icons_changed:bool=school_id!=game.profile.school or displayed_aspect!=aspect or displayed_path!=game.profile.healing_path
 	for key in spell_keys:
-		key.visible=not game.gates.timeless()
+		key.visible=_practice>0. and not game.gates.timeless()
+		key.modulate.a=_practice
 		if icons_changed:
 			var spell:Dictionary=game.schools.book(game.profile.school)[key.number-1]
 			key.art=preload("res://code/spell_art.gd").icon(game.profile.school,key.number,game.profile.healing_path,aspect)
@@ -260,88 +334,70 @@ func refresh():
 	mount_type=mount
 	focus_id=focus
 	hero_name=name_now
-	items[1].region=Portraits.region(look)
-	var cell=Vector2(items[2].art.get_size())*.5
-	items[2].region=Rect2(cell*Vector2(focus%2,floori(focus/2.0)),cell)
 	items[2].tooltip_text="Equipment  [%s]\nMoonwake   ·   %d seasonal XP\nArcane focus   ·   %s"%[items[2].binding,game.season.xp,game.FOCI[focus]]
-	items[3].region=Rect2(Vector2(game.Registry.RIG[mount]*512.+170.,16.),Vector2(305,305))
 	for item in items:item.queue_redraw()
 	queue_redraw()
 
-func inscription(font: Font, at: Vector2, width: float, caption: String, height: int, tint: Color, align=HORIZONTAL_ALIGNMENT_LEFT):
-	draw_string_outline(font,at,caption,align,width,height,3,Color("#090d12ea"))
+func inscription(font:Font,at:Vector2,width:float,caption:String,height:int,tint:Color,align:=HORIZONTAL_ALIGNMENT_LEFT):
+	draw_string_outline(font,at,caption,align,width,height,4,Color("#030b13da"))
 	draw_string(font,at,caption,align,width,height,tint)
 
+func _falloff(y:float,edge:float,ink:Color):
+	var clear:=Color(ink,0.)
+	draw_polygon(PackedVector2Array([Vector2(0,y),Vector2(size.x,y),Vector2(size.x,edge),Vector2(0,edge)]),PackedColorArray([ink,ink,clear,clear]))
+
 func _draw():
-	if wizard_look < 0:return
-	if displayed_mmo==1:
-		inscription(body,Vector2((size.x-dock_width)*.5,size.y-116.),dock_width,MMO_HINT,16,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
-	var wing:=minf(419.,size.x*.5-193.)
-	Enamel.wash(self,Rect2(16,14,wing,62))
-	Enamel.wash(self,Rect2(size.x-16.-wing,14,wing,62),true)
-	var badge:=Rect2(25.,20.,43.,48.)
-	Enamel.plate(self,badge.grow(4.),Enamel.PETROL,INK,EDGE,8.)
-	draw_texture_rect_region(Portraits.ATLAS,badge,Portraits.region(wizard_look))
-	Enamel.socket(self,badge,Enamel.ETCH)
-	Enamel.gem(self,Vector2(46.5,71),5.)
-	var practice:bool=not game.gates.timeless()
-	var extra:=21. if _recharge<0 else 0.
-	Enamel.wash(self,Rect2(16,108,293,(102 if practice else 47)+extra))
-	if practice:
-		draw_line(Vector2(24,163),Vector2(259,163),Color("#d5be8d45"),1.)
-	# Stop before the six seals in the centre, even for wide 16-letter names.
-	var name_room:=maxf(1.,size.x*.5-84.-165.-11.)
-	var title_size:=23
-	if name_room<370.:
-		var span:=heading.get_string_size(hero_name,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x
-		if span>name_room:title_size=clampi(floori(23.*name_room/span),16,23)
-	inscription(heading,Vector2(84.,41.),name_room,hero_name,title_size,PAPER)
-	inscription(body,Vector2(85.,63.),245.,"Level 80   ·   "+game.schools.title(school_id)+"   [%s]"%game.key_label(KEY_T),15,MUTED)
-	draw_line(Vector2(84.,70.),Vector2(186.,70.),Color("#ada08578"),1.)
-	var move:=FLIGHT_KEYS if _recharge<0 else "Space  ·  Dash" if _recharge==0 else "Space  ·  Jump    /    Dash in %.1f s"%(_recharge*.1)
-	inscription(body,Vector2(25,126 if game.gates.timeless() else 180),270,move,15,PAPER)
-	var baseline:=201. if practice else 147.
-	if _recharge<0:inscription(body,Vector2(25,baseline),270,DIVE_HINT,15,PAPER)
-	inscription(body,Vector2(25,baseline+extra),270,"%d seasonal XP"%displayed_xp,15,HIGHLIGHT)
-
-	var right=size.x-25.
-	var label:String=_place[0]
-	inscription(heading,Vector2(right-360.,40.),327.,label,_place_size,PAPER,HORIZONTAL_ALIGNMENT_RIGHT)
-	inscription(body,Vector2(right-355.,61.),322.,_place[1],15,MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
-	var center=Vector2(right-11.,42.)
-	Enamel.rose(self,center,22.)
-	draw_line(Vector2(right-170.,69.),Vector2(right-32.,69.),Color("#ada08578"),1.)
-
-	draw_set_transform(Vector2(roundf(size.x*.5),size.y))
-	var half:=dock_width*.5
-	Enamel.plate(self,Rect2(-half-8.,-111.,dock_width+16.,91.),Color("#15363aef"),Color("#051216f7"),EDGE,9.)
-	var row_width:float=$QuickPlay.size.x
-	Enamel.plate(self,Rect2(-row_width*.5-7.,-111.,row_width+14.,35.),Color("#143639f5"),Color("#05161df5"),Enamel.ETCH,6.)
-	Enamel.plate(self,Rect2(-half-3.,-71.,dock_width+6.,50.),Color("#0a1f26"),Color("#102f33"),Enamel.ETCH,5.)
-	for s:float in [-1.,1.]:
-		var root:=Vector2((half+8.)*s,-57.)
-		var d:=Vector2(s,0)
-		var lower:=Vector2(0,31)
-		draw_colored_polygon(PackedVector2Array([root-lower,root+d*32.,root+lower]),INK)
-		draw_polyline(PackedVector2Array([root-lower,root+d*32.,root+lower]),EDGE,1.,true)
-		draw_arc(root,17.,0.,TAU,40,Enamel.ETCH,1.,true)
-		draw_circle(root,13.,Enamel.PETROL,true,-1,true)
-		draw_arc(root,13.,0.,TAU,40,EDGE,1.,true)
-		Enamel.gem(self,root,8.5)
-		Enamel.gem(self,root+d*24.,3.,HIGHLIGHT)
-	draw_colored_polygon(PackedVector2Array([Vector2(-126,-19),Vector2(0,-14),Vector2(126,-19)]),EDGE)
-	Enamel.gem(self,Vector2(0,-17.),6.)
-	draw_set_transform(Vector2.ZERO)
+	if wizard_look<0:return
+	# Let the coast run through the interface. Anchor only navigation,
+	# context actions and the command key to the edges of the frame.
+	_falloff(0.,131.,Color("#030b14ab"))
+	_falloff(size.y,size.y-lerpf(92.,200.,_last_alpha),Color(INK,lerpf(.5,.96,_last_alpha)))
+	var center:=roundf(size.x*.5)
+	var location:=_place[0]
+	var span:=minf(338.,heading.get_string_size(location,HORIZONTAL_ALIGNMENT_LEFT,-1,_place_size).x)
+	Enamel.rose(self,Vector2(47.,48.),20.)
+	inscription(heading,Vector2(80.,47.),338.,location,_place_size,PAPER)
+	var length:=clampf(span,100.,300.)
+	draw_line(Vector2(81.,55.),Vector2(81.+length,55.),Color("#dcc298ab"),1.,true)
+	Enamel.gem(self,Vector2(86.+length,55.),3.8,HIGHLIGHT)
+	if _practice>0.:
+		var tint:=smoothstep(0.,1.,_practice)
+		draw_set_transform(Vector2(0,roundf(-7.*(1.-tint))))
+		Enamel.wash(self,Rect2(16,65,338,169))
+		var title:String=hero_name+"    ·    "+game.schools.title(school_id)
+		var room:=minf(387.,size.x*.5-194.)
+		var px:=16
+		while px>12 and body.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>room:px-=1
+		inscription(body,Vector2(25.,88.),room,title,px,PAPER)
+		inscription(body,Vector2(25.,108.),room,"Level 80    ·    %d seasonal XP    ·    %s   Schools"%[displayed_xp,game.key_label(KEY_T)],15,HIGHLIGHT)
+		var line:=128. if game.gates.timeless() else 182.
+		var move:=FLIGHT_KEYS if _recharge<0 else "Space  ·  Dash" if _recharge==0 else "Space  ·  Jump    /    Dash in %.1f s"%(_recharge*.1)
+		inscription(body,Vector2(25,line),287.,move,15,PAPER)
+		if _recharge<0:inscription(body,Vector2(25,line+20.),287.,DIVE_HINT,15,PAPER)
+		inscription(body,Vector2(25,line+(42. if _recharge<0 else 21.)),330.,_place[1],15,MUTED)
+		draw_set_transform(Vector2.ZERO)
+	if _last_alpha>0.:
+		var w:float=$QuickPlay.size.x*.5
+		var rc:=Color(EDGE,_last_alpha)
+		var y:=size.y-72.
+		draw_line(Vector2(center-w,y),Vector2(center+w,y),rc,1.,true)
+		draw_line(Vector2(center-w+18.,y+3.),Vector2(center+w-18.,y+3.),Color(EDGE,.26*_last_alpha),1.,true)
+		for p in [center-w,center+w]:Enamel.gem(self,Vector2(p,y),4.5,HIGHLIGHT)
+		if displayed_mmo==1 and _last_alpha>.2:
+			inscription(body,Vector2(center-dock_width*.5,size.y-116.),dock_width,MMO_HINT,16,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		var p:=Vector2(center,size.y-17.)
+		for side in [-1.,1.]:
+			draw_line(p,p+Vector2(8*side,5),HIGHLIGHT,1.5,true)
+			draw_line(p+Vector2(14*side,5),p+Vector2(60*side,5),Color("#ecc9909e"),1.,true)
 
 class DockAction extends BaseButton:
 	const TITLE_SIZE = 16
-	const TITLE_INSETS = 84.0 # 52 for the illustration, 32 for the key and its gap.
+	const TITLE_INSETS = 44.
 	var title: String
 	var binding: String
 	var heading: Font
 	var body: Font
-	var art: Texture2D
-	var region: Rect2
 
 	func _ready():
 		mouse_entered.connect(queue_redraw)
@@ -350,20 +406,16 @@ class DockAction extends BaseButton:
 		button_up.connect(queue_redraw)
 
 	func _draw():
-		if art==null:return
-		var w=size.x
-		if is_hovered() or button_pressed:
-			draw_rect(Rect2(1,1,w-2.,44),Color("#245456ec") if not button_pressed else Color("#143b40eb"))
-			draw_line(Vector2(3,44),Vector2(w-3,44),Enamel.FOAM,1.3)
-		if get_index()!=0:
-			draw_line(Vector2(0,6),Vector2(0,40),Color("#4c504c"),1.)
-			draw_line(Vector2(1,6),Vector2(1,40),Color("#080d11"),1.)
-		var icon=Rect2(9,5,36,36)
-		draw_rect(icon,Color("#151c22"))
-		draw_texture_rect_region(art,icon,region)
-		var corners=PackedVector2Array([Vector2(13,5),Vector2(41,5),Vector2(45,9),Vector2(45,37),Vector2(41,41),Vector2(13,41),Vector2(9,37),Vector2(9,9)])
-		draw_polyline(corners+PackedVector2Array([corners[0]]),Enamel.FOAM if is_hovered() else EDGE,1.,true)
-		draw_string(heading,Vector2(52,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-TITLE_INSETS,TITLE_SIZE,PAPER)
-		var key=Rect2(w-26.,14.,17.,17.)
-		Enamel.plate(self,key,Enamel.PETROL,INK,EDGE,3.)
-		draw_string(body,key.position+Vector2(0,13),binding,HORIZONTAL_ALIGNMENT_CENTER,key.size.x,14,HIGHLIGHT)
+		var active:=is_hovered() or button_pressed
+		var w:=size.x
+		var span:=heading.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,TITLE_SIZE).x
+		var x:=roundf((w-span-32.)*.5)
+		var pen:=Enamel.FOAM if active else HIGHLIGHT
+		if active:
+			draw_line(Vector2(6,43),Vector2(w-6,43),pen,1.4,true)
+		draw_string_outline(heading,Vector2(x+31,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-31.,TITLE_SIZE,3,INK)
+		draw_string(heading,Vector2(x+31,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-31.,TITLE_SIZE,pen if active else PAPER)
+		var key:=Rect2(x,12,21,21)
+		draw_rect(key,Color("#090f15b9"))
+		draw_rect(key,pen,false,1.,true)
+		draw_string(body,key.position+Vector2(0,16),binding,HORIZONTAL_ALIGNMENT_CENTER,key.size.x,16,pen)

@@ -38,6 +38,7 @@ try {
     Invoke-NocturneTest import import
     Invoke-NocturneTest nocturne nocturne --free-flight
     Invoke-NocturneTest leviathan leviathan --free-flight
+    Invoke-NocturneTest hub_commands hubcmd --free-flight
     Invoke-NocturneTest personal personal
     Invoke-NocturneTest beastnames beastnames
     Invoke-NocturneTest regalia regalia

@@ -1,4 +1,4 @@
-# Stillwater 7.0 · Leviathan Rising
+# Stillwater 7.0.1 · Leviathan Rising
 
 World of Wizard Gang is an offline Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
 
@@ -10,12 +10,13 @@ Open `native/project.godot` with Godot 4.7.2 and press F5. For a Windows build, 
 ./native/Build-Windows.ps1 -Godot "C:/path/to/Godot_v4.7.2-stable_win64_console.exe"
 ```
 
-Launch `Leviathan/Stillwater-7.0.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
+Launch `Leviathan/Stillwater-7.0.1.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
 
 [English controls](Leviathan/PLAY.txt) · [Guide en français](Leviathan/LIRE-MOI.txt)
 
 ## Leviathan Rising
 
+* **Tab** or **Commands** opens the hub controls. Move the pointer to the bottom edge for a temporary view, or over the compass for practice spells. Tab still selects enemies in combat.
 * **Waves 5** and **Waves 20** on the hub bar launch Endless Tide. Enemy damage grows 16% per wave at first. From the first elite onward, the next pack has 26% more total health, even on a patrol. After 40 increases each curve switches to quadratic growth. There is no final wave. Every third wave brings an elite and a permanent 40 XP reward increase for that run, on top of the usual 5 XP increase.
 * **J → Dungeons** has three new five-wizard encounters. The Pearl Engine unlocks Pearlcoil, The Moth Cathedral unlocks Luna of the Veil, and Kiln of the Sun unlocks the Ashen Jackal. Alternatively reach 450, 1,800 or 3,300 seasonal XP respectively.
 * **B → Size** changes stature in the stable. Grand and Titan dragons are five times their earlier scale around the main hub. Crossing a portal temporarily returns them to travel size. Classic stays compact.

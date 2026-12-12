@@ -1,12 +1,17 @@
-STILLWATER 7.0    /    LEVIATHAN RISING
+STILLWATER 7.0.1    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.1.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
 
-Au collège, clique sur Waves 5 ou Waves 20 à côté d'Arena, ou utilise
+Au collège, Tab ou le bouton Commands affiche les commandes. Appuie à
+nouveau sur Tab pour les masquer. Place le pointeur en bas de l'écran
+pour un aperçu ou sur la boussole pour voir tes sorts. En combat, Tab
+continue de changer de cible.
+
+Clique sur Waves 5 ou Waves 20 à côté d'Arena, ou utilise
 Y ou Maj+Y. Il n'y a pas de dernière vague. Un élite apparaît toutes
 les trois vagues. Profite de la pause pour relever tes alliés.
 

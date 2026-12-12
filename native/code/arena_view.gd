@@ -220,10 +220,7 @@ func _draw() -> void:
 		"paused": _pause()
 		"result": _result()
 		"":
-			if _town_hint:
-				var x := _canvas.position.x+85.
-				_text(x,_canvas.position.y+98.,224,"%s   Schools     ·     %s   Arena"%[arena.game.key_label(KEY_T),arena.game.key_label(KEY_O)],16,SILVER)
-			elif arena.game.companions.size()==19 and arena.game.hud.page=="" and arena.game.hp>0.:
+			if not _town_hint and arena.game.companions.size()==19 and arena.game.hud.page=="" and arena.game.hp>0.:
 				var camera:Camera3D=arena.game.world.camera
 				var tip:=_logical(camera.unproject_position(arena.game.player.position+Vector3.UP*2.82))
 				var hook:=PackedVector2Array([tip+Vector2(-9,-5),tip,tip+Vector2(9,-5)])

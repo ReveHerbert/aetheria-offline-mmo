@@ -1161,6 +1161,10 @@ func _input(event):
 		return
 	if town and hud.page in ["","finder"] and event is InputEventKey and event.pressed and not event.echo and not event.alt_pressed and not event.ctrl_pressed and not event.meta_pressed:
 		var shortcut = event.physical_keycode if event.physical_keycode else event.keycode
+		if shortcut==KEY_TAB and hud.page=="" and arena.state=="" and not arena.choosing and not event.shift_pressed:
+			hud.harbor_dock.toggle_commands()
+			get_viewport().set_input_as_handled()
+			return
 		if free_flight and hud.page=="" and arena.state=="" and not arena.choosing and shortcut in [KEY_F7,KEY_F8]:
 			world.view.release()
 			var step := -1 if event.shift_pressed else 1

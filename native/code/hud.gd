@@ -132,7 +132,7 @@ func refresh(dt):
 	if notice_clock<=0:notice_label.text=""
 	fight_hud.visible=(not game.town and page=="") or page=="layout"
 	harbor_dock.visible=game.town and page==""
-	harbor_dock.refresh()
+	harbor_dock.refresh(dt)
 	notice_label.visible=page=="" and notice_clock>0.
 	if fight_hud.visible and page!="layout":
 		fight_hud.refresh()

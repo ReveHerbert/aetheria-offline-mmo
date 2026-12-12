@@ -1,14 +1,19 @@
-STILLWATER 7.0    /    LEVIATHAN RISING
+STILLWATER 7.0.1    /    LEVIATHAN RISING
 
-Close other versions before you start Stillwater-7.0.exe. Keep all the
+Close other versions before you start Stillwater-7.0.1.exe. Keep all the
 files in this folder together. This edition continues your Moonwake save.
 Running an older version on that profile can overwrite newer settings.
 
 LEVIATHAN RISING
 
-At the hub, click Waves 5 or Waves 20 next to Arena. You can also press
-Y or Shift+Y. There is no final wave. Survive an elite every third wave
-and help up fallen allies during the break.
+At the hub, press Tab or click Commands to open and pin the action bar.
+Press Tab again to close it. For a quick look, move the pointer to the
+bottom edge. Hover over the compass to see practice spells. In combat
+Tab still cycles through enemies.
+
+Click Waves 5 or Waves 20 beside Arena, or press Y or Shift+Y directly.
+There is no final wave. Survive an elite every third wave and help up
+fallen allies during the break.
 
 Open J and scroll to the end of Dungeons. Win on either route to unlock
 the matching mount, or reach its seasonal XP threshold. XP stays yours.
