@@ -1,4 +1,4 @@
-"""Render the two drowned-bell strikes as original mono PCM game sounds."""
+"""Render the Drowned Belfry bell and its reflected overtone as mono PCM."""
 import math
 import random
 import struct
@@ -20,6 +20,11 @@ RETURN_MODES = (
     (121.3, .38, .41), (243.8, .79, .37), (299.1, .40, .33),
     (363.5, .24, .26), (487.4, .85, .27), (695.7, .46, .18),
     (927.1, .27, .102), (1284.5, .17, .058),
+)
+RECOIL_MODES = (
+    (182.0, .28, .30), (365.8, .74, .40), (548.9, .52, .35),
+    (731.3, .46, .32), (932.7, .13, .15), (1099.4, .31, .17),
+    (1461.1, .12, .10), (2007.2, .08, .045),
 )
 
 
@@ -71,3 +76,4 @@ def render(name, modes, duration, wet_attack, seed):
 if __name__ == "__main__":
     render("first_toll", FIRST_MODES, 1.22, .004, 11341)
     render("return_toll", RETURN_MODES, 1.54, .0028, 71953)
+    render("toll_recoil", RECOIL_MODES, 1.34, .008, 5583)

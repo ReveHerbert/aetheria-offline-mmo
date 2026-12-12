@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dh5rdl2ullydy"
-path="res://.godot/imported/vestment_0.webp-c51708551ba09efc3c9ac20f47581986.ctex"
+path.bptc="res://.godot/imported/vestment_0.webp-c51708551ba09efc3c9ac20f47581986.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/vestment_0.webp"
-dest_files=["res://.godot/imported/vestment_0.webp-c51708551ba09efc3c9ac20f47581986.ctex"]
+dest_files=["res://.godot/imported/vestment_0.webp-c51708551ba09efc3c9ac20f47581986.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

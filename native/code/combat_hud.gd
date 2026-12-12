@@ -18,7 +18,7 @@ const DESCRIPTIONS = [
 	"Hit enemies around your target for 47 damage. Freeze them briefly and mark them for 3.5 s.",
 	"Call down a star for 106 area damage. It consumes Frostbind marks to deal %s damage on impact.",
 	"Strike up to %d enemies, starting at your target. The first hit deals 76 damage. Each jump deals 15%% less.",
-	"Call Aurel to strike every living enemy for 249 damage. Damage dealt by your party rebuilds charge.",
+	"Aurel sweeps a line of frost through your selected enemy, dealing %d damage to each enemy in its path once. With no target, press 5 to aim at the cursor or click this spell to aim at the nearest enemy. Party damage rebuilds charge.",
 	"Dash in your direction of travel. You are immune to damage for 0.52 s.",
 	"Drink a tonic to restore up to 160 health. You start each expedition with two tonics.",
 ]
@@ -34,6 +34,7 @@ var layout_positions: Dictionary = {}
 var layout_preview := false
 var boss = {}
 var active_tell = {}
+var bell_card: Dictionary = {}
 var rime_card: Dictionary = {}
 var watchfire_card: Dictionary = {}
 var tooltip_focus = -1
@@ -140,7 +141,7 @@ func setup(realm, heading: Font, body: Font):
 			cell.region = Rect2((id%4)*w, floori(id/4.)*h, w, h)
 		cell.focus_mode = Control.FOCUS_NONE
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		cell.pressed.connect(game.cast.bind(i+1))
+		cell.pressed.connect(game.cast.bind(i+1,true))
 		spells.append(cell)
 	refresh_tooltips()
 
@@ -164,7 +165,9 @@ func refresh_tooltips():
 			0: description = description % (5 if i == attuned_slot else 3)
 			2: description = description % ("2.5×" if i == attuned_slot else "double")
 			3: description = description % (5 if i == attuned_slot else 3)
-			4: cost = "100% charge"
+			4:
+				cost = "100% charge"
+				description = description % game.AurelFlight.DAMAGE
 			6: cost = "1 tonic"
 		var focus := ""
 		if i == attuned_slot:
@@ -280,7 +283,9 @@ func refresh():
 		active_tell = {"kind":"pearl_gaze","open":true,"left":1.2}
 	var open_eye: bool = active_tell.get("kind","")=="pearl_gaze" and active_tell.get("open",false)
 	var can_break: bool = open_eye and (harbor_sample or (game.cooldowns[2]<=0. and game.mana>=game.SPELL_COSTS[2]))
-	spells[1].set_opportunity(can_break)
+	bell_card = bell_cue()
+	spells[1].set_opportunity(can_break or bell_card.get("spell",0)==2)
+	spells[2].set_opportunity(bell_card.get("spell",0)==3)
 	rime_card = rime_cue()
 	spells[3].set_opportunity(rime_card.get("actionable", false))
 	watchfire_card = watchfire_cue()
@@ -320,6 +325,33 @@ func rime_cue() -> Dictionary:
 		return {"state":"breath", "title":"White Breath", "hint":"Leave the lane" if inside else "Stay clear of the lane",
 				"seconds":active_tell.left, "progress":clampf(1. - active_tell.left/active_tell.max, 0., 1.), "actionable":false}
 	return {}
+
+func bell_cue() -> Dictionary:
+	if not boss.get("bell_diver",false): return {}
+	var exposure: float = boss.shell_open_until - game.clock
+	if exposure > 0.:
+		var hint := "Shell exposed"
+		var spell := 0
+		if exposure > game.FALLING_STAR_FLIGHT:
+			if boss.mark > game.FALLING_STAR_FLIGHT and cast_blocker(2).is_empty():
+				hint = "[3] Shatter the exposed shell"
+				spell = 3
+			elif boss.mark <= 0. and cast_blocker(1).is_empty():
+				hint = "[2] Mark the exposed shell"
+				spell = 2
+		return {"state":"open", "title":"Toll reflected", "hint":hint, "seconds":exposure,
+				"progress":exposure/game.EXPOSED_SHELL_TIME, "actionable":spell>0, "spell":spell}
+	if active_tell.get("kind","") != "toll": return {}
+	var distance_sq: float = game.player.position.distance_squared_to(active_tell.pos)
+	var returning: bool = active_tell.inner > 0.
+	var hint := "Leave the first circle" if distance_sq < active_tell.r*active_tell.r else "Stay outside until the strike"
+	if returning:
+		if active_tell.counter_ready:
+			hint = "Hold inside the refuge" if distance_sq < active_tell.inner*active_tell.inner else "Step inside to reflect"
+		else:
+			hint = "Avoid the bronze ring"
+	return {"state":"return" if returning else "first", "title":"Returning Toll" if returning else "First Toll",
+			"hint":hint, "seconds":active_tell.left, "progress":1.-active_tell.left/active_tell.max, "actionable":false}
 
 func lettering(font: Font, pos: Vector2, width: float, caption: String, height: int, color: Color, align=HORIZONTAL_ALIGNMENT_LEFT):
 	draw_string_outline(font, pos, caption, align, width, height, 3, Color("#080d11e8"))
@@ -387,11 +419,15 @@ func draw_boss():
 	rhomb(Vector2(-half-5.,52.),3.8,3.5,BRASS)
 	rhomb(Vector2(half+5.,52.),3.8,3.5,BRASS)
 	# Keep Phase III and the percentage outside the card at compact widths.
-	var flank: float = maxf(half,184.) if not rime_card.is_empty() or not watchfire_card.is_empty() else half
+	var flank: float = maxf(half,184.) if not rime_card.is_empty() or not watchfire_card.is_empty() or not bell_card.is_empty() else half
 	lettering(body_font,Vector2(-flank+1.,76.),90.,"Phase "+["I","II","III"][boss.phase],15,SILVER)
 	lettering(body_font,Vector2(flank-67.,76.),66.,"%d%%" % ceili(fraction*100.),15,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
 	var velis: bool = boss.get("velis",false)
 	var exposed_left = boss.get("exposed_until" if velis else "shell_open_until",0.) - game.clock
+	if not bell_card.is_empty():
+		draw_bell_cast()
+		draw_set_transform(Vector2.ZERO)
+		return
 	if not watchfire_card.is_empty() and (watchfire_card.state == "warning" or active_tell.is_empty()):
 		draw_watchfire_cast()
 		draw_set_transform(Vector2.ZERO)
@@ -455,6 +491,21 @@ func draw_rime_cast() -> void:
 	else:
 		rhomb(core, 1.5 if casting else 3.2, 4.5 if casting else 6.0, tint)
 	draw_timed_callout(rime_card, tint, grounded)
+
+func draw_bell_cast() -> void:
+	var reflected: bool = bell_card.state == "open"
+	var tint := Color("#b5d7df") if reflected else Color("#d2b88e")
+	draw_cast_frame(Color("#807866bd"))
+	var bell := PackedVector2Array([Vector2(-113,90),Vector2(-111,87),Vector2(-110,81),
+			Vector2(-108,78),Vector2(-105,77),Vector2(-102,79),Vector2(-101,82),Vector2(-100,87),Vector2(-98,90)])
+	draw_colored_polygon(bell, Color("#455056"))
+	draw_polyline(bell,tint,1.3,true)
+	draw_line(bell[0],bell[-1],tint,1.2,true)
+	draw_circle(Vector2(-105.5,91.5),1.6,tint,true,-1,true)
+	if reflected:
+		draw_arc(Vector2(-105.5,85),10.5,-.65,.65,9,tint,1.15,true)
+		draw_arc(Vector2(-105.5,85),10.5,PI-.65,PI+.65,9,tint,1.15,true)
+	draw_timed_callout(bell_card,tint,false)
 
 func draw_watchfire_cast() -> void:
 	var frost := Color("#b5cedc")

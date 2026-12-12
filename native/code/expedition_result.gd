@@ -1,7 +1,6 @@
 extends VBoxContainer
 
 const Journal = preload("res://code/expedition_journal.gd")
-const HARBOR = preload("res://art/passage_lysmer.webp")
 const IVORY = Color("#e8e7dc")
 const SILVER = Color("#cbd8db")
 const PEWTER = Color("#9cabb2")
@@ -92,7 +91,7 @@ func _build_plate(game, victory: bool) -> void:
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_plate)
 	var painting := TextureRect.new()
-	_crop.atlas = HARBOR
+	_crop.atlas = load("res://art/passage_lysmer.webp")
 	_crop.filter_clip = true
 	painting.texture = _crop
 	painting.modulate = Color.WHITE if victory else Color("#b7c8d4")
@@ -142,7 +141,7 @@ func _fit_window() -> void:
 
 func _crop_plate() -> void:
 	if _plate.size.x <= 0 or _plate.size.y <= 0: return
-	var source := HARBOR.get_size()
+	var source := _crop.atlas.get_size()
 	var cover_scale := maxf(_plate.size.x/source.x,_plate.size.y/source.y)
 	var visible_source := _plate.size/cover_scale
 	# Keep the dragon's eye in the same position as the plate resizes.

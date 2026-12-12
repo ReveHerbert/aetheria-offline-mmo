@@ -1,5 +1,21 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — Aurel and the sounding court
+
+With a full Dragonsong charge, line up two creatures and press **5**. Aurel commits to the selected target's direction, or to the point under the mouse if the Wizard has no target. Clicking the fifth spell on the belt uses the selected or nearest enemy. The dragon crosses 22 meters with a 3.3-meter-wide breath. Each creature the frost front catches takes 249 damage once. A flank can escape, and switching targets after takeoff leaves Aurel on the original course.
+
+Aurel wears an original fluted silver chamfron with horn collars and rivets. Its wings beat and its legs fold as it descends. The breath starts at the jaw, meets the moving strike point and leaves fractured ice on the paving. Both the flight and its effect pause with the Wizard. Entering the next chamber clears them.
+
+The Bell Diver has 2,750 health and opens its shell when the party answers the sounding court. Close to the crab, the first warning circles its bell. At range, it marks the ground at the Wizard's feet. Cross the outer line before the first note, then move inside the refuge before the second. The toll returns to the crab for 460 damage and opens its shell for 2.4 seconds. Start a Frostbind mark with **2** and shatter it with **3**. Staying wide keeps the Wizard safe and forfeits the counter.
+
+The encounter strip below the boss's health shows the current note, its countdown and an instruction that changes when the Wizard crosses the boundary. During the opening, the strip and spell belt identify the next available spell in the mark-and-shatter sequence. An engraved bell, expanding pressure rings and an original struck-metal chime signal the returned toll. Blizzard's current encounter warnings distinguish upcoming casts from instructions that need attention now. Here the floor and the boss frame describe the same movement in the raised ARPG view. [World of Warcraft's Boss Warnings](https://worldofwarcraft.blizzard.com/en-us/news/24244455/)
+
+At 1920 x 1080 and 1280 x 720, the Windows build registered 249 damage on each of the two creatures in the breath path. The creature on the flank and the one behind the Wizard escaped. Returning inside the second ring reflected 460 damage and opened the shell. Staying beyond the ring left the shell closed. A separate real-time 1080p run cleared all three Belfry chambers with the four AI companions, hit two creatures with Dragonsong, reflected one toll and finished with 258 health. The expedition recorded 18.45 seconds of combat. The full headless regression cleared all 18 Standard and 18 High Tide expeditions, covering 48 chambers on each difficulty.
+
+The GTX 1650 rendered the Windows tests with Vulkan Forward+. At 1280 x 720 in the matching Godot runtime, texture allocation in Lysmer fell from 239.9 MiB to 190.1 MiB. At the Bell Diver it fell from 275.2 MiB to 229.1 MiB. These readings compare the previous public data pack with this release at the same locations. RTX 4080 performance and hardware ray tracing still require testing on compatible hardware.
+
+The Windows archive is 94,982,639 bytes. SHA-256 `12d61ff2d7efcfa1614f66be80aadb8b85d750acd04633edb9c6d88bce408347`. The 5.3-second gameplay clip follows two Dragonsong hits in the Choir of Salt, with sound from the game. It was recorded at 1440 x 810 and encoded at a fixed 30 frames per second.
+
 ## 12 December 2026 — The expedition log
 
 The independent checkout fetched public commit [accc390](https://github.com/ReveHerbert/aetheria-offline-mmo/tree/accc3901b3b80c08f1bbc63147aa821838de7d31) without credentials. The Windows ZIP and its four preview images matched the tested copy. The portable launcher passed the complete headless regression and the rendered debrief and keyboard tests at 1280 × 720. Two longer Vulkan verification sessions on the VM each saved all 36 victories and all 96 chamber times before running out of memory later in the combined graphical test. The identical local export had completed that test in a single session. As a separate rendering check, the matching Godot development runtime opened the public data pack in fresh processes, cleared all 36 expeditions and verified a rendered frame in each of the 96 chambers.

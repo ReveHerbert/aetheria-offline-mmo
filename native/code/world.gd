@@ -62,7 +62,8 @@ func set_raytracing(on:bool) -> bool:
 
 func instance(asset:String):
 	if not cached_scenes.has(asset):
-		cached_scenes[asset]=preload("res://assets/glassvault.tscn") if asset=="glassvault" else load("res://assets/%s.scn"%asset)
+		var path := "res://assets/glassvault.tscn" if asset=="glassvault" else "res://assets/%s.scn"%asset
+		cached_scenes[asset]=load(path)
 	chamber_assets[asset]=true
 	return cached_scenes[asset].instantiate()
 

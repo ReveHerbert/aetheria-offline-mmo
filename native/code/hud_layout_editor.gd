@@ -109,7 +109,7 @@ func _build_panel() -> void:
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(plate)
 	var artwork := TextureRect.new()
-	artwork.texture = preload("res://art/cartographer_plate.webp")
+	artwork.texture = load("res://art/cartographer_plate.webp")
 	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE

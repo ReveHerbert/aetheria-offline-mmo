@@ -12,6 +12,7 @@ const RallyOrder = preload("res://code/rally_order.gd")
 const FocusOrder = preload("res://code/focus_order.gd")
 const MenderCurrent = preload("res://code/mender_current.gd")
 const PassageRecord = preload("res://code/passage_record.gd")
+const AurelFlight = preload("res://code/aurel_flight.gd")
 const LOOKS = ["The Wanderer","The Winter Queen","The Stargazer","The Blind Oracle","The Fen Pilgrim","The Faceless Exile"]
 const MOUNTS = ["Ivory Drake","Veil Manta","Obsidian Seadrake"]
 const FOCI = ["Pilgrim’s Lens","Bellkeeper’s Silver","The Last Star","Tideglass Prism"]
@@ -32,6 +33,8 @@ const RETURN_TOLL_INNER = 3.2
 const RETURN_TOLL_RADIUS = 6.65
 const FIRST_TOLL_TIME = 1.4
 const RETURN_TOLL_TIME = 1.12
+const BELL_DIVER_HEALTH = 2750.
+const TOLL_RECOIL_DAMAGE = 460.
 const EXPOSED_SHELL_TIME = 2.4
 const EXPOSED_SHATTER_MULTIPLIER = 1.5
 const GAZE_TIME = 2.4
@@ -95,6 +98,7 @@ var charge=100.
 var potions=2
 var cooldowns=[0.,0.,0.,0.,0.,0.,0.,0.]
 var aim_last=Vector3.FORWARD
+var spell_pointer := Vector2.INF
 var walk_target=null
 var invulnerable=0.
 var dodge_time=0.
@@ -137,7 +141,7 @@ func _ready():
 	focus_order.changed.connect(sync_focus_standard)
 	sync_focus_standard()
 	add_child(tide_wave)
-	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard","mending_arrival","watchfire_draw","watchfire_break","cinderbolt","focus_call"]:
+	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","toll_recoil","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard","mending_arrival","watchfire_draw","watchfire_break","cinderbolt","focus_call"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -257,7 +261,8 @@ func reset_stage(asset):
 	stop_rime_inhale()
 	tide_wave.reset(high_tide and chamber>0)
 	selected_enemy={};pick_shapes.clear();target_plate.refresh()
-	hud.close();hazards.clear();bolts.clear();meteors.clear();magic.clear();dragon_pass={}
+	AurelFlight.stop(self, true)
+	hud.close();hazards.clear();bolts.clear();meteors.clear();magic.clear()
 	hud.toast("",0)
 	walk_target=null;primary_keys.clear();held_basic=false;input_mouse=false;cast_time=0.;dodge_time=0.;invulnerable=0.;end_clock=0.
 	companions.clear();travelers.clear();enemies.clear()
@@ -350,6 +355,7 @@ func enter_room():
 		a.shatter_sigil = null
 		a.boss=is_boss;a.kind=kind;a.phase=0;a.cycle=0;a.mark=0.;a.frozen=0.;a.wait=.9+.46*i
 		a.max_hp=(3900. if site==17 else 1950. if site>=10 else 935.) if is_boss else (220.+12.*site)
+		if a.bell_diver: a.max_hp = BELL_DIVER_HEALTH
 		a.hp=a.max_hp;enemies.append(a)
 		if a.harrow:watchfire.setup(self,a)
 func nearest(pos,list,reach=INF,skip=[]):
@@ -404,6 +410,8 @@ func pick_enemy(screen:Vector2)->Dictionary:
 	return closest
 
 func _input(event):
+	if event is InputEventMouse:
+		spell_pointer = event.position
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 		input_mouse=false
 	# GUI controls can consume the release after a menu opens during a rescue.
@@ -513,6 +521,7 @@ func _notification(what):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
 		end_session()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		spell_pointer = Vector2.INF
 		if rally.mode=="preview":rally.clear()
 		set_revive_held(false)
 		held_basic=false;primary_keys.clear();input_mouse=false
@@ -566,17 +575,22 @@ func _physics_process(dt):
 	if held_basic or input_mouse:cast(1)
 	fight(dt)
 
-func cast(slot:int):
+func cast(slot:int, from_belt:bool=false):
 	if town or run_finished or hud.page!="" or hp<=0 or slot<1 or slot>7 or cooldowns[slot]>0 or dodge_time>0:return
+	if slot==5 and (end_clock>0.0 or not dragon_pass.is_empty()):return
 	var target_enemy=selected_enemy
 	if not target_enemy.is_empty() and (target_enemy.hp<=0 or not enemies.has(target_enemy)):
 		selected_enemy={}
 		target_enemy={}
-	if target_enemy.is_empty():
+	if target_enemy.is_empty() and slot!=5:
 		var cursor=world.ground_point(get_viewport().get_mouse_position())
 		if cursor!=null and not held_basic:target_enemy=nearest(cursor,enemies,3.8)
 	if target_enemy.is_empty():target_enemy=nearest(player.position,enemies)
 	var target_pos:Vector3=target_enemy.node.position if not target_enemy.is_empty() else player.position+aim_last*5
+	if slot==5 and not from_belt and selected_enemy.is_empty():
+		var pointer := spell_pointer if spell_pointer.is_finite() else get_viewport().get_mouse_position()
+		var ground = world.ground_point(pointer)
+		target_pos = ground if ground != null else player.global_position + aim_last
 	if mana<SPELL_COSTS[slot]:hud.toast("Not enough mana",.9);return
 	if slot<=5 and target_enemy.is_empty():return
 	if slot==5 and charge<100:hud.toast("Dragonsong is charging",.8);return
@@ -638,8 +652,7 @@ func cast(slot:int):
 				e=nearest(e.node.position,enemies,7.3,seen)
 		5:
 			charge=0.;sound("dragon");hud.toast("Dragonsong   ·   Aurel answers",1.8)
-			var beast=world.instance("beastW");allies_root.add_child(beast);beast.scale=Vector3.ONE*1.5
-			dragon_pass={"node":beast,"left":1.8,"center":target_pos,"struck":false,"target":selected_enemy};animate(beast,"cast")
+			dragon_pass = AurelFlight.launch(self, target_pos, target_enemy if from_belt else selected_enemy)
 		6:
 			invulnerable=.52;dodge_time=.17
 			if walk_target!=null:aim_last=player.position.direction_to(walk_target)
@@ -809,7 +822,10 @@ func telegraph(e):
 		start_pearl_gaze(e)
 		return
 	if code == "T" and e.bell_diver:
-		start_toll(e, e.node.position, false)
+		var anchor: Vector3 = e.node.position
+		if player.position.distance_squared_to(anchor) >= FIRST_TOLL_RADIUS * FIRST_TOLL_RADIUS:
+			anchor = player.position
+		start_toll(e, anchor, false)
 		e.wait = FIRST_TOLL_TIME + RETURN_TOLL_TIME + 2.0
 		return
 	var kind={"B":"breath","T":"bell","W":"tide","K":"claw","U":"undertow","O":"starburst","F":"shards","X":"choir"}[code]
@@ -994,6 +1010,10 @@ func hazards_step(dt):
 			else:
 				h.e.sounding=false
 				if h.counter_ready and hp>0 and player_distance<inner*inner:
+					magic.return_resonance(point, h.e.node.position)
+					sound("toll_recoil", true)
+					hit(h.e, TOLL_RECOIL_DAMAGE)
+					if h.e.hp <= 0.: continue
 					h.e.shell_open_until=clock+EXPOSED_SHELL_TIME
 					h.e.cast=EXPOSED_SHELL_TIME
 					h.e.wait=maxf(h.e.wait,EXPOSED_SHELL_TIME)
@@ -1090,14 +1110,7 @@ func fight(dt):
 		sound("shatter" if shattered else "star")
 		meteors.remove_at(i)
 	if not dragon_pass.is_empty():
-		var d=dragon_pass;d.left-=dt;var u=1-d.left/1.8
-		if not d.struck and not d.target.is_empty() and d.target.hp>0:d.center=d.target.node.position
-		d.node.position=d.center+Vector3(lerpf(-12,12,u),3.7+sin(u*PI)*1.3,-1.7+u*3.4);face(d.node,Vector3(1,-.04,.16))
-		if u>.43 and not d.struck:
-			d.struck=true
-			for e in enemies:
-				if e.hp>0:magic.arc(d.node.position,e.node.position+Vector3.UP,Color("#d9c39b"),.08);hit(e,249)
-		if d.left<=0:d.node.queue_free();dragon_pass={}
+		AurelFlight.advance(self, dt)
 	if rally.mode!="held" and site==17 and not enemies.is_empty() and enemies[0].hp>0:
 		rally.prepare_dragon_slots(self,enemies[0])
 	var rally_circles: Array = []
@@ -1190,6 +1203,7 @@ func fight(dt):
 	if high_tide:tide_wave.step(self,dt)
 	if not focus_order.target.is_empty():sync_focus_standard()
 	if hp<=0:
+		AurelFlight.stop(self, true)
 		mending.reset(self)
 		cancel_revive()
 		cancel_toll_counter()
@@ -1199,6 +1213,7 @@ func fight(dt):
 		run_finished=true
 		reward_note="Your discoveries are safe. Regroup in Lysmer or try the expedition again.";hud.open("result");return
 	if nearest(player.position,enemies).is_empty():
+		if not dragon_pass.is_empty():AurelFlight.stop(self, false)
 		mending.reset(self)
 		cancel_revive()
 		passage.clear_room(chamber, roundi(run_clock * 1000.0))

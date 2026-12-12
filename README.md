@@ -8,7 +8,7 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 
 To keep the Wizard save, Godot cache and temporary files on the same drive as the game, launch **Play Portable.cmd** from the extracted folder. It creates a private **Player data** folder. On the first portable launch it copies an existing standard Wizard save when one is available. Subsequent portable launches use the portable copy.
 
-![Wizard combat interface during the Bell Diver encounter](Previews/Native-Bell-Diver-Exposed.png)
+![The reflected toll opens the armored shell beneath the encounter timer](Previews/Native-Belfry-Answer.png)
 
 | Control | Action |
 | --- | --- |
@@ -16,7 +16,7 @@ To keep the Wizard save, Godot cache and temporary files on the same drive as th
 | 2 | Frostbind freezes and marks a group. |
 | 3 | Falling Star shatters marked enemies. |
 | 4 | Chain Lightning leaps between nearby targets. |
-| 5 | Dragonsong calls Aurel at full charge. |
+| 5 | Aim Dragonsong through a selected enemy or toward a point on the ground. |
 | WASD, arrows, right mouse | Move |
 | Left mouse | Aim and cast Starbolt |
 | Tab / Shift+Tab | Cycle enemy targets forward or backward |
@@ -39,6 +39,12 @@ Select an enemy with **Tab** and cast **Frostbind (2)**. Three silver clasps for
 Hover over a spell, Mist Step or Crimson Tonic on the combat bar to see its cost, recharge and current availability. The card updates during the fight. Against Velis, Frostbind's card tells you when the iris opens for an interrupt. If you have the Tideglass Prism equipped, the same card shows how a hit recharges Mist Step.
 
 [Inspect Frostbind during Pearl Gaze](Previews/Native-Spell-Tooltip-Frostbind.png) · [See the recharge after the interrupt](Previews/Native-Spell-Tooltip-Recharge.png)
+
+At full charge, **Dragonsong (5)** sends Aurel down a fixed line from your Wizard. Select a creature to aim through it, or move the pointer over the floor and press **5**. Aurel sweeps 22 meters with a 3.3-meter-wide breath. Each enemy the moving front catches takes 249 damage once. Line up two foes, freeze them with **2**, then call the dragon. An enemy that steps sideways in time can escape.
+
+[Watch Aurel sweep the Choir of Salt with frost, with in-game audio](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Dragonsong.mp4)
+
+![Aurel's breath crossing the arena along the Wizard’s chosen line](Previews/Native-Aurel-Breath.png)
 
 Two bosses carry unique arcane foci. The Bell Diver's silver tuning fork gives Chain Lightning two more targets. Vaelora's Last Star increases Falling Star's damage against marked enemies. Equip a focus in Lysmer. The native save keeps your appearance, equipped focus, mount choice and victories between sessions.
 
@@ -126,7 +132,7 @@ During the cast, an eye appears beside the health of each companion still inside
 
 ### The Drowned Belfry
 
-Press **J** in Lysmer and enter **The Drowned Belfry**. Beyond the flooded approaches, a deepwater crab carries a salvaged bell into the old sounding court. When the floor around its shell lights up, move outside the fracture. As soon as the first note sounds, step back inside the silver edge before the higher note strikes. Your four companions read the same warning and move with you.
+Press **J** in Lysmer and enter **The Drowned Belfry**. Beyond the flooded approaches, a deepwater crab carries a salvaged bell into the old sounding court. Up close, the first warning circles its shell. At range, the warning forms where your Wizard stands. Leave that circle before the first note strikes, then return inside the silver edge before the second. The reflected toll hits the Bell Diver for 460 damage. Your four companions read the same warning and move with you.
 
 Escaping both blows from inside the first fracture exposes the Bell Diver's shell for 2.4 seconds. Cast **2** to apply Frostbind, then **3** so Falling Star lands before the shell closes. The shatter deals 50% more damage during that opening.
 

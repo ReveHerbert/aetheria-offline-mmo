@@ -1,5 +1,6 @@
 extends Node3D
 const MendingThread = preload("res://code/mending_thread.gd")
+const AurelBreath = preload("res://code/aurel_breath.gd")
 var flashes=[]
 var palette={"ice":Color("#92d4e5"),"star":Color("#dca96b"),"arc":Color("#b2cbfd"),"breath":Color("#c1e3ec")}
 var materials={}
@@ -9,6 +10,27 @@ var star_surface: PlaneMesh
 var lane_surface: PlaneMesh
 var whiteout_surface: PlaneMesh
 var mend_thread: MendingThread
+var aurel: AurelBreath
+
+func begin_aurel(origin: Vector3, finish: Vector3, radius: float) -> AurelBreath:
+	cancel_aurel()
+	aurel = AurelBreath.new()
+	add_child(aurel)
+	aurel.setup(origin,finish,radius)
+	flashes.append({"node":aurel,"left":INF,"aurel_breath":true})
+	return aurel
+
+func release_aurel() -> void:
+	if is_instance_valid(aurel): aurel.release()
+	aurel = null
+
+func cancel_aurel() -> void:
+	for i in range(flashes.size()-1,-1,-1):
+		var effect: Dictionary = flashes[i]
+		if effect.has("aurel_breath"):
+			if is_instance_valid(effect.node): effect.node.free()
+			flashes.remove_at(i)
+	aurel = null
 
 func mend_draw(caster: Node3D, recipient: Node3D) -> void:
 	mend_cancel()
@@ -135,6 +157,12 @@ func create_toll(pos: Vector3, radius: float, inner: float, life: float) -> Node
 func toll_impact(pos: Vector3, radius: float, inner: float) -> void:
 	_toll_mark(pos,radius,inner,.28,true)
 
+func return_resonance(origin: Vector3, shell: Vector3) -> void:
+	var echo := preload("res://code/bell_recoil.gd").new()
+	add_child(echo)
+	echo.setup(origin, shell)
+	flashes.append({"node":echo, "left":INF, "recoil":true})
+
 func material(color:Color,alpha:float=.93):
 	var key=str(color)+str(alpha)
 	if materials.has(key):return materials[key]
@@ -199,6 +227,7 @@ func exhale(a:Vector3,aim:Vector3):
 		var u=(i+.5)/29.;var pos=a+aim*(1+u*18)+side*sin(i*9.41)*1.59;pos.y=.04
 		shard(o,pos,.2+absf(sin(i*3.82))*.7,.075,color,sin(i)*.56)
 func clear():
+	aurel = null
 	for v in flashes:
 		if is_instance_valid(v.node):v.node.free()
 	flashes.clear()
@@ -210,11 +239,15 @@ func advance(dt:float):
 			continue
 		if f.has("pearl") and f.node.advance(dt):
 			f.left = 0.
+		if f.has("aurel_breath") and f.node.advance(dt):
+			f.left = 0.
 		if f.has("shatter") and f.node.advance_burst(dt):
 			f.left = 0.
 		if f.has("rime_filament") and f.node.advance(dt):
 			f.left = 0.
 		if f.has("mending") and f.node.advance(dt):
+			f.left = 0.
+		if f.has("recoil") and f.node.advance(dt):
 			f.left = 0.
 		if f.has("star_impact") or f.has("floor_flash"):
 			f.node.set_instance_shader_parameter("elapsed",clampf(1.-f.left/f.max,0.,1.))

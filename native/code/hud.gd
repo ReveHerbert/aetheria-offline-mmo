@@ -1,7 +1,6 @@
 extends CanvasLayer
 const CombatHud = preload("res://code/combat_hud.gd")
 const HarborDock = preload("res://code/harbor_dock.gd")
-const LayoutEditor = preload("res://code/hud_layout_editor.gd")
 const SpellTooltip = preload("res://code/spell_tooltip.gd")
 var game
 var base=Control.new()
@@ -210,7 +209,7 @@ func open(which:String):
 		game.input_mouse=false
 		fight_hud.set_layout_preview(true)
 		refresh(0.)
-		layout_editor=LayoutEditor.new()
+		layout_editor=load("res://code/hud_layout_editor.gd").new()
 		base.add_child(layout_editor)
 		layout_editor.setup(self,fight_hud,game.profile.hud_layout.duplicate(true),save_layout,finish_layout)
 		return
@@ -229,7 +228,7 @@ func open(which:String):
 			modal.offset_right=515.
 			modal.offset_top=-307.
 			modal.offset_bottom=307.
-			var atelier=preload("res://code/wizard_atelier.gd").new()
+			var atelier=load("res://code/wizard_atelier.gd").new()
 			content.add_child(atelier)
 			atelier.setup(self)
 			return
@@ -254,25 +253,25 @@ func open(which:String):
 			sizes.add_child(picker)
 			content.add_child(layout_button())
 		"result":
-			var debrief = preload("res://code/expedition_result.gd").new()
+			var debrief = load("res://code/expedition_result.gd").new()
 			content.add_child(debrief)
 			debrief.setup(self)
 			return
 		"inspect":
 			var a=game.inspected;content.add_child(label(a.tag,31,true));paragraph(content,"Level 80 Wizard");paragraph(content,game.MOUNTS[a.mount] if a.mount>=0 else "Traveling on foot")
 		"pause":
-			var pause_menu=preload("res://code/pause_menu.gd").new()
+			var pause_menu=load("res://code/pause_menu.gd").new()
 			content.add_child(pause_menu)
 			pause_menu.setup(self)
 			return
 	content.add_child(button("Back    Esc",close))
 func finder(content):
-	var journal=preload("res://code/expedition_journal.gd").new()
+	var journal=load("res://code/expedition_journal.gd").new()
 	content.add_child(journal)
 	journal.setup(self,is_instance_valid(journal_result) and game.high_tide)
 func character_menu(content,which):
 	if which=="equipment":
-		var reliquary=preload("res://code/focus_menu.gd").new()
+		var reliquary=load("res://code/focus_menu.gd").new()
 		content.add_child(reliquary)
 		reliquary.setup(self)
 		return

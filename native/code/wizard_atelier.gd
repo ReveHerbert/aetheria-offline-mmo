@@ -95,7 +95,7 @@ func setup(hud) -> void:
 	frame.size_flags_vertical=SIZE_EXPAND_FILL
 	gallery.add_child(frame)
 	var chamber:=TextureRect.new()
-	chamber.texture=preload("res://art/atelier_chamber.webp")
+	chamber.texture=load("res://art/atelier_chamber.webp")
 	chamber.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	chamber.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	chamber.mouse_filter=MOUSE_FILTER_IGNORE

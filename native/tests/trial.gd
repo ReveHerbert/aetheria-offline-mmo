@@ -191,7 +191,7 @@ func target_trial():
 	await snap("Target-Lock-Mark")
 	key(KEY_3);key(KEY_4);key(KEY_5)
 	check(third.mark>0 and first.mark==0 and g.meteors.back().pos.is_equal_approx(third.node.position),"Frostbind and Falling Star stay on target")
-	check(is_equal_approx(third.max_hp-third.hp,47.+76.) and is_same(g.dragon_pass.target,third),"Chain Lightning starts on the lock and Dragonsong tracks it")
+	check(is_equal_approx(third.max_hp-third.hp,47.+76.) and is_same(g.dragon_pass.target,third),"Chain Lightning and the initial Dragonsong bearing use the lock")
 	var previous:Vector3=third.node.position
 	third.node.position=g.world.camera.global_position+g.world.camera.global_basis.z*8.0
 	g.target_plate.refresh()
@@ -330,6 +330,27 @@ func run(game):
 	var whiteout_trial=preload("res://tests/whiteout_trial.gd").new(self,layout_trial)
 	var focus_order_trial=preload("res://tests/focus_order_trial.gd").new(self,layout_trial)
 	var passage_trial=preload("res://tests/passage_trial.gd").new(self,layout_trial)
+	var aurel_trial=preload("res://tests/aurel_trial.gd").new(self,layout_trial)
+	var aurel_modes := {"--aurel-qa":["all","AUREL_QA"],"--aurel-live":["live","AUREL_LIVE"],
+			"--aurel-flight-qa":["flight","AUREL_FLIGHT_QA"],"--aurel-bell-qa":["bell","AUREL_BELL_QA"]}
+	for arg in layout_args:
+		if not aurel_modes.has(arg):continue
+		var mode:Array = aurel_modes[arg]
+		var sample:Dictionary = {}
+		if await layout_trial.prepare_window(layout_args):
+			sample = await aurel_trial.live() if mode[0]=="live" else await aurel_trial.run(mode[0])
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print(mode[1]," ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
+	for arg in layout_args:
+		if arg=="--route-qa" or arg.begins_with("--route-qa="):
+			await route_range_trial(arg, layout_args, layout_trial)
+			g.end_session(0 if errors.is_empty() else 1)
+			return
 	if "--passage-qa" in layout_args:
 		if await layout_trial.prepare_window(layout_args):
 			await passage_trial.run()
@@ -606,14 +627,81 @@ func run(game):
 	await whiteout_trial.run()
 	await focus_order_trial.run()
 	await passage_trial.run()
+	await aurel_trial.run()
 	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
 	g.end_session(0 if errors.is_empty() else 1)
 
-func clear_expeditions(challenge:bool)->Dictionary:
+func route_range_trial(arg: String, args: PackedStringArray, layout) -> void:
+	var bounds := arg.trim_prefix("--route-qa=").split("-")
+	var first := -1
+	var last := -1
+	if bounds.size()==2 and bounds[0].is_valid_int() and bounds[1].is_valid_int():
+		first = bounds[0].to_int()
+		last = bounds[1].to_int()
+	check(first>=0 and last>=first and last<g.routes.size(),"Expected an inclusive --route-qa=FIRST-LAST range within 0–17")
+	var renderer := RenderingServer.get_current_rendering_method()
+	var driver := RenderingServer.get_current_rendering_driver_name()
+	check(DisplayServer.get_name()!="headless" and driver.to_lower()=="vulkan" and renderer=="forward_plus",
+		"Route chamber sampling requires a Vulkan Forward+ window")
+	g.set_physics_process(false)
+	var standard := {"routes": [], "rooms": 0, "details": []}
+	var challenges: Dictionary = standard.duplicate(true)
+	if errors.is_empty() and await layout.prepare_window(args):
+		check(layout.report.get("render_px")==[1280,720],"Route playback renders at 1280 × 720")
+		check(g.town and g.profile.clears.is_empty() and g.profile.tide_records.is_empty(),"Fresh Wizard starts in Lysmer")
+		g.hud.open("pause")
+		var labels: Array[Node] = g.hud.modal.find_children("*","Label",true,false)
+		check(labels.any(func(label): return label.text=="Level 80 Wizard"),"The new character is a level 80 Wizard")
+		g.hud.close()
+		if errors.is_empty():
+			standard = await clear_expeditions(false, first, last, true)
+		if errors.is_empty():
+			challenges = await clear_expeditions(true, first, last, true)
+		var expected := range(first,last+1)
+		var room_count := 0
+		for id in expected: room_count += g.routes[id].rooms.size()
+		check(standard.routes==expected and challenges.routes==expected and standard.rooms==room_count and challenges.rooms==room_count,
+			"Every requested chamber and both difficulties reached victory")
+	print("ROUTE_QA ", JSON.stringify({"first": first, "last": last, "cleared": standard.routes, "high_tide": challenges.routes,
+		"rooms_checked": standard.rooms, "high_tide_rooms": challenges.rooms, "standard_chambers": standard.details,
+		"high_tide_chambers": challenges.details, "gpu": RenderingServer.get_video_adapter_name(), "renderer": renderer,
+		"driver": driver, "render_px": layout.report.get("render_px"), "failures": errors}))
+
+func sample_route_chamber(id: int) -> Dictionary:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var camera: Camera3D = g.world.camera
+	var party_ok: bool = g.companions.size()==4 and g.companions.all(func(ally):
+		return is_instance_valid(ally.node) and ally.node.is_inside_tree() and is_finite(ally.hp) and ally.hp>0.)
+	var enemies_ok: bool = not g.enemies.is_empty() and g.enemies.all(func(enemy): return is_finite(enemy.hp) and enemy.hp>0.)
+	check(camera.is_current() and party_ok and enemies_ok and is_finite(g.hp) and g.hp>0.,
+		"Live camera and healthy five-person party in route %d, chamber %d" % [id, g.chamber+1])
+	var image := get_viewport().get_texture().get_image()
+	var pixels := Vector2i.ZERO
+	var varied := false
+	if image!=null and not image.is_empty():
+		pixels = image.get_size()
+		var center := image.get_pixelv(pixels/2)
+		for point in [Vector2(.31,.43),Vector2(.57,.48),Vector2(.68,.57),Vector2(.42,.64)]:
+			if image.get_pixelv(Vector2i(Vector2(pixels)*point)) != center:
+				varied = true
+				break
+	check(varied and pixels==Vector2i(1280,720) and DisplayServer.window_get_size()==pixels,
+		"Rendered chamber and OS window agree at 1280 × 720 on route %d, chamber %d" % [id, g.chamber+1])
+	return {"id": id, "index": g.chamber, "stage": g.world.stage_asset, "companions": g.companions.size(),
+		"hp": g.hp, "boss": g.room().get("name",""), "render_px": [pixels.x, pixels.y]}
+
+func clear_expeditions(challenge:bool,first:int=0,last:int=-1,inspect_chambers:bool=false)->Dictionary:
 	var cleared=[]
 	var rooms=0
 	var routes_with_crossing=[]
-	for id in g.routes.size():
+	var details: Array[Dictionary] = []
+	var stop: int = g.routes.size() if last<0 else last+1
+	for id in range(first,stop):
+		if inspect_chambers:
+			check(g.can_enter_high_tide(id)==challenge,"High Tide access is earned by this Wizard on route %d" % id)
+			if not errors.is_empty(): break
 		g.join(id,challenge)
 		check(g.high_tide==challenge,"Expedition mode %d"%id)
 		var verified_chamber=-1
@@ -625,6 +713,9 @@ func clear_expeditions(challenge:bool)->Dictionary:
 				check(ok,"Playable environment %d, chamber %d"%[id,g.chamber+1])
 				if not ok:break
 				rooms+=1
+				if inspect_chambers:
+					details.append(await sample_route_chamber(id))
+					if not errors.is_empty(): break
 			if challenge and g.tide_wave.phase!=&"idle":
 				g.walk_target=Vector3(g.tide_wave.gap_x,0,g.player.position.z)
 				if g.tide_wave.phase==&"crossing" and id not in routes_with_crossing:
@@ -636,11 +727,15 @@ func clear_expeditions(challenge:bool)->Dictionary:
 				g.cast(5)
 				if g.hp<175:g.cast(7)
 			g._physics_process(1./60)
-			if frame%60==0:await get_tree().process_frame
+			if frame%(20 if inspect_chambers else 60)==0:await get_tree().process_frame
 		var victory=g.hud.page=="result" and g.hp>0
 		check(victory,"Expedition %d, challenge %s"%[id,challenge])
 		if not victory:continue
 		cleared.append(id)
+		if inspect_chambers:
+			var passage: Dictionary = g.passage_report()
+			check(passage.rows.size()==g.route().rooms.size() and passage.rows.all(func(row): return row.state=="cleared" and row.duration_ms>0)
+				and passage.elapsed_ms==g.passage_best_ms(id,challenge),"Final debrief preserves all chamber times on route %d" % id)
 		if challenge:
 			var record=g.tide_record(id)
 			check(record.clears==1 and record.best_ms==roundi(g.run_clock*1000),"High Tide victory record %d"%id)
@@ -650,7 +745,7 @@ func clear_expeditions(challenge:bool)->Dictionary:
 			if id==0:
 				check("Tideglass Prism" in g.reward_note,"First challenge awards Tideglass Prism")
 				await snap("High-Tide-Victory")
-	return {"routes":cleared,"rooms":rooms,"crossings":routes_with_crossing}
+	return {"routes":cleared,"rooms":rooms,"crossings":routes_with_crossing,"details":details}
 
 func high_tide_trial():
 	check(g.sfx.has("surge_draw") and g.sfx.has("surge_break"),"Both surge audio cues are in the build")

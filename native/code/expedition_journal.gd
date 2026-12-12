@@ -1,7 +1,7 @@
 extends VBoxContainer
 
 const MAP_ART = "res://art/expedition_journal.png"
-const GLASSWATER_PLATE = preload("res://art/glasswater_vault.png")
+const GLASSWATER_ART = "res://art/glasswater_vault.png"
 const PassageRecord = preload("res://code/passage_record.gd")
 const PARCHMENT = Color("#dce1df")
 const PEWTER = Color("#a8b8bf")
@@ -262,8 +262,8 @@ func select_category(start: int) -> void:
 		var thumbnail = _plates[int(route.rooms[0].map)]
 		if id == 1:
 			thumbnail = AtlasTexture.new()
-			thumbnail.atlas = GLASSWATER_PLATE
-			var plate_size: Vector2 = GLASSWATER_PLATE.get_size()
+			thumbnail.atlas = load(GLASSWATER_ART)
+			var plate_size: Vector2 = thumbnail.atlas.get_size()
 			thumbnail.region = Rect2(plate_size*Vector2(.47,.02),plate_size*Vector2(.47,.96))
 			thumbnail.filter_clip = true
 		var row := _list.add_item(title,thumbnail)
@@ -311,9 +311,10 @@ func _show_destination(id: int) -> void:
 	_hud.selection = id
 	var route: Dictionary = _game.routes[id]
 	var rooms: Array = route.rooms
-	_art.texture = GLASSWATER_PLATE if id==1 else _plates[int(rooms[0].map)]
+	_art.texture = load(GLASSWATER_ART) if id==1 else _plates[int(rooms[0].map)]
 	_destination.text = route.name
 	match id:
+		0: _lore.text = "The Bell Diver rings the stone beneath distant Wizards. Leave the first circle, then step inside the returning ring to send the toll back through its shell."
 		1: _lore.text = "Velis keeps watch over the flooded observatory. Cast Frostbind when its pearl iris opens, or retreat beyond the circle before it strikes."
 		2: _lore.text = "When Harrow calls Whiteout, reach the lit watchfire and send its flame back with Starbolt."
 		17: _lore.text = "Vaelora guards the court alone through three phases. Bait White Breath and leave its path before she exhales. When the scales beneath her jaw part, strike the exposed Rimeheart with Chain Lightning."

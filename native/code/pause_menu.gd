@@ -2,8 +2,6 @@ extends VBoxContainer
 
 const Journal = preload("res://code/expedition_journal.gd")
 const Portraits = preload("res://code/party_frames.gd")
-const HARBOR = preload("res://art/lysmer.webp")
-const PLATES = preload(Journal.MAP_ART)
 const IVORY = Color("#e8e2d5")
 const PEWTER = Color("#b4c1c5")
 const SILVER = Color("#c1b292")
@@ -73,11 +71,11 @@ func location_banner() -> void:
 	var title := "Lysmer"
 	var detail := "Capital Harbor"
 	if game.town:
-		plate.texture = HARBOR
+		plate.texture = load("res://art/lysmer.webp")
 	else:
 		var route: Dictionary = game.route()
 		title = route.name
-		plate.texture = Journal.GLASSWATER_PLATE if game.site==1 else hud.atlas(PLATES,int(route.rooms[0].map),2,3)
+		plate.texture = load(Journal.GLASSWATER_ART) if game.site==1 else hud.atlas(load(Journal.MAP_ART),int(route.rooms[0].map),2,3)
 		var expedition := "Dungeon" if game.site<10 else "Raid"
 		detail = "%s  ·  Chamber %d of %d" % [expedition,game.chamber+1,route.rooms.size()]
 		if game.high_tide: detail += "  ·  High Tide"
