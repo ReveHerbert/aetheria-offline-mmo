@@ -164,7 +164,9 @@ Your first High Tide victory awards the **Tideglass Prism**. Press **I** in Lysm
 
 ## Graphics
 
-The native renderer uses Godot Forward+ and Vulkan. Open **Esc → Graphics** to see the active GPU and enable hardware ray tracing on supported drivers. The Windows build was exercised on a GTX 1650 with ray tracing off. RTX 4080 performance and the hardware-traced image still need verification on a compatible device.
+Open **Esc → Graphics** to see your GPU, window resolution and active render quality. **Automatic** chooses a profile at startup using system memory. **Balanced** uses a 2048-pixel directional shadow map and sky reflections. **High** uses 4096-pixel shadows, screen-space reflections and ambient occlusion. Both render the 3D world and interface at the window's native resolution. Changing quality takes effect immediately and saves with your Wizard. [Graphics panel](Previews/Native-Graphics-Settings.png)
+
+The renderer uses Vulkan Forward+. Hardware ray tracing has a separate switch on supported devices. Ray tracing and RTX 4080 performance still require verification on compatible hardware.
 
 **Combat HUD size** in the same menu changes the size of the party frames, spell bar, resource globes and boss warnings. Choose Compact, Standard or Large. The game saves this setting with your Wizard.
 

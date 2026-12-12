@@ -1,9 +1,9 @@
 extends Control
 
 const WIZARDS = preload("res://art/wizards.webp")
-const MOUNTS = preload("res://art/abyss.webp")
-const JOURNAL = preload("res://art/expedition_journal.png")
-const FOCUS_ART = preload("res://art/arcane_foci.png")
+const MOUNTS = "res://art/abyss.webp"
+const JOURNAL = "res://art/expedition_journal.png"
+const FOCUS_ART = "res://art/arcane_foci.png"
 const INK = Color("#0c1116")
 const EDGE = Color("#817e70")
 const HIGHLIGHT = Color("#baab8a")
@@ -19,7 +19,6 @@ var wizard_look = -1
 var mount_type = -1
 var focus_id = -1
 var hero_name = ""
-var showing = false
 
 func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
 	game = realm
@@ -60,11 +59,22 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
 	for item in items:
 		item.offset_left-=dock_width*.5
 		item.offset_right-=dock_width*.5
-	items[0].art=JOURNAL
 	items[0].region=Rect2(312,10,295,295)
-	refresh()
 
 func refresh():
+	if not game.town:
+		if items[0].art != null:
+			for item in items:
+				item.art = null
+				item.queue_redraw()
+			wizard_look = -1
+		return
+	if not visible: return
+	if items[0].art == null:
+		items[0].art = load(JOURNAL)
+		items[1].art = WIZARDS
+		items[2].art = load(FOCUS_ART)
+		items[3].art = load(MOUNTS)
 	var look = int(game.profile.look)
 	var mount = int(game.profile.mount)
 	var focus = int(game.profile.focus)
@@ -75,13 +85,10 @@ func refresh():
 	focus_id=focus
 	hero_name=name_now
 	var wizard_tile = Vector2((look%3)*512.,floori(look/3.)*512.)
-	items[1].art=WIZARDS
 	items[1].region=Rect2(wizard_tile+Vector2(185,0),Vector2(223,223))
-	var cell=Vector2(FOCUS_ART.get_size())*.5
-	items[2].art=FOCUS_ART
+	var cell=Vector2(items[2].art.get_size())*.5
 	items[2].region=Rect2(cell*Vector2(focus%2,floori(focus/2.0)),cell)
 	items[2].tooltip_text="Equipment  [I]\nEquipped: "+game.FOCI[focus]
-	items[3].art=MOUNTS
 	items[3].region=Rect2(Vector2((mount%3)*512.+170.,16.),Vector2(305,305))
 	for item in items:item.queue_redraw()
 	queue_redraw()

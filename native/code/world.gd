@@ -8,12 +8,10 @@ var initialized=false
 var rt_effect
 var rt_supported=false
 var cached_scenes={}
-var chamber_assets={}
 var stage_asset=""
 var moon:DirectionalLight3D
 var sky_light:OmniLight3D
 const FieldRevival = preload("res://code/field_revival.gd")
-const WyrmLanding = preload("res://code/wyrm_landing.gd")
 
 func setup() -> void:
 	var sky=Sky.new()
@@ -64,32 +62,32 @@ func instance(asset:String):
 	if not cached_scenes.has(asset):
 		var path := "res://assets/glassvault.tscn" if asset=="glassvault" else "res://assets/%s.scn"%asset
 		cached_scenes[asset]=load(path)
-	chamber_assets[asset]=true
 	return cached_scenes[asset].instantiate()
 
-func place(asset:String):
+func place(asset:String, actor_models:=PackedStringArray()):
 	if is_instance_valid(stage):stage.free()
-	# Release old scenery and unused actors while keeping the party's animations
-	# available when they move directly into the next chamber.
+	# Keep the PackedScenes shared by the departing and arriving rosters.
+	# Drop all others before allocating the new stage's textures and meshes.
 	for key in cached_scenes.keys():
-		if not chamber_assets.has(key) or (key==stage_asset and key!=asset):
+		if key != asset and not actor_models.has(key):
 			cached_scenes.erase(key)
-	chamber_assets.clear()
 	stage_asset=asset
-	stage=WyrmLanding.new() if asset=="wyrm_landing" else instance(asset)
+	stage=load("res://code/wyrm_landing.gd").new() if asset=="wyrm_landing" else instance(asset)
 	add_child(stage);initialized=false
 	for batch in stage.find_children("*","MultiMeshInstance3D",true,false):
 		var geometry:MultiMesh=batch.multimesh
-		if batch.has_meta("instance_buffer"):
+		# The baked buffer belongs to the shared MultiMesh, not each new node.
+		if batch.has_meta("instance_buffer") and not geometry.has_meta("aetheria_buffer_restored"):
 			geometry.instance_count=int(batch.get_meta("instance_total"))
 			geometry.buffer=batch.get_meta("instance_buffer")
 			geometry.custom_aabb=AABB(Vector3(-32,-5,-25),Vector3(64,22,55))
+			geometry.set_meta("aetheria_buffer_restored",true)
 	var crypt = asset=="bellcrypt"
 	var vault = asset=="glassvault"
 	var env=environment_node.environment
 	env.fog_density=.0028 if asset=="lysmer" else .0045
 	env.ambient_light_energy=.42 if crypt else .46 if vault else .61
-	env.volumetric_fog_enabled=crypt or vault
+	env.volumetric_fog_enabled=(crypt or vault) and get_parent().graphics.active=="high"
 	if crypt or vault:
 		env.volumetric_fog_density=.009 if vault else .012
 		env.volumetric_fog_albedo=Color("#96aebb")

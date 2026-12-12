@@ -123,10 +123,9 @@ func refresh(dt):
 	if notice_clock<=0:notice_label.text=""
 	fight_hud.visible=(not game.town and page=="") or page=="layout"
 	harbor_dock.visible=game.town and page==""
+	harbor_dock.refresh()
 	notice_label.visible=page==""
-	if harbor_dock.visible:
-		harbor_dock.refresh()
-	elif fight_hud.visible and page!="layout":
+	if fight_hud.visible and page!="layout":
 		fight_hud.refresh()
 		refresh_spell_tip(dt)
 func close():
@@ -234,24 +233,9 @@ func open(which:String):
 			return
 		"equipment","stable":character_menu(content,which)
 		"settings":
-			content.add_child(label("Graphics",31,true));paragraph(content,RenderingServer.get_video_adapter_name())
-			var rt=game.world.rt_supported
-			paragraph(content,"Hardware ray tracing uses Vulkan to trace shadows, reflections, and indirect light." if rt else "Hardware ray tracing is unavailable on the active rendering device.")
-			var toggle=button("Hardware ray tracing   ·   "+("On" if game.world.raytracing_active() else "Off"),func():game.toggle_rt();open("settings"))
-			toggle.disabled=not rt;content.add_child(toggle)
-			content.add_child(button("Toggle Fullscreen",func():DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)))
-			var sizes=HBoxContainer.new()
-			content.add_child(sizes)
-			sizes.add_child(label("Combat HUD size",18))
-			var picker=OptionButton.new()
-			picker.name="CombatHudSize"
-			picker.add_theme_font_override("font",words)
-			picker.add_theme_font_size_override("font_size",18)
-			for caption in ["Compact   85%","Standard   100%","Large   115%"]:picker.add_item(caption)
-			picker.select(game.profile.hud_scale)
-			picker.item_selected.connect(set_combat_scale)
-			sizes.add_child(picker)
-			content.add_child(layout_button())
+			var graphics_menu = load("res://code/graphics_menu.gd").new()
+			content.add_child(graphics_menu)
+			graphics_menu.setup(self)
 		"result":
 			var debrief = load("res://code/expedition_result.gd").new()
 			content.add_child(debrief)
@@ -279,7 +263,7 @@ func character_menu(content,which):
 	var row=HBoxContainer.new();row.size_flags_vertical=Control.SIZE_EXPAND_FILL;row.add_theme_constant_override("separation",20);content.add_child(row)
 	var art=TextureRect.new();var list=game.MOUNTS
 	var selected=game.profile.mount
-	art.texture=atlas(preload("res://art/abyss.webp"),selected,3,2)
+	art.texture=atlas(load(HarborDock.MOUNTS),selected,3,2)
 	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.custom_minimum_size=Vector2(236,245);row.add_child(art)
 	var choices=VBoxContainer.new();choices.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(choices)
 	for j in list.size():

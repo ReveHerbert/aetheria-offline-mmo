@@ -66,7 +66,11 @@ C opens Wizard appearance. I opens equipment. B opens stables. M mounts.
 In the Wizard Atelier, choose an appearance and drag the figure to rotate it.
 Portrait inspects the face. Full figure shows the robes. Cast previews a spell motion.
 Your chosen name and appearance save to the local Wizard profile.
-Esc pauses. F11 switches fullscreen. Graphics settings show the active GPU.
+Esc pauses. F11 switches fullscreen. Graphics shows the GPU and resolution.
+Automatic chooses a render quality at startup. Balanced uses 2048-pixel
+shadows and sky reflections. High uses 4096-pixel shadows, screen-space
+reflections and ambient occlusion. Your choice takes effect immediately
+and saves with the Wizard. Both profiles render at native resolution.
 Combat HUD size in Graphics adjusts the action bar, party and boss displays.
 F10 opens the combat layout editor in Lysmer or pauses an active encounter.
 Drag frames or select one with Tab. Arrow keys move it one pixel in the layout.

@@ -58,6 +58,7 @@ const REVIVE_RANGE = 3.2
 const REVIVE_TIME = 1.8
 const REVIVE_HEALTH = .45
 var world=World.new()
+var graphics=preload("res://code/graphics_profile.gd").new()
 var magic=Magic.new()
 var hud=Hud.new()
 var target_plate=TargetPlate.new()
@@ -81,7 +82,7 @@ var selected_enemy: Dictionary = {}:
 		if not enemy.is_empty():focus_order.dismiss_selection_hint(self,enemy)
 var pick_shapes:Dictionary={}
 var routes=[]
-var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"tide_records":{},"passage_records":{},"rt":false,"hud_scale":1,"hud_layout":{}}
+var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"tide_records":{},"passage_records":{},"rt":false,"graphics_mode":"auto","hud_scale":1,"hud_layout":{}}
 var town=true
 var site=0
 var chamber=0
@@ -142,7 +143,10 @@ func _ready():
 	profile.focus=clampi(int(profile.focus),0,FOCI.size()-1)
 	if not owns("equipment",profile.focus):profile.focus=0
 	profile.hud_scale=clampi(int(profile.hud_scale),0,2)
-	add_child(world);world.setup();add_child(magic);add_child(hud);hud.setup(self)
+	add_child(world)
+	world.setup()
+	graphics.setup(self)
+	add_child(magic);add_child(hud);hud.setup(self)
 	add_child(target_plate);target_plate.setup(self)
 	add_child(focus_standard)
 	focus_order.changed.connect(sync_focus_standard)
@@ -163,6 +167,8 @@ func load_profile():
 	var file=ConfigFile.new()
 	if file.load(save_path)==OK:
 		for k in profile.keys():profile[k]=file.get_value("wizard",k,profile[k])
+		var saved_graphics: Variant = file.get_value("wizard","graphics_mode","auto")
+		profile.graphics_mode = saved_graphics if saved_graphics in graphics.MODES else "auto"
 		profile.hud_layout=Hud.CombatHud.sanitize_layout(file.get_value("wizard","hud_layout",{}))
 		if is_instance_valid(hud.fight_hud) and not is_instance_valid(hud.layout_editor):
 			hud.fight_hud.set_layout(profile.hud_layout)
@@ -181,6 +187,7 @@ func load_profile():
 				if record is Dictionary and record.get("clears") is int and record.clears>0 and record.get("best_ms") is int and record.best_ms>0:
 					profile.tide_records[str(route_id)]={"clears":record.clears,"best_ms":record.best_ms}
 		profile.passage_records = PassageRecord.sanitize(file.get_value("wizard","passage_records",{}), routes, profile.clears, profile.tide_records)
+		if is_instance_valid(graphics.game):graphics.apply()
 func save():
 	if QA and save_path.begins_with("user://"):return
 	var file=ConfigFile.new()
@@ -284,7 +291,7 @@ func silence_organ() -> void:
 	organ_voice = null
 	if is_instance_valid(tidal_organ):tidal_organ.silence()
 
-func reset_stage(asset):
+func reset_stage(asset, actor_models:=PackedStringArray()):
 	silence_organ()
 	tidal_organ = null
 	focus_order.clear()
@@ -294,22 +301,23 @@ func reset_stage(asset):
 	clear_pearl_gazes()
 	stop_rime_inhale()
 	tide_wave.reset(high_tide and chamber>0)
-	selected_enemy={};pick_shapes.clear();target_plate.refresh()
+	selected_enemy={};inspected={};pick_shapes.clear();target_plate.refresh()
 	AurelFlight.stop(self, true)
 	hud.close();hazards.clear();bolts.clear();meteors.clear();magic.clear()
 	hud.toast("",0)
 	walk_target=null;primary_keys.clear();held_basic=false;input_mouse=false;cast_time=0.;dodge_time=0.;invulnerable=0.;end_clock=0.
 	companions.clear();travelers.clear();enemies.clear()
 	if is_instance_valid(allies_root):allies_root.free()
+	world.place(asset, actor_models)
 	allies_root=Node3D.new();add_child(allies_root)
 	rally.reset(allies_root,town)
-	world.place(asset)
 	player=Node3D.new();player.name="Wizard";allies_root.add_child(player);mounted=null
 	player.position=Vector3(-.2,0,2.6) if town else Vector3(-5.4,0,1.85)
 	rebuild_player()
 	world.follow(player.position,1,town)
 func rebuild_player():
 	for child in player.get_children():child.free()
+	mounted=null
 	if riding and town:
 		mounted=world.instance("mount%d"%profile.mount);player.add_child(mounted);animate(mounted,"idle")
 	var body=world.instance("wizard%d"%profile.look);body.name="Figure";player.add_child(body)
@@ -325,13 +333,20 @@ func animate(figure,clip):
 func city():
 	high_tide=false
 	town=true;riding=false;hp=320.;mana=100.;charge=100.
-	reset_stage("lysmer")
 	var places=[Vector2(-9,-1),Vector2(-5,-3),Vector2(6,-1.7),Vector2(9,2),Vector2(-9,5.7),Vector2(4,5.9),Vector2(-3,6.1),Vector2(8,5.1),Vector2(2,-2.5),Vector2(-6,2.2),Vector2(-12.2,2.8),Vector2(12,1)]
+	var mounted_visitors := {0:0, 2:1, 3:2}
+	var visitor_models := PackedStringArray()
 	for i in places.size():
-		var a=actor("wizard%d"%((i+1)%6),Vector3(places[i].x,0,places[i].y),NAMES[i])
+		visitor_models.append("wizard%d" % ((i+1) % LOOKS.size()))
+	var harbor_models := PackedStringArray(["wizard%d" % profile.look])
+	harbor_models.append_array(visitor_models)
+	for id in mounted_visitors.values(): harbor_models.append("mount%d" % id)
+	reset_stage("lysmer", harbor_models)
+	for i in places.size():
+		var a=actor(visitor_models[i],Vector3(places[i].x,0,places[i].y),NAMES[i])
 		a.node.rotation.y=rng.randf_range(-PI,PI)
-		if i in [0,2,3]:
-			a.mount=[0,2,3].find(i);var beast=world.instance("mount%d"%a.mount);a.node.add_child(beast);a.figure.position.y=1.02;animate(beast,"idle")
+		if mounted_visitors.has(i):
+			a.mount=mounted_visitors[i];var beast=world.instance("mount%d"%a.mount);a.node.add_child(beast);a.figure.position.y=1.02;animate(beast,"idle")
 		travelers.append(a)
 func join(id:int,high_tide_requested:bool=false):
 	if id<0 or id>=routes.size():return
@@ -352,24 +367,33 @@ func enter_room():
 	elif glasswater_vault:stage_asset="glassvault"
 	elif wyrm_landing:stage_asset="wyrm_landing"
 	elif site==17:stage_asset="sanctum"
-	reset_stage(stage_asset)
+	var party_looks := PackedInt32Array()
+	var party_models := PackedStringArray()
+	for i in 5:
+		var look: int = (profile.look+i) % LOOKS.size()
+		party_looks.append(look)
+		party_models.append("wizard%d" % look)
+	var enemy_models := PackedStringArray()
+	for i in r.roster.length():
+		var model: String = "beast" + r.roster.substr(i,1)
+		if i==0 and r.get("name","")!="":
+			if glasswater_vault:model="velis"
+			elif bell_crypt:model="belldiver"
+			elif site==17:model="vaelora"
+		enemy_models.append(model)
+	reset_stage(stage_asset, party_models + enemy_models)
 	if choir_court:
 		tidal_organ = load("res://code/tidal_organ.gd").new()
 		world.stage.add_child(tidal_organ)
 	for i in 4:
-		var look: int = (profile.look+i+1) % LOOKS.size()
-		var a=actor("wizard%d"%look,player.position+Vector3((i%2*2-1)*1.6,0,(i/2)*1.8-1),NAMES[(3+site+i)%12])
-		a.look = look
+		var a=actor(party_models[i+1],player.position+Vector3((i%2*2-1)*1.6,0,(i/2)*1.8-1),NAMES[(3+site+i)%12])
+		a.look = party_looks[i+1]
 		a.fallen_pose = false
 		a.role=ROLES[i];a.max_hp=370. if i==0 else 240.;a.hp=a.max_hp;a.slot=i;companions.append(a)
 	for i in r.roster.length():
 		var kind=r.roster.substr(i,1);var is_boss=i==0 and r.get("name","")!=""
 		var tag=r.get("name","") if is_boss else {"C":"Reef Warden","J":"Veil Medusa","S":"Brine Serpent","W":"Ivory Wyrm","D":"Obsidian Drake"}[kind]
-		var asset = "beast"+kind
-		if is_boss:
-			if glasswater_vault:asset="velis"
-			elif bell_crypt:asset="belldiver"
-			elif site==17:asset="vaelora"
+		var asset: String = enemy_models[i]
 		var a=actor(asset,Vector3(4.4+i%2*2.7,0,-1.4+(i/2)*2.5),tag)
 		a.node.scale=Vector3.ONE*(1.55 if is_boss and asset.begins_with("beast") else 1.0)
 		a.pick_meshes=a.figure.find_children("*","MeshInstance3D",true,false)

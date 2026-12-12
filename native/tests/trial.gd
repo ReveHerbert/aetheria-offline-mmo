@@ -320,6 +320,32 @@ func run(game):
 	g=game
 	var layout_trial=preload("res://tests/layout_trial.gd").new(self)
 	var layout_args=OS.get_cmdline_user_args()
+	if "--graphics-qa" in layout_args:
+		var graphics_trial=preload("res://tests/graphics_trial.gd").new(self,layout_trial)
+		var sample:Dictionary={}
+		if await layout_trial.prepare_window(layout_args):
+			sample=await graphics_trial.run()
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("GRAPHICS_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
+	if "--voyage-qa" in layout_args:
+		var voyage=preload("res://tests/voyage_trial.gd").new(self,layout_trial)
+		var window_args:PackedStringArray=layout_args.duplicate()
+		if not Array(window_args).any(func(arg):return String(arg).begins_with("--layout-size=")):
+			window_args.append("--layout-size=1280x720")
+		var sample:Dictionary={}
+		if await layout_trial.prepare_window(window_args):
+			sample=await voyage.run()
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("VOYAGE_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	var atelier_trial=preload("res://tests/atelier_trial.gd").new(self,layout_trial)
 	var spell_tip_trial=preload("res://tests/spell_tooltip_trial.gd").new(self,layout_trial)
 	var shatter_trial=preload("res://tests/shatter_trial.gd").new(self,layout_trial)

@@ -1,5 +1,17 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — The long voyage
+
+You can ride out from Lysmer, play the Choir of Salt, choose Glasswater Vault from the victory screen, challenge Vaelora in The Last Constellation and ride the harbor again in one session. The game releases the harbor's journal, equipment and mount illustrations when you leave. Each chamber keeps the models it needs for its own cast. Returning to Lysmer restores your Wizard's portrait, name, equipment and mount. [Departure](Previews/Native-Voyage-Departure.png) · [The Choir](Previews/Native-Voyage-Choir.png) · [Glasswater](Previews/Native-Voyage-Glasswater.png) · [Homecoming](Previews/Native-Voyage-Homecoming.png)
+
+Open **Esc → Graphics** to change render quality, switch to fullscreen, resize the combat HUD or open Edit HUD Layout. The carved dragon panel shows your GPU, rendering API and game resolution. Balanced uses distance fog and a 2048-pixel directional shadow map. High adds screen-space reflections, ambient occlusion, finer shadows and volumetric mist in the belfry and vault. Automatic selects a profile using the system memory reported at startup. Both profiles keep the game at its native window resolution. [Graphics panel](Previews/Native-Graphics-Settings.png) · [High settings](Previews/Native-Graphics-High.png)
+
+The exported Windows game completed the seven-chamber voyage on a GeForce GTX 1650 at both 1280 × 720 and 1920 × 1080 with its Vulkan cache already populated. Each run used the Expedition Journal and four AI companions, finished all three destinations and remounted in Lysmer. The graphics controls were exercised at both resolutions. The headless campaign cleared all 18 destinations on Standard and High Tide, covering 96 chambers.
+
+At 1280 × 720 in Velis's chamber, Godot reported 303.0 MiB of video memory in the previous build. This build used 270.0 MiB on High and 211.5 MiB on the automatically selected Balanced profile. These are scene memory readings. A separate first launch with an empty graphics cache on this VM ended unexpectedly after recording five of the seven chambers. During that run Windows had as little as 20.4 MiB of system commit headroom. Reliable first-run completion under those conditions, hardware ray tracing and RTX 4080 performance still need verification.
+
+The Windows archive is 97,213,413 bytes with SHA-256 `7ba71582957c98fd2a573aa5ec7784c392e21020781f4e8bdb7b48f1e7c8658a`.
+
 ## 12 December 2026 — The Tidal Organ
 
 An independent checkout fetched this build without credentials. The Windows ZIP, launcher, five screenshots and gameplay clip matched the local release by SHA-256. The portable launcher passed the full headless campaign and the focused combat and interface checks at 1280 × 720. [Public Windows release](https://github.com/ReveHerbert/aetheria-offline-mmo/tree/72f2faaaa6da62d23485b28d7c4b82b9879df8c7).
