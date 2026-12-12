@@ -1,5 +1,19 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — Focus fire
+
+The Wizard can direct the party onto one creature and fight another. Select a living enemy with Tab or a click, then press **V** or click **Focus fire** beneath the portraits. An original low horn call and three silver blades identify a new order. It lasts eight seconds. Repeating the order on the same enemy releases it. Issuing it on a second enemy transfers it. Killing the quarry clears the order immediately. Pausing freezes its time.
+
+The nameplate shows the party order beside the selected creature’s normal health and spell information. Once the Wizard selects another enemy, the quarry keeps a smaller nameplate with its name and remaining time. It yields space to the selected creature’s plate when they overlap. Clicking the compact plate reselects its creature without casting, consuming mana or resetting the order. The command beneath the portraits shows whether a click will issue, transfer or release the order. Hovering displays its key, target and instruction in the same card used for spells and healing. The distinction between full selected plates and subdued secondary plates follows the nameplate changes in World of Warcraft. [Blizzard’s interface notes](https://worldofwarcraft.blizzard.com/en-us/news/24244455/midnight-pre-expansion-content-update-notes)
+
+The first render in The Wyrm Stair exposed two readability problems. A selection hint stayed on screen after a valid order, and Frostbind’s bright circle and cone shapes competed with the two enemy labels. Selecting a valid target now dismisses that specific hint. Frostbind leaves fractures and clusters of ice on the stone while its original mark and shatter timing govern the spell.
+
+In the exported game, the Warden, Mender, Evoker and Invoker hit the ordered drake for 17, 12, 24 and 28 damage despite a nearer enemy. Transferring the order moved all four strikes to the new target for 81 damage. An out-of-range order let the Warden strike a nearby enemy for 17. The Mender still landed a 26-point heal, and all four companions took shelter during Whiteout. The checks also covered the eight-second expiry, target death, a wipe, a new chamber, keyboard repeat, a party with all four companions down and the mouse controls.
+
+The separate real-time test entered the Wyrm Stair pack at the normal spawn with the original enemy health and AI timers. Tab and V called the Obsidian Drake. The next Tab and **2** froze the Reef Warden for 47 damage. After the Wizard's area spell had resolved, the party dealt further damage to the drake totaling 24. The Wizard kept the Warden selected.
+
+The native Vulkan build passed the focused combat and pointer tests at 1920 × 1080 and 1280 × 720 on the NVIDIA GeForce GTX 1650. Four full game captures at each size covered the initial call, independent targets, transfer and the command tooltip. Regression checks completed 18 Standard and 18 High Tide expeditions, 48 chambers per difficulty. This run did not benchmark frame times or hardware ray tracing. The verified Windows ZIP is 97,359,831 bytes, SHA-256 `0d6b071cc2067e2b4c80dcc97456cf30a279fc5b2a2f4fb646bbd88b3a27f473`.
+
 ## 12 December 2026 — The last watchfire
 
 Harrow’s Whiteout puts one of two watchfires on the upper landing of The Wyrm Stair back into service. A timer beneath the dragon’s health bar names the side. It changes to **Sheltered** as the Wizard crosses the engraved boundary. A sleet mark beside a companion’s name means they are still outside. Hovering over that portrait explains the mark. Major cast warnings and the separation between encounter information and the action bar draw on Blizzard’s encounter UI. [World of Warcraft boss warnings](https://worldofwarcraft.blizzard.com/en-us/news/24244455/midnight-pre-expansion-content-update-notes)

@@ -328,6 +328,28 @@ func run(game):
 	var mending_trial=preload("res://tests/mending_trial.gd").new(self,layout_trial)
 	var crown_trial=preload("res://tests/velis_crown_trial.gd").new(self,layout_trial)
 	var whiteout_trial=preload("res://tests/whiteout_trial.gd").new(self,layout_trial)
+	var focus_order_trial=preload("res://tests/focus_order_trial.gd").new(self,layout_trial)
+	if "--focus-order-live" in layout_args:
+		var sample := {}
+		if await layout_trial.prepare_window(layout_args):
+			sample = await focus_order_trial.live()
+		sample["gpu"] = RenderingServer.get_video_adapter_name()
+		sample["captures"] = captured
+		sample["failures"] = errors
+		print("FOCUS_LIVE ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
+	if "--focus-order-qa" in layout_args:
+		if await layout_trial.prepare_window(layout_args):
+			await focus_order_trial.run()
+		var sample=focus_order_trial.report
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("FOCUS_ORDER_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--whiteout-qa" in layout_args:
 		if await layout_trial.prepare_window(layout_args):
 			await whiteout_trial.run("--whiteout-film" in layout_args)
@@ -570,6 +592,7 @@ func run(game):
 	await mending_trial.run()
 	await crown_trial.run()
 	await whiteout_trial.run()
+	await focus_order_trial.run()
 	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
 	g.end_session(0 if errors.is_empty() else 1)
 

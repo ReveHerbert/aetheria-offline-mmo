@@ -33,6 +33,9 @@ availability. The card also shows the equipped focus when it changes that abilit
 
 WASD or arrows move. Right-click a destination. Left-click to cast.
 Tab cycles enemy targets. Shift+Tab cycles backward.
+V orders companions to focus the selected enemy for eight seconds.
+Tab can then aim your spells elsewhere. V transfers the order to this new target.
+Click the party target's separate nameplate to reselect it. V on it releases the order.
 Space casts Mist Step. H drinks a tonic. Scroll to zoom.
 Press G or click Rally party beneath the portraits, then left-click the floor.
 The four companions gather at the standard, keep casting and evade attacks.

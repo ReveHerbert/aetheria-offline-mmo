@@ -42,8 +42,8 @@ var spell_facts: Array[Dictionary] = []
 func default_region_rect(id: String) -> Rect2:
 	match id:
 		"party":
-			# The rally command and contextual revival channel travel with the party.
-			return Rect2(19,15,254,341)
+			# Both party orders and the revival channel travel with the portraits.
+			return Rect2(19,15,254,383)
 		"boss":
 			var half := boss_half_width()+35.
 			return Rect2(roundf(size.x*.5)-half,8.,half*2.,120.)

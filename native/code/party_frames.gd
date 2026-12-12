@@ -2,6 +2,7 @@ extends Control
 
 const PORTRAITS = preload("res://art/wizards.webp")
 const DetailCard = preload("res://code/spell_tooltip.gd")
+const FocusCommand = preload("res://code/focus_command.gd")
 # Painted face crops follow the six Wizard appearances in the atelier.
 const FACES = [
 	Rect2(246,0,133,148), Rect2(722,0,133,148), Rect2(1253,0,133,148),
@@ -35,10 +36,11 @@ var game
 var heading: Font
 var body: Font
 var rally_button := RallyOrder.new()
+var focus_button := FocusCommand.new()
 var mend_tip := DetailCard.new()
 var _mend_buttons: Array[MendPortrait] = []
 var _editing := false
-var _tip_button: MendPortrait
+var _tip_button: Control
 var _tip_since := 0
 var _portrait_uvs: Array[PackedVector2Array] = []
 var _last_state: Array = []
@@ -77,6 +79,14 @@ func setup(realm, heading_font: Font, body_font: Font):
 	rally_button.pressed.connect(game.toggle_rally)
 	add_child(rally_button)
 	rally_button.hide()
+	focus_button.name = "FocusOrder"
+	focus_button.heading = heading
+	focus_button.body = body
+	focus_button.size = Vector2(208,39)
+	focus_button.focus_mode = Control.FOCUS_ACCESSIBILITY
+	focus_button.pressed.connect(game.toggle_focus_order)
+	add_child(focus_button)
+	focus_button.hide()
 	for face in FACES:
 		var coords := PackedVector2Array()
 		for p in ARCH:
@@ -94,6 +104,8 @@ func set_layout_preview(on: bool) -> void:
 		_tip_button = null
 	rally_button.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
 	rally_button.focus_mode = Control.FOCUS_NONE if on else Control.FOCUS_ACCESSIBILITY
+	focus_button.mouse_filter = rally_button.mouse_filter
+	focus_button.focus_mode = rally_button.focus_mode
 	_sample_party.clear()
 	if on and game.town:
 		for i in game.ROLES.size():
@@ -162,10 +174,10 @@ func update_mend_frames() -> void:
 			amount, waiting, underway, progress, receiving, is_whiteout_exposed(slot))
 
 func refresh_mend_tip() -> void:
-	var hovered := get_viewport().gui_get_hovered_control() as MendPortrait
-	if hovered == null:
-		hovered = get_viewport().gui_get_focus_owner() as MendPortrait
-	if hovered == null or hovered.get_parent() != self or not hovered.is_visible_in_tree() or game.rally.mode == "preview":
+	var hovered := get_viewport().gui_get_hovered_control()
+	if not (hovered is MendPortrait or hovered == focus_button):
+		hovered = get_viewport().gui_get_focus_owner()
+	if not (hovered is MendPortrait or hovered == focus_button) or hovered.get_parent() != self or not hovered.is_visible_in_tree() or game.rally.mode == "preview" or _editing:
 		_tip_button = null
 		mend_tip.hide()
 		return
@@ -174,7 +186,11 @@ func refresh_mend_tip() -> void:
 		_tip_since = Time.get_ticks_msec()
 		mend_tip.hide()
 	if Time.get_ticks_msec()-_tip_since < 250: return
-	mend_tip.display(hovered.details,PORTRAITS,FACES[hovered.look_index])
+	if hovered == focus_button:
+		mend_tip.display(focus_button.details,FocusCommand.INSIGNIA,Rect2(Vector2.ZERO,FocusCommand.INSIGNIA.get_size()))
+	else:
+		var portrait := hovered as MendPortrait
+		mend_tip.display(portrait.details,PORTRAITS,FACES[portrait.look_index])
 	var area := get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
 	var corner := hovered.position + Vector2(hovered.size.x+49.,0.)
 	if corner.x + mend_tip.size.x > area.end.x-6.:
@@ -212,11 +228,14 @@ func refresh():
 			current.append(roundi(rad_to_deg(bearing.angle())) if bearing!=Vector2.ZERO else 360)
 	var party_count: int = _sample_party.size() if game.town else game.companions.size()
 	rally_button.visible = party_count > 0
+	focus_button.visible = party_count > 0 and (_editing or (game.hud.page == "" and not game.run_finished and game.hp > 0))
 	if rally_button.visible:
 		rally_button.position = Vector2(2., FIRST_ROW + ROW_STEP * party_count)
 		var mode: String = "" if game.town else game.rally.mode
 		var arrived: int = game.rally.arrived_count(game) if mode == "held" else 0
 		rally_button.update_order(mode, arrived, party_count if game.town else living)
+		focus_button.position = rally_button.position + Vector2(0,ORDER_SIZE.y+3.)
+		if focus_button.visible: focus_button.update_command(game,_editing)
 	if current != _last_state:
 		_last_state = current
 		update_mend_frames()
@@ -259,7 +278,7 @@ func _draw():
 		any_fallen = any_fallen or ally.hp<=0.
 	draw_set_transform(Vector2.ZERO)
 	if any_fallen:
-		draw_set_transform(Vector2(0,rally_button.position.y + ORDER_SIZE.y + RESCUE_GAP))
+		draw_set_transform(Vector2(0,focus_button.position.y + focus_button.size.y + RESCUE_GAP))
 		draw_rescue()
 		draw_set_transform(Vector2.ZERO)
 

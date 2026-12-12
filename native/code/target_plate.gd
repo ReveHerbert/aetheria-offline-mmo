@@ -8,6 +8,8 @@ class PlateFace extends Node2D:
 	const SILVER = Color("#e0e7e8")
 	const ICE = Color("#b5deef")
 	const LATE = Color("#d6b49b")
+	const STEEL = Color("#b6c8cf")
+	const STEEL_EDGE = Color("#d8e3df")
 	const MARGIN = 8.
 	const MARKED_WIDTH = 230.
 
@@ -22,6 +24,11 @@ class PlateFace extends Node2D:
 	var flight_left := -1.
 	var mark_fraction := 0.
 	var launch_threshold := 0.
+	var order_only := false
+	var hovered := false
+	var focus_text := ""
+	var focus_seconds := 0.
+	var focus_fraction := 0.
 
 	func _init():
 		status_font.base_font = TEXT
@@ -33,11 +40,18 @@ class PlateFace extends Node2D:
 	func clear_plate():
 		hide()
 		target = {}
+		hovered = false
 		panel_rect = Rect2()
 		status_text = ""
 		set_shatter("", "")
 		flight_left = -1.
 		mark_fraction = 0.
+		set_focus(0., 0.)
+
+	func set_focus(left: float, fraction: float):
+		focus_seconds = left
+		focus_fraction = clampf(fraction, 0., 1.)
+		focus_text = "Focus fire" if left > 0. else ""
 
 	func set_shatter(state: String, caption: String, timing := ""):
 		shatter_state = state
@@ -88,13 +102,16 @@ class PlateFace extends Node2D:
 			var remaining := "<0.1s" if cast_window < .1 else "%.1fs" % (floorf(cast_window*10.) / 10.)
 			set_shatter("ready", "Shatter", "%s to cast" % remaining)
 
-	func arrange(anchor: Vector2, viewport_rect: Rect2):
+	func arrange(anchor: Vector2, viewport_rect: Rect2, reserved: Array[Rect2], selected_rect := Rect2()):
 		var inside := viewport_rect.grow(-MARGIN)
 		marker = anchor.clamp(viewport_rect.position+Vector2(5., 8.), viewport_rect.end-Vector2(5., 2.))
 		var panel_size := Vector2.ZERO
-		if not target.boss:
+		if show_name():
 			panel_size.x = maxf(110., TITLE.get_string_size(target.tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 30.)
-			panel_size.y += 32.
+			panel_size.y += name_row_height()
+		if focus_seconds > 0.:
+			panel_size.x = maxf(panel_size.x, 148.)
+			panel_size.y += 23.
 		if not status_text.is_empty():
 			panel_size.x = maxf(panel_size.x, status_font.get_string_size(status_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 26.)
 			panel_size.y += 23.
@@ -110,8 +127,48 @@ class PlateFace extends Node2D:
 			origin.x = anchor.x + 52. if right_space >= left_space else anchor.x - 52. - panel_size.x
 			origin.y = anchor.y - panel_size.y*.5
 		position = origin.round().clamp(inside.position, inside.end-panel_size)
+		if panel_size.y > 0.:
+			position = avoid_frames(Rect2(position, panel_size), inside, reserved, selected_rect)
 		panel_rect = Rect2(position, panel_size)
 		marker -= position
+
+	func show_name() -> bool:
+		return not target.boss or focus_seconds > 0.
+
+	func name_row_height() -> float:
+		return 25. if order_only or target.boss else 32.
+
+	# Stay as close to the creature as possible. Place a detached order outside
+	# the selection first, then outside the fixed or player-positioned HUD.
+	static func avoid_frames(home: Rect2, inside: Rect2, reserved: Array[Rect2], selected: Rect2) -> Vector2:
+		var obstacles: Array[Rect2] = []
+		if selected.has_area():
+			obstacles.append(selected.grow(6.))
+		obstacles.append_array(reserved)
+		if not obstacles.any(func(box: Rect2): return box.intersects(home)):
+			return home.position
+		var candidates: Array[Vector2] = [home.position]
+		for box in obstacles:
+			candidates.append(Vector2(home.position.x, floorf(box.position.y-home.size.y)))
+			candidates.append(Vector2(home.position.x, ceilf(box.end.y)))
+			candidates.append(Vector2(floorf(box.position.x-home.size.x), home.position.y))
+			candidates.append(Vector2(ceilf(box.end.x), home.position.y))
+		var best := home.position
+		var best_score := INF
+		for at in candidates:
+			var candidate := Rect2(at.clamp(inside.position, inside.end-home.size), home.size)
+			var covered := 0.
+			for box in obstacles:
+				covered += candidate.intersection(box).get_area()
+			# One covered pixel outweighs any on-screen movement. If no
+			# position clears all HUD pieces, protect the selected name.
+			var score := covered + candidate.position.distance_to(home.position) / (inside.size.length()+1.)
+			if selected.has_area() and candidate.intersects(selected.grow(6.)):
+				score += inside.get_area()
+			if score < best_score:
+				best = candidate.position
+				best_score = score
+		return best
 
 	func _draw():
 		if target.is_empty():
@@ -123,19 +180,41 @@ class PlateFace extends Node2D:
 			draw_line(port, tip-Vector2(0., 3.), EDGE, 1., true)
 			draw_shell(extent)
 			var y := 0.
-			if not target.boss:
+			if show_name():
 				draw_string(TITLE, Vector2(8., 20.), target.tag, HORIZONTAL_ALIGNMENT_CENTER, extent.x-16., 17, SILVER)
-				var bar := Rect2(12., 25., extent.x-24., 3.)
-				draw_rect(bar, Color("#413a3b"))
-				bar.size.x *= clampf(target.hp/target.max_hp, 0., 1.)
-				draw_rect(bar, Color("#b88076"))
-				y += 32.
+				if not target.boss and not order_only:
+					var bar := Rect2(12., 25., extent.x-24., 3.)
+					draw_rect(bar, Color("#413a3b"))
+					bar.size.x *= clampf(target.hp/target.max_hp, 0., 1.)
+					draw_rect(bar, Color("#b88076"))
+				y += name_row_height()
+			if focus_seconds > 0.:
+				draw_order(y, extent.x)
+				y += 23.
 			if not status_text.is_empty():
 				draw_string(status_font, Vector2(6., y+17.), status_text, HORIZONTAL_ALIGNMENT_CENTER, extent.x-12., 16, Color("#c1d5df"))
 				y += 23.
 			if not shatter_state.is_empty():
 				draw_shatter(y, extent.x)
-		draw_polyline(PackedVector2Array([tip+Vector2(-4.,-4.),tip,tip+Vector2(4.,-4.)]), SILVER, 1.5, true)
+		if focus_seconds > 0.:
+			draw_spears(tip-Vector2(0., 4.))
+		else:
+			draw_polyline(PackedVector2Array([tip+Vector2(-4.,-4.),tip,tip+Vector2(4.,-4.)]), SILVER, 1.5, true)
+
+	func draw_spears(center: Vector2):
+		var point := center + Vector2(0., 5.)
+		for shoulder in [Vector2(-6.,-3.), Vector2(0.,-7.), Vector2(6.,-3.)]:
+			draw_line(center+shoulder, point, INK, 3.5, true)
+			draw_line(center+shoulder, point, STEEL_EDGE, 1.5, true)
+
+	func draw_order(y: float, width: float):
+		draw_spears(Vector2(17.,y+8.))
+		draw_string(status_font, Vector2(30., y+15.), focus_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, STEEL)
+		draw_string(status_font, Vector2(7., y+15.), seconds(focus_seconds), HORIZONTAL_ALIGNMENT_RIGHT, width-18., 16, SILVER)
+		var rail := Rect2(12., y+18., width-24., 2.)
+		draw_rect(rail, Color("#38474d"))
+		rail.size.x *= focus_fraction
+		draw_rect(rail, STEEL.darkened(.21))
 
 	func draw_shell(extent: Vector2):
 		var w := extent.x
@@ -146,9 +225,11 @@ class PlateFace extends Node2D:
 		])
 		draw_colored_polygon(outline, INK)
 		outline.append(outline[0])
-		draw_polyline(outline, EDGE, 1., true)
+		draw_polyline(outline, STEEL_EDGE if hovered else EDGE, 1., true)
 		draw_line(Vector2(9., 2.), Vector2(w-9., 2.), Color("#899aa258"))
 		draw_line(Vector2(9., h-2.), Vector2(w-9., h-2.), Color("#34424a"))
+		if hovered:
+			draw_polyline(PackedVector2Array([Vector2(7.,10.),Vector2(11.,14.),Vector2(7.,18.)]), STEEL_EDGE, 1.5, true)
 
 	func draw_shatter(y: float, width: float):
 		var tint := Color("#bac4ca")
@@ -177,10 +258,14 @@ class PlateFace extends Node2D:
 
 var game
 var face := PlateFace.new()
+var order_face := PlateFace.new()
 
 func setup(owner_game):
 	game = owner_game
 	layer = 0
+	order_face.order_only = true
+	add_child(order_face)
+	order_face.hide()
 	add_child(face)
 	face.hide()
 
@@ -188,22 +273,69 @@ func _process(_dt):
 	refresh()
 
 func refresh():
-	var target: Dictionary = game.selected_enemy
-	if game.town or game.hud.page != "" or target.is_empty() or target.hp <= 0. or not is_instance_valid(target.node):
+	if game.town or game.hp <= 0. or game.run_finished or game.hud.page != "":
 		face.clear_plate()
+		order_face.clear_plate()
 		return
+	var selected: Dictionary = game.selected_enemy
+	var order = game.focus_order
+	if selected.is_empty() and order.target.is_empty():
+		face.clear_plate()
+		order_face.clear_plate()
+		return
+	var reserved: Array[Rect2] = []
+	var hud = game.hud.fight_hud
+	if hud.visible:
+		var to_view: Transform2D = hud.get_global_transform_with_canvas()
+		for section in hud.REGIONS:
+			if section == "boss" and hud.boss.is_empty():
+				continue
+			var region: Rect2 = to_view * hud.region_rect(section)
+			reserved.append(region.grow(4.))
+	var same := not selected.is_empty() and is_same(selected, order.target)
+	place_plate(face, selected, order.remaining if same else 0., reserved)
+	if same:
+		order_face.clear_plate()
+	else:
+		place_plate(order_face, order.target, order.remaining, reserved, face.panel_rect)
+		var viewport := get_viewport()
+		order_face.hovered = viewport.gui_get_hovered_control() == null and not ordered_target_at(viewport.get_mouse_position()).is_empty()
+
+func ordered_target_at(screen: Vector2) -> Dictionary:
+	if not order_face.is_visible_in_tree() or not order_face.panel_rect.has_point(screen):
+		return {}
+	if game.town or game.hp <= 0. or game.run_finished or game.hud.page != "" or game.rally.mode == "preview":
+		return {}
+	var target: Dictionary = game.focus_order.target
+	if game.focus_order.remaining <= 0. or not is_same(target, order_face.target) or is_same(target, game.selected_enemy):
+		return {}
+	# The four chamfered corners and the leader line belong to the world
+	# underneath. Only the drawn face of the detached plate reselects.
+	var local := screen - order_face.panel_rect.position
+	var other_edge := order_face.panel_rect.size - local
+	if minf(local.x,other_edge.x) + minf(local.y,other_edge.y) < 5. or screen_anchor(target) == Vector2.INF:
+		return {}
+	return target
+
+func screen_anchor(target: Dictionary) -> Vector2:
+	if target.is_empty() or target.hp <= 0. or not is_instance_valid(target.node):
+		return Vector2.INF
 	var anchor: Vector3 = target.node.global_position + Vector3.UP*(target.plate_height+.16)
 	var camera: Camera3D = game.world.camera
 	if camera.is_position_behind(anchor):
-		face.clear_plate()
-		return
+		return Vector2.INF
 	var screen := camera.unproject_position(anchor)
-	var bounds := get_viewport().get_visible_rect()
-	if not bounds.has_point(screen):
-		face.clear_plate()
+	return screen if get_viewport().get_visible_rect().has_point(screen) else Vector2.INF
+
+func place_plate(plate: PlateFace, target: Dictionary, order_time: float, reserved: Array[Rect2], selected_rect := Rect2()):
+	var screen := screen_anchor(target)
+	if screen == Vector2.INF:
+		plate.clear_plate()
 		return
-	face.target = target
-	face.update_mark(game)
-	face.arrange(screen, bounds)
-	face.show()
-	face.queue_redraw()
+	plate.target = target
+	plate.set_focus(order_time, order_time / game.focus_order.DURATION)
+	if not plate.order_only:
+		plate.update_mark(game)
+	plate.arrange(screen, get_viewport().get_visible_rect(), reserved, selected_rect)
+	plate.show()
+	plate.queue_redraw()

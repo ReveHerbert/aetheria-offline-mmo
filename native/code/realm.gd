@@ -9,6 +9,7 @@ const RimeEncounter = preload("res://code/rime_encounter.gd")
 const WatchfireEncounter = preload("res://code/watchfire_encounter.gd")
 const VelisOptics = preload("res://code/velis_optics.gd")
 const RallyOrder = preload("res://code/rally_order.gd")
+const FocusOrder = preload("res://code/focus_order.gd")
 const MenderCurrent = preload("res://code/mender_current.gd")
 const LOOKS = ["The Wanderer","The Winter Queen","The Stargazer","The Blind Oracle","The Fen Pilgrim","The Faceless Exile"]
 const MOUNTS = ["Ivory Drake","Veil Manta","Obsidian Seadrake"]
@@ -54,6 +55,8 @@ var target_plate=TargetPlate.new()
 var tide_wave=HighTide.new()
 var watchfire=WatchfireEncounter.new()
 var rally=RallyOrder.new()
+var focus_order = FocusOrder.new()
+var focus_standard = preload("res://code/focus_standard.gd").new()
 var mending=MenderCurrent.new()
 var high_tide=false
 var run_finished=false
@@ -62,7 +65,10 @@ var revive_elapsed := 0.0
 var revive_held := false
 var revive_origin := Vector3.ZERO
 var last_fall_frame := -1
-var selected_enemy:Dictionary={}
+var selected_enemy: Dictionary = {}:
+	set(enemy):
+		selected_enemy = enemy
+		if not enemy.is_empty():focus_order.dismiss_selection_hint(self,enemy)
 var pick_shapes:Dictionary={}
 var routes=[]
 var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"tide_records":{},"rt":false,"hud_scale":1,"hud_layout":{}}
@@ -125,8 +131,11 @@ func _ready():
 	profile.hud_scale=clampi(int(profile.hud_scale),0,2)
 	add_child(world);world.setup();add_child(magic);add_child(hud);hud.setup(self)
 	add_child(target_plate);target_plate.setup(self)
+	add_child(focus_standard)
+	focus_order.changed.connect(sync_focus_standard)
+	sync_focus_standard()
 	add_child(tide_wave)
-	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard","mending_arrival","watchfire_draw","watchfire_break","cinderbolt"]:
+	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard","mending_arrival","watchfire_draw","watchfire_break","cinderbolt","focus_call"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -226,6 +235,7 @@ func boss_actor():
 	return {}
 
 func reset_stage(asset):
+	focus_order.clear()
 	watchfire.reset()
 	mending.reset(self)
 	set_revive_held(false)
@@ -401,6 +411,12 @@ func toggle_rally() -> void:
 func request_mend(slot: int) -> bool:
 	return mending.request(self,slot)
 
+func toggle_focus_order() -> void:
+	focus_order.issue(self)
+
+func sync_focus_standard() -> void:
+	focus_standard.track(focus_order.target,focus_order.remaining,FocusOrder.DURATION)
+
 func _unhandled_input(event):
 	if event is InputEventKey and not event.echo:
 		var key=event.physical_keycode
@@ -427,6 +443,7 @@ func _unhandled_input(event):
 		if hud.page!="":return
 		if key==KEY_F11:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		elif key==KEY_G:toggle_rally()
+		elif key==KEY_V:toggle_focus_order()
 		elif key==KEY_J and town:hud.open("finder")
 		elif key==KEY_I and town:hud.open("equipment")
 		elif key==KEY_C and town:hud.open("wizard")
@@ -465,6 +482,12 @@ func _unhandled_input(event):
 					if world.camera.unproject_position(a.node.position+Vector3.UP*1.1).distance_to(event.position)<45:
 						inspected=a;hud.open("inspect");return
 			else:
+				var ordered: Dictionary = target_plate.ordered_target_at(event.position)
+				if not ordered.is_empty():
+					selected_enemy = ordered
+					input_mouse = false
+					get_viewport().set_input_as_handled()
+					return
 				selected_enemy=pick_enemy(event.position)
 				input_mouse=true;cast(1)
 func _notification(what):
@@ -632,6 +655,7 @@ func hit(enemy,n):
 	if enemy.hp<=0:return
 	enemy.hp-=n;charge=minf(100.,charge+n*.042)
 	if enemy.hp<=0:
+		if is_same(focus_order.target,enemy):focus_order.clear()
 		if is_same(selected_enemy,enemy):selected_enemy={}
 		if enemy.shatter_sigil!=null:release_shatter_sigil(enemy)
 		if enemy.bell_diver:enemy.shell_open_until=0.0
@@ -652,6 +676,7 @@ func damage_player(amount: float) -> void:
 		return
 	hp = maxf(0., hp - amount)
 	if hp == 0.:
+		focus_order.clear()
 		watchfire.cancel()
 		mending.reset(self)
 	invulnerable = .29
@@ -1004,6 +1029,7 @@ func ring_escape(h, position: Vector3, goal: Vector3) -> Vector3:
 
 func fight(dt):
 	if run_finished:return
+	focus_order.advance(self,dt)
 	for i in range(bolts.size()-1,-1,-1):
 		var b=bolts[i];b.time-=dt
 		var bonus: float = b.get("bonus",0.)
@@ -1059,7 +1085,7 @@ func fight(dt):
 			set_fallen_pose(a)
 			continue
 		a.wait-=dt;a.cast=maxf(0,a.cast-dt)
-		var foe=nearest(a.node.position,enemies)
+		var foe: Dictionary = focus_order.companion_target(self,a)
 		if foe.is_empty():continue
 		var goal: Vector3=rally.slot_goal(self,a.slot) if rally.mode=="held" else rally.default_goal(self,a,foe)
 		var evading=false
@@ -1102,7 +1128,10 @@ func fight(dt):
 			mending.advance(self,a,evading,dt)
 			if mending.target_slot != MenderCurrent.NONE:continue
 		if a.cast<=0 or evading:move_actor(a,goal,3.2,dt)
-		if not evading and a.wait<=0 and a.node.position.distance_to(foe.node.position)<14:
+		if not evading and a.wait<=0:
+			# Walking into range can change which enemy this cast should hit.
+			if not focus_order.target.is_empty():foe = focus_order.companion_target(self,a)
+			if a.node.position.distance_to(foe.node.position) >= FocusOrder.ATTACK_RANGE:continue
 			a.wait=[1.43,2.1,1.31,1.53][a.slot]
 			if a.slot == MenderCurrent.MENDER and mending.begin(self,a):continue
 			face(a.node,foe.node.position-a.node.position);animate(a.figure,"cast");a.cast=.45
@@ -1134,6 +1163,7 @@ func fight(dt):
 				release_shatter_sigil(e)
 	hazards_step(dt)
 	if high_tide:tide_wave.step(self,dt)
+	if not focus_order.target.is_empty():sync_focus_standard()
 	if hp<=0:
 		mending.reset(self)
 		cancel_revive()

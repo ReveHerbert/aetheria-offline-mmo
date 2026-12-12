@@ -168,11 +168,11 @@ func shard(parent,where:Vector3,height:float,radius:float,color:Color,tilt:float
 	var geo=CylinderMesh.new();geo.top_radius=0;geo.bottom_radius=radius;geo.height=height;geo.radial_segments=5;geo.rings=0
 	var obj=mesh(parent,geo,material(color,.78),where+Vector3.UP*height*.42);obj.rotation.z=tilt;return obj
 func frost(p:Vector3):
-	var o=ring(p,3.15,palette.ice,.65)
-	for i in 28:
-		var theta=i*2.399963;var radius=.48+2.55*sqrt((i+.5)/28.)
-		var h=.35+.95*absf(sin(i*12.67))
-		shard(o,Vector3(cos(theta)*radius,0,sin(theta)*radius),h,.07+.065*h,palette.ice,sin(theta)*.48)
+	var ice := preload("res://code/frostbind_ice.gd").new()
+	ice.position = p
+	ice.rotation.y = fposmod(p.x*.81+p.z*.47+get_parent().clock*.37, TAU)
+	add_child(ice)
+	flashes.append({"node":ice, "left":.65, "max":.65, "floor_flash":true})
 func warning(p:Vector3,aim:Vector3,kind:String,radius:float,life:float):
 	var color=Color("#b87861");var o=group(life);o.position=p
 	if kind=="breath":

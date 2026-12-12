@@ -20,6 +20,7 @@ To keep the Wizard save, Godot cache and temporary files on the same drive as th
 | WASD, arrows, right mouse | Move |
 | Left mouse | Aim and cast Starbolt |
 | Tab / Shift+Tab | Cycle enemy targets forward or backward |
+| V | Order the party to focus the selected enemy for eight seconds. Press V on another enemy to transfer the order. |
 | Space / H | Mist Step / Crimson Tonic |
 | G, then left-click the floor | Plant the party standard. Press G again to recall the party. |
 | Click a wounded party member’s portrait or your own | Request Silver Current. Click the same portrait again to withdraw a queued request. |
@@ -65,6 +66,14 @@ Press **G** or click **Rally party** beneath the portraits, then click a spot on
 Right-click or press **Esc** to cancel placement. Once the standard is planted, press **G** or click **Recall party** to resume following the Wizard. The order ends when you leave the chamber.
 
 [Watch the party rally against Vaelora](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Rally.mp4) · [See the formation in Glasswater Vault](Previews/Native-Rally-Formation.png)
+
+### Call a priority target
+
+Select an enemy with **Tab** and press **V**, or click **Focus fire** beneath the party portraits. Each companion concentrates attacks on that creature within a 14-meter casting range. Beyond that range, the companion can strike a nearer enemy while the order remains active. The party still moves to safety, honors the rally standard and tends the wounded.
+
+You can keep the party on a drake while you **Tab** to a different creature and cast **Frostbind (2)**. Three silver blades mark the party’s target. Its compact nameplate counts down the eight-second order while your selected enemy shows its own health and spell effects. Click the compact nameplate to reselect the party’s target. Press **V** on the same target to release it, or on another to transfer the order.
+
+[See the Wizard and party fighting different targets](Previews/Native-Focus-Split.png) · [See the command tooltip](Previews/Native-Focus-Command.png)
 
 ### Direct the Mender
 
