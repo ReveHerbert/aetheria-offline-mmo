@@ -329,6 +329,18 @@ func run(game):
 	var crown_trial=preload("res://tests/velis_crown_trial.gd").new(self,layout_trial)
 	var whiteout_trial=preload("res://tests/whiteout_trial.gd").new(self,layout_trial)
 	var focus_order_trial=preload("res://tests/focus_order_trial.gd").new(self,layout_trial)
+	var passage_trial=preload("res://tests/passage_trial.gd").new(self,layout_trial)
+	if "--passage-qa" in layout_args:
+		if await layout_trial.prepare_window(layout_args):
+			await passage_trial.run()
+		var sample=passage_trial.report
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("PASSAGE_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--focus-order-live" in layout_args:
 		var sample := {}
 		if await layout_trial.prepare_window(layout_args):
@@ -593,6 +605,7 @@ func run(game):
 	await crown_trial.run()
 	await whiteout_trial.run()
 	await focus_order_trial.run()
+	await passage_trial.run()
 	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
 	g.end_session(0 if errors.is_empty() else 1)
 

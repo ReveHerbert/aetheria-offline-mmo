@@ -1,5 +1,25 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — The expedition log
+
+After a dungeon or raid, the expedition log shows where the party gained time and where it fell. Each chamber has its own row beside the corresponding time from the fastest complete victory on that route and difficulty. A wipe leaves the time spent in the fallen chamber visible and marks later chambers as unreached. Standard and High Tide have separate records. Only a faster victory replaces the saved chamber times.
+
+Press **J** or click **Expedition Journal** from the result. The journal opens on the route and difficulty just played. Choose a destination and enter with the Warden, Mender, Evoker and Invoker, or press **Esc** to return to the same result. **Enter again** repeats a successful Standard run. The retry button also preserves High Tide after a win or a wipe. **Return to Lysmer** takes the Wizard home.
+
+An original blue-and-silver engraving frames the destination name. A horned sea dragon overlooks Lysmer’s harbor on the left, while open water gives the title room on the right. The design draws on the Journeys tab in World of Warcraft’s Adventure Guide, which gathers progress from different activities in one place. Aetheria brings the chamber record, rewards and next destination together at the end of each run. [Blizzard’s Adventure Guide overview](https://worldofwarcraft.blizzard.com/en-us/news/24235746)
+
+The clock stops during pauses and after the final enemy falls in each chamber. Older High Tide saves recorded the mandatory transitions as part of the total and kept no chamber times. When comparing against an older record, the game adds those transitions back for that comparison. Once the party beats the old time on its original clock, the new record stores active chamber times for future runs.
+
+The fixed-tick test controls the timing of the final blows in the native encounters. In the Drowned Belfry, chamber times of 10, 9 and 12 seconds set a 31-second benchmark. A second party took 9, 10 and 8 seconds, gaining four seconds overall despite spending a second longer in the middle chamber. A wipe five seconds into that chamber left the 27-second record intact. Against an older 25-second High Tide record, a 24.50-second active clear still fell short once its transition was counted. A 20-second active clear beat the old clock and established the first saved chamber time.
+
+A separate real-time keyboard playtest entered the ordinary Standard expeditions from the journal, using the default enemy health and four active companions. It recorded The Drowned Belfry (10.37 s), Glasswater Vault (9.53 s), The Wyrm Stair (10.78 s), The Drowned Belfry (10.25 s), Glasswater Vault (9.48 s), The Wyrm Stair (10.75 s). Across 61.17 seconds of combat, the runner sampled 1044 physics ticks during the chamber transitions and verified that the combat clock stayed frozen. Opening the journal and returning with Esc preserved the final debrief.
+
+In that playtest the party could finish a three-chamber dungeon in about ten seconds of active combat. Frostbind followed by a marked Falling Star deals 259 area damage against opening packs with 220 to 244 health. Dragonsong currently hits every living enemy in the chamber regardless of its position along Aurel’s flight. The next combat priority is to make the dive reward positioning and give the Drowned Belfry party enough time to read and respond to the Bell Diver’s signature encounter. The six runs above give that work a reproducible baseline.
+
+The exported Vulkan game passed its debrief and input checks at 1920 × 1080 and 1280 × 720 on the NVIDIA GeForce GTX 1650. Four captures at each resolution show a Standard record, a one-boss High Tide raid, a wipe and the next queue. The full regression completed all 18 Standard and 18 High Tide expeditions, covering 48 chambers per difficulty. Frame times, RTX 4080 performance and hardware ray tracing were outside these measurements.
+
+The verified Windows ZIP is 99,028,141 bytes, SHA-256 `bdd579fda3b302eb2e39eea95481caafbada33e24088de3ec83bbdfa6506c09c`.
+
 ## 12 December 2026 — Focus fire
 
 The Wizard can direct the party onto one creature and fight another. Select a living enemy with Tab or a click, then press **V** or click **Focus fire** beneath the portraits. An original low horn call and three silver blades identify a new order. It lasts eight seconds. Repeating the order on the same enemy releases it. Issuing it on a second enemy transfers it. Killing the quarry clears the order immediately. Pausing freezes its time.

@@ -11,6 +11,7 @@ const VelisOptics = preload("res://code/velis_optics.gd")
 const RallyOrder = preload("res://code/rally_order.gd")
 const FocusOrder = preload("res://code/focus_order.gd")
 const MenderCurrent = preload("res://code/mender_current.gd")
+const PassageRecord = preload("res://code/passage_record.gd")
 const LOOKS = ["The Wanderer","The Winter Queen","The Stargazer","The Blind Oracle","The Fen Pilgrim","The Faceless Exile"]
 const MOUNTS = ["Ivory Drake","Veil Manta","Obsidian Seadrake"]
 const FOCI = ["Pilgrim’s Lens","Bellkeeper’s Silver","The Last Star","Tideglass Prism"]
@@ -58,6 +59,7 @@ var rally=RallyOrder.new()
 var focus_order = FocusOrder.new()
 var focus_standard = preload("res://code/focus_standard.gd").new()
 var mending=MenderCurrent.new()
+var passage = PassageRecord.new()
 var high_tide=false
 var run_finished=false
 var revive_ally: Dictionary = {}
@@ -71,7 +73,7 @@ var selected_enemy: Dictionary = {}:
 		if not enemy.is_empty():focus_order.dismiss_selection_hint(self,enemy)
 var pick_shapes:Dictionary={}
 var routes=[]
-var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"tide_records":{},"rt":false,"hud_scale":1,"hud_layout":{}}
+var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"tide_records":{},"passage_records":{},"rt":false,"hud_scale":1,"hud_layout":{}}
 var town=true
 var site=0
 var chamber=0
@@ -153,13 +155,21 @@ func load_profile():
 		profile.hud_layout=Hud.CombatHud.sanitize_layout(file.get_value("wizard","hud_layout",{}))
 		if is_instance_valid(hud.fight_hud) and not is_instance_valid(hud.layout_editor):
 			hud.fight_hud.set_layout(profile.hud_layout)
+		var saved_clears = file.get_value("wizard","clears",{})
+		profile.clears = {}
+		if saved_clears is Dictionary:
+			for route_id in routes.size():
+				var count: Variant = saved_clears.get(str(route_id))
+				if count is int and count > 0:
+					profile.clears[str(route_id)] = count
 		var saved_records=file.get_value("wizard","tide_records",{})
 		profile.tide_records={}
 		if saved_records is Dictionary:
 			for route_id in routes.size():
 				var record=saved_records.get(str(route_id))
-				if record is Dictionary and int(record.get("clears",0))>0 and int(record.get("best_ms",0))>0:
-					profile.tide_records[str(route_id)]={"clears":int(record.clears),"best_ms":int(record.best_ms)}
+				if record is Dictionary and record.get("clears") is int and record.clears>0 and record.get("best_ms") is int and record.best_ms>0:
+					profile.tide_records[str(route_id)]={"clears":record.clears,"best_ms":record.best_ms}
+		profile.passage_records = PassageRecord.sanitize(file.get_value("wizard","passage_records",{}), routes, profile.clears, profile.tide_records)
 func save():
 	if QA and save_path.begins_with("user://"):return
 	var file=ConfigFile.new()
@@ -228,6 +238,10 @@ func can_enter_high_tide(id:int)->bool:
 	return id>=0 and id<routes.size() and int(profile.clears.get(str(id),0))>0
 func tide_record(id:int)->Dictionary:
 	return profile.tide_records.get(str(id),{"clears":0,"best_ms":0})
+func passage_best_ms(id: int, tide: bool) -> int:
+	return PassageRecord.best_ms(profile.passage_records, id, tide, tide_record(id).best_ms)
+func passage_report() -> Dictionary:
+	return passage.report(route().rooms, chamber, run_finished and hp <= 0, run_clock)
 func boss_phase_thresholds()->Array:return VAELORA_PHASES if site==17 else BOSS_PHASES
 func boss_actor():
 	for e in enemies:
@@ -286,6 +300,7 @@ func join(id:int,high_tide_requested:bool=false):
 	high_tide=high_tide_requested
 	run_finished=false
 	site=id;chamber=0;town=false;riding=false;run_clock=0.;hp=320.;mana=100.;charge=100.;potions=2
+	passage.begin(profile.passage_records, id, high_tide, tide_record(id).best_ms)
 	cooldowns.fill(0.);enter_room()
 func enter_room():
 	var r=room()
@@ -430,6 +445,7 @@ func _unhandled_input(event):
 		if key==KEY_ESCAPE:
 			if hud.page=="" and rally.mode=="preview":rally.clear()
 			elif hud.page=="result":city()
+			elif hud.page=="finder":hud.close_journal()
 			elif hud.page=="layout":hud.finish_layout()
 			elif hud.page!="":hud.close()
 			else:
@@ -439,6 +455,9 @@ func _unhandled_input(event):
 			return
 		if key==KEY_F10 and hud.page in ["","settings","pause"]:
 			hud.open("layout")
+			return
+		if key==KEY_J and hud.page=="result":
+			hud.open_result_journal()
 			return
 		if hud.page!="":return
 		if key==KEY_F11:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -537,7 +556,13 @@ func _physics_process(dt):
 			if a.wait<=0:a.goal=bound(a.home+Vector3(rng.randf_range(-2.2,2.2),0,rng.randf_range(-1.4,1.4)));a.wait=rng.randf_range(3.,8.)
 			move_actor(a,a.goal,.78,dt)
 		return
-	run_clock+=dt;mana=minf(100,mana+8.5*dt)
+	if run_finished:return
+	mana=minf(100,mana+8.5*dt)
+	if end_clock > 0.0:
+		passage.transition_seconds += dt
+		advance_cleared_room(dt)
+		return
+	run_clock+=dt
 	if held_basic or input_mouse:cast(1)
 	fight(dt)
 
@@ -1176,29 +1201,40 @@ func fight(dt):
 	if nearest(player.position,enemies).is_empty():
 		mending.reset(self)
 		cancel_revive()
-		end_clock+=dt
-		if end_clock>1.0:
-			if chamber+1<route().rooms.size():chamber+=1;mana=minf(100,mana+26);enter_room()
-			else:
-				run_finished=true
-				record_victory()
-				save();sound("chime");hud.open("result")
+		passage.clear_room(chamber, roundi(run_clock * 1000.0))
+		advance_cleared_room(dt)
 	else:
 		advance_revive(dt)
 
+func advance_cleared_room(dt: float) -> void:
+	end_clock += dt
+	if end_clock <= 1.0:
+		return
+	if chamber + 1 < route().rooms.size():
+		chamber += 1
+		mana = minf(100, mana + 26)
+		enter_room()
+	else:
+		run_finished = true
+		record_victory()
+		save()
+		sound("chime")
+		hud.open("result")
+
 func record_victory():
+	var improved := passage.record_clear(profile.passage_records, site, high_tide, route(), run_clock)
 	if high_tide:
 		var record=tide_record(site)
 		var elapsed=maxi(1,roundi(run_clock*1000.))
 		var previous:int=record.best_ms
 		reward_note=""
 		if not owns("equipment",3):reward_note="Recovered Tideglass Prism. Equip it in Lysmer."
-		elif previous>0 and elapsed<previous:reward_note="New personal best"
-		profile.tide_records[str(site)]={"clears":int(record.clears)+1,"best_ms":elapsed if previous==0 else mini(elapsed,previous)}
+		elif previous>0 and improved:reward_note="New personal best"
+		profile.tide_records[str(site)]={"clears":int(record.clears)+1,"best_ms":elapsed if improved else previous}
 		return
 	var first=not can_enter_high_tide(site)
 	profile.clears[str(site)]=int(profile.clears.get(str(site),0))+1
-	reward_note="Victory in %d seconds.   •   %d of 18 expeditions cleared."%[roundi(run_clock),profile.clears.size()]
+	reward_note="%d of 18 expeditions cleared."%profile.clears.size()
 	if first:
 		reward_note+="\nHigh Tide unlocked for this expedition."
 		if site in [0,17]:reward_note+="\nRecovered "+FOCI[1 if site==0 else 2]+". Equip it in Lysmer."

@@ -26,7 +26,8 @@ To keep the Wizard save, Godot cache and temporary files on the same drive as th
 | Click a wounded party member’s portrait or your own | Request Silver Current. Click the same portrait again to withdraw a queued request. |
 | Hold F | Revive a nearby fallen companion |
 | Mouse wheel | Zoom the follow camera |
-| J / I | Expeditions / Equipment in Lysmer |
+| J | Open the Expedition Journal in Lysmer or after a run. |
+| I | Open Equipment in Lysmer. |
 | C / B / M | Wizard appearance / Stables / Mount |
 | F10 | Arrange the combat interface |
 | Esc / F11 | Pause / Toggle fullscreen |
@@ -134,6 +135,14 @@ Escaping both blows from inside the first fracture exposes the Bell Diver's shel
 The Expedition Journal lists the encounters, clears and first-clear rewards for each destination. Select **Dungeons** or **Raids**, choose a destination with the mouse or arrow keys, and enter with your party.
 
 ![The Drowned Belfry in the Expedition Journal](Previews/Native-Expedition-Journal.png)
+
+### After the expedition
+
+The debrief shows how long your party spent in each chamber. On a return visit, the times beside yours all come from your fastest victory at that destination on the same difficulty. A defeat shows where you fell and which chambers you reached. Your fastest victory stays on the record.
+
+Press **J** from the debrief to choose another dungeon or raid. **Esc** in the journal brings you back to the same results. Enter a destination to begin with four AI Wizards, or use the retry button to replay the same difficulty.
+
+![A chamber-by-chamber comparison after returning to the Drowned Belfry](Previews/Native-Passage-Clear.png)
 
 ### High Tide
 

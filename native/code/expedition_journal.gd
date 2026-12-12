@@ -2,11 +2,7 @@ extends VBoxContainer
 
 const MAP_ART = "res://art/expedition_journal.png"
 const GLASSWATER_PLATE = preload("res://art/glasswater_vault.png")
-const CREATURES = {
-	"C": ["Reef Warden", "Reef Wardens"], "J": ["Veil Medusa", "Veil Medusas"],
-	"S": ["Brine Serpent", "Brine Serpents"], "W": ["Ivory Wyrm", "Ivory Wyrms"],
-	"D": ["Obsidian Drake", "Obsidian Drakes"]
-}
+const PassageRecord = preload("res://code/passage_record.gd")
 const PARCHMENT = Color("#dce1df")
 const PEWTER = Color("#a8b8bf")
 const SILVER = Color("#d3c4a4")
@@ -37,7 +33,7 @@ var _rewards: Label
 var _encounters := VBoxContainer.new()
 var _details := ScrollContainer.new()
 
-func setup(hud) -> void:
+func setup(hud, initial_high_tide := false) -> void:
 	_hud = hud
 	_game = hud.game
 	name = "ExpeditionJournal"
@@ -111,9 +107,16 @@ func setup(hud) -> void:
 	var category := 10 if initial >= 10 else 0
 	_last[category] = initial
 	select_category(category)
+	if initial_high_tide: _set_high_tide(true)
 	get_viewport().size_changed.connect(_fit_window)
 	_fit_window()
-	_list.grab_focus.call_deferred()
+	_focus_initial.call_deferred()
+
+func _focus_initial() -> void:
+	if not is_visible_in_tree() or _hud.page != "finder" or not is_instance_valid(_hud.modal): return
+	if not _hud.modal.is_ancestor_of(self): return
+	var current := get_viewport().gui_get_focus_owner()
+	if current == null or not is_ancestor_of(current): _list.grab_focus()
 
 func _horizontal(parent: Control, gap: int) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -300,19 +303,6 @@ func _set_high_tide(requested: bool) -> void:
 	_tide_toggle.set_pressed_no_signal(selected_high_tide)
 	_update_mode()
 
-func _room_name(room: Dictionary) -> String:
-	var boss := String(room.get("name",""))
-	if not boss.is_empty(): return boss
-	var counts := {}
-	for creature in String(room.roster):
-		counts[creature] = int(counts.get(creature,0))+1
-	var names := PackedStringArray()
-	for creature in counts:
-		var n := int(counts[creature])
-		var forms: Array = CREATURES[creature]
-		names.append("%d %s" % [n,forms[1]] if n>1 else forms[0])
-	return "  ·  ".join(names)
-
 func _show_destination(id: int) -> void:
 	if id != selected_id:
 		selected_high_tide = false
@@ -335,7 +325,7 @@ func _show_destination(id: int) -> void:
 		var row := _horizontal(_encounters,12)
 		var stage := _text(row,"Chamber %d" % (i+1),15,false,PEWTER)
 		stage.custom_minimum_size.x = 82
-		var foe := _text(row,_room_name(rooms[i]),17,false,Color("#eee6d4") if rooms[i].has("name") else PARCHMENT)
+		var foe := _text(row,PassageRecord.room_name(rooms[i]),17,false,Color("#eee6d4") if rooms[i].has("name") else PARCHMENT)
 		foe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		foe.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tide_toggle.disabled = not _game.can_enter_high_tide(id)
@@ -364,7 +354,8 @@ func _update_mode() -> void:
 		_rewards.visible = true
 		_enter.text = "Enter High Tide"
 		return
-	_record.text = _clear_record(clears)
+	var best: int = _game.passage_best_ms(id,false)
+	_record.text = "Best  %s   ·   %s" % [format_clear_time(best),_clear_record(clears)] if best>0 else _clear_record(clears)
 	var spoils := PackedStringArray()
 	if id in [0,17]:
 		var focus: String = _game.FOCI[1 if id==0 else 2]
@@ -380,7 +371,7 @@ func _enter_expedition() -> void:
 	if _hud.page=="finder": _game.join(selected_id,selected_high_tide and _game.can_enter_high_tide(selected_id))
 
 func _close_journal() -> void:
-	_hud.close()
+	_hud.close_journal()
 
 func _input(event: InputEvent) -> void:
 	if is_visible_in_tree() and _hud!=null and _hud.page=="finder" and event.is_action_pressed("ui_cancel"):

@@ -6,6 +6,7 @@ const SpellTooltip = preload("res://code/spell_tooltip.gd")
 var game
 var base=Control.new()
 var modal:PanelContainer
+var journal_result:PanelContainer
 var harbor_dock
 var fight_hud
 var spell_tip
@@ -131,6 +132,9 @@ func refresh(dt):
 		refresh_spell_tip(dt)
 func close():
 	clear_spell_tip()
+	if is_instance_valid(journal_result):
+		journal_result.queue_free()
+		journal_result=null
 	if is_instance_valid(layout_editor):
 		layout_editor.hide()
 		base.remove_child(layout_editor)
@@ -145,6 +149,25 @@ func close():
 		modal.queue_free()
 		modal=null
 	page=""
+
+func open_result_journal():
+	if page=="result":
+		open("finder")
+
+func close_journal():
+	if page!="finder":return
+	if not is_instance_valid(journal_result):
+		close()
+		return
+	var result:=journal_result
+	journal_result=null
+	close()
+	modal=result
+	page="result"
+	modal.show()
+	refresh(0.)
+	var entry:=modal.find_child("ResultJournal",true,false) as Button
+	if entry:entry.grab_focus()
 
 func finish_layout():
 	var previous := layout_return_page
@@ -170,8 +193,15 @@ func paragraph(parent,text,size=18):
 	var l=label(text,size);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;parent.add_child(l);return l
 func open(which:String):
 	var previous: String = page
+	var result:PanelContainer
+	if previous=="result" and which=="finder":
+		result=modal
+		result.hide()
+		modal=null
+		selection=game.site
 	if game.rally.mode=="preview" or which=="result":game.rally.clear()
 	close();page=which;game.walk_target=null
+	journal_result=result
 	if which=="layout":
 		layout_return_page=previous if previous in ["settings","pause"] else ""
 		game.set_revive_held(false)
@@ -224,9 +254,9 @@ func open(which:String):
 			sizes.add_child(picker)
 			content.add_child(layout_button())
 		"result":
-			var result = preload("res://code/expedition_result.gd").new()
-			content.add_child(result)
-			result.setup(self)
+			var debrief = preload("res://code/expedition_result.gd").new()
+			content.add_child(debrief)
+			debrief.setup(self)
 			return
 		"inspect":
 			var a=game.inspected;content.add_child(label(a.tag,31,true));paragraph(content,"Level 80 Wizard");paragraph(content,game.MOUNTS[a.mount] if a.mount>=0 else "Traveling on foot")
@@ -239,7 +269,7 @@ func open(which:String):
 func finder(content):
 	var journal=preload("res://code/expedition_journal.gd").new()
 	content.add_child(journal)
-	journal.setup(self)
+	journal.setup(self,is_instance_valid(journal_result) and game.high_tide)
 func character_menu(content,which):
 	if which=="equipment":
 		var reliquary=preload("res://code/focus_menu.gd").new()

@@ -10,6 +10,9 @@ In The Last Constellation, step out of Vaelora's White Breath before it lands.
 Her jaw plates open for 2.8 seconds after the evade. Hit the exposed Rimeheart
 with Chain Lightning (4) for 96 extra damage and 24 points of Dragonsong charge.
 Press J to choose an expedition. Four AI Wizards join you immediately.
+After a run, the debrief compares each chamber against your fastest victory
+at that destination and difficulty. Press J to choose your next expedition.
+Esc in the journal returns to your results. Retry starts the same encounter route.
 Finish a destination on Standard to unlock its High Tide challenge in the journal.
 Stay between the silver seams as the wave passes. Your first High Tide victory
 awards the Tideglass Prism. Equip it in Lysmer to recharge Mist Step on a Frostbind hit.
