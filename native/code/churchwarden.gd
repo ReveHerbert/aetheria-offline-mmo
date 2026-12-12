@@ -4,9 +4,9 @@ extends RefCounted
 # head scales as the six figures in tools/models/wizardheads3d.js.
 const HEAD := ^"Joint0/Joint1/Joint2/Joint10"
 const BELT := ^"Joint0/Joint1/Joint2/Joint3/Joint4"
-const LIP_HEIGHT := [.085, .0867, .0867, .083725, .08415]
+const LIP_HEIGHT := [.085, .0867, .0867, .083725, .08415, .084]
 const BOWL := Vector3(-.273,-.101,.218)
-const MASKED := 5
+const PIPE_SMOKERS := [0,4]
 const BRIAR := Color("#693d27")
 const EBONY := Color("#251c1a")
 const SILVER := Color("#b9af94")
@@ -16,10 +16,13 @@ static var smoking_pipe: ArrayMesh
 static var traveling_pipe: ArrayMesh
 
 static func fit(figure: Node3D, look: int, studio := false) -> void:
-	var stowed := look == MASKED
+	var stowed := look not in PIPE_SMOKERS
 	var joint := figure.get_node_or_null(BELT if stowed else HEAD) as Node3D
 	if joint == null or joint.has_node("Churchwarden"):
 		return
+	preload("res://code/astral_regalia.gd").fit(figure,look)
+	preload("res://code/portrait_finish.gd").fit(figure,look)
+	preload("res://code/portrait_details.gd").fit(figure,look)
 	var pipe := MeshInstance3D.new()
 	pipe.name = "Churchwarden"
 	if stowed:

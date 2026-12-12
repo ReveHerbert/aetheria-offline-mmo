@@ -50,8 +50,6 @@ func start_rescue(ally:Dictionary):
 
 func revive_trial():
 	g.join(0)
-	g.chamber=g.route().rooms.size()-1
-	g.enter_room()
 	var zoom:float=g.world.distance
 	g.world.distance=16.0
 	var boss=g.boss_actor()
@@ -60,11 +58,11 @@ func revive_trial():
 	var injured_at=Vector3(.6,0,1.3)
 	var bedside=injured_at+Vector3(-2.18,0,.72)
 	var frames=ceili(g.REVIVE_TIME*60.)
-	# Stage a real loss while keeping the Bell Diver in the arena and the other
-	# companions in formation. A long boss wait isolates each interruption.
+	# Keep the entire pack in play, but isolate each scripted interruption
+	# from both enemy attacks and automatic healing.
 	boss.node.position=Vector3(4.35,0,-2.25)
 	g.companions[0].node.position=boss.node.position+Vector3(-1.5,0,.4)
-	boss.wait=1000.0
+	for foe in g.enemies:foe.wait=1000.0
 	for ally in g.companions:ally.wait=1000.0
 	g.player.position=injured_at+Vector3(-4.2,0,.65)
 	mender.node.position=injured_at
@@ -83,7 +81,12 @@ func revive_trial():
 	g.walk_target=bedside
 	step(72)
 	check(is_same(g.revive_target(),mender),"Walking to the fallen Mender enables a rescue")
+	g.selected_enemy=boss
+	g.auto_attack=true
+	step(1)
+	check(g.cast_time>0. and g.auto_attack and not g.bolts.is_empty(),"An automatic bolt is in flight before rescue")
 	field_key(true)
+	check(not g.auto_attack and is_same(g.revive_ally,mender) and not g.bolts.is_empty(),"F interrupts automatic fire immediately and preserves the launched bolt")
 	step(roundi(frames*.55))
 	check(is_same(g.revive_ally,mender) and g.revive_elapsed>g.REVIVE_TIME*.5 and g.revive_elapsed<g.REVIVE_TIME*.7 and mender.hp==0,"Physical F channels without granting health early")
 	g.hud.refresh(0)
@@ -150,17 +153,22 @@ func revive_trial():
 	g.damage_player(g.hp)
 	step(1)
 	check(g.hud.page=="result" and g.revive_ally.is_empty(),"A defeat interrupts the remaining rescue")
-	g.join(0)
+	key(KEY_R)
 	step(frames+1)
-	check(g.revive_ally.is_empty() and g.revive_target().is_empty(),"A retry discards the old party's channel")
+	check(not g.run_finished and g.revive_ally.is_empty() and g.revive_target().is_empty(),"A retry discards the old party's channel")
 	field_key(false)
 	var warden=g.companions[0]
 	warden.node.position=g.player.position+Vector3.RIGHT
 	g.damage_companion(warden,warden.max_hp)
 	start_rescue(warden)
+	var stage_id:int=g.world.stage.get_instance_id()
 	for foe in g.enemies:g.hit(foe,foe.hp)
-	step(62)
-	check(g.chamber==1 and g.revive_ally.is_empty() and g.revive_target().is_empty(),"Advancing a chamber clears the channel and all stale fallen targets")
+	step(1)
+	check(g.run_finished and g.hp>0 and g.hud.page=="result" and g.world.stage.get_instance_id()==stage_id,"Victory is immediate on the same field")
+	check(g.revive_ally.is_empty() and g.revive_target().is_empty(),"Victory interrupts the remaining rescue")
+	key(KEY_N)
+	step(frames+1)
+	check(g.site==1 and not g.run_finished and g.revive_ally.is_empty() and g.revive_target().is_empty(),"Chaining fights with F held discards all stale fallen targets")
 	field_key(false)
 	g.city()
 	field_key(true)
@@ -171,10 +179,10 @@ func revive_trial():
 
 func target_trial():
 	g.join(0)
-	var first=g.enemies[0];var second=g.enemies[1];var third=g.enemies[2]
+	var first=g.enemies.front();var second=g.enemies[1];var last=g.enemies.back()
 	first.node.position=Vector3(-3.3,0,1.4)
 	second.node.position=Vector3(1.0,0,-1.0)
-	third.node.position=Vector3(5.5,0,1.2)
+	last.node.position=Vector3(5.5,0,1.2)
 	g.player.position=Vector3(-1.7,0,2.1)
 	g.world.follow(g.player.position,1.0,false)
 	for ally in g.companions:ally.wait=100.0
@@ -182,35 +190,42 @@ func target_trial():
 	tab();tab()
 	check(is_same(g.selected_enemy,second),"Tab cycles over living enemies")
 	tab(true);tab(true)
-	check(is_same(g.selected_enemy,third),"Shift+Tab reverses and wraps")
+	check(is_same(g.selected_enemy,last),"Shift+Tab reverses and wraps")
 	key(KEY_1);key(KEY_1,false)
-	check(is_same(g.bolts.back().target,third),"Starbolt follows the selected distant enemy")
+	check(is_same(g.bolts.back().target,last),"Starbolt follows the selected distant enemy")
 	key(KEY_2);step(8)
 	g.target_plate.refresh()
-	check(g.target_plate.face.visible and is_same(g.target_plate.face.target,third),"The living marked target has a projected plate")
+	check(g.target_plate.face.visible and is_same(g.target_plate.face.target,last),"The living marked target has a projected plate")
 	await snap("Target-Lock-Mark")
 	key(KEY_3);key(KEY_4);key(KEY_5)
-	check(third.mark>0 and first.mark==0 and g.meteors.back().pos.is_equal_approx(third.node.position),"Frostbind and Falling Star stay on target")
-	check(is_equal_approx(third.max_hp-third.hp,47.+76.) and is_same(g.dragon_pass.target,third),"Chain Lightning and the initial Dragonsong bearing use the lock")
-	var previous:Vector3=third.node.position
-	third.node.position=g.world.camera.global_position+g.world.camera.global_basis.z*8.0
+	check(last.mark>0 and first.mark==0 and g.meteors.back().pos.is_equal_approx(last.node.position),"Frostbind and Falling Star stay on target")
+	check(is_equal_approx(last.max_hp-last.hp,47.+76.) and is_same(g.dragon_pass.target,last),"Chain Lightning and the initial Dragonsong bearing use the lock")
+	var previous:Vector3=last.node.position
+	last.node.position=g.world.camera.global_position+g.world.camera.global_basis.z*8.0
 	g.target_plate.refresh()
-	check(not g.target_plate.face.visible and is_same(g.selected_enemy,third),"An offscreen target keeps its lock and hides its plate")
-	third.node.position=previous
+	check(not g.target_plate.face.visible and is_same(g.selected_enemy,last),"An offscreen target keeps its lock and hides its plate")
+	last.node.position=previous
 	key(KEY_ESCAPE);tab();g.target_plate.refresh()
-	check(not g.target_plate.face.visible and is_same(g.selected_enemy,third),"Tab and target plates respect modal focus")
+	check(not g.target_plate.face.visible and is_same(g.selected_enemy,last),"Tab and target plates respect modal focus")
 	key(KEY_ESCAPE)
 	var click=InputEventMouseButton.new()
-	click.button_index=MOUSE_BUTTON_LEFT;click.pressed=true
+	click.button_index=MOUSE_BUTTON_RIGHT;click.pressed=true
 	click.position=g.world.camera.unproject_position(first.node.position+Vector3.UP*.40)
 	g.cooldowns[1]=0.;g._unhandled_input(click)
-	check(is_same(g.selected_enemy,first) and is_same(g.bolts.back().target,first),"Clicking the visible crab selects it and fires Starbolt")
+	check(is_same(g.selected_enemy,first) and is_same(g.bolts.back().target,first),"Clicking the visible boss selects it and fires Starbolt")
 	click.pressed=false;g._unhandled_input(click)
+	var fired: int=g.bolts.size()
+	g.cooldowns[1]=0.;step(1)
+	check(g.auto_attack and g.bolts.size()==fired+1 and is_same(g.bolts.back().target,first),"Right-click continues firing after release")
 	g.hit(first,first.hp);g.target_plate.refresh()
+	check(not g.auto_attack,"The auto-attack ends with its target")
 	check(g.selected_enemy.is_empty() and not g.target_plate.face.visible,"A defeated target immediately releases its lock")
 	tab();check(is_same(g.selected_enemy,second),"Tab skips defeated enemies")
-	g.chamber+=1;g.enter_room()
-	check(g.selected_enemy.is_empty(),"A chamber transition releases the previous target")
+	g.damage_player(g.hp)
+	step(1)
+	check(g.hud.page=="result" and second.hp>0,"A defeat ends the fight with the selected enemy still alive")
+	key(KEY_R)
+	check(not g.run_finished and g.selected_enemy.is_empty() and not is_same(g.enemies[1],second),"A retry releases the previous target")
 
 func bell_trial():
 	g.join(0)
@@ -320,6 +335,12 @@ func run(game):
 	g=game
 	var layout_trial=preload("res://tests/layout_trial.gd").new(self)
 	var layout_args=OS.get_cmdline_user_args()
+	if "--first-light-qa" in layout_args:
+		if await layout_trial.prepare_window(layout_args):
+			await preload("res://tests/first_light_trial.gd").new().run(self,layout_trial)
+		print("FIRST_LIGHT_QA ",JSON.stringify({"captures":captured,"failures":errors}))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--party-frames-qa" in layout_args:
 		var sample:Dictionary={}
 		if await layout_trial.prepare_window(layout_args):
@@ -593,6 +614,18 @@ func run(game):
 		print("SPELL_TIP_QA ",JSON.stringify(sample))
 		g.end_session(0 if errors.is_empty() else 1)
 		return
+	if "--transmog-qa" in layout_args:
+		if await layout_trial.prepare_window(layout_args):
+			await preload("res://tests/transmog_trial.gd").new().run(self,layout_trial)
+		print("TRANSMOG_QA ",JSON.stringify({"captures":captured,"failures":errors}))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
+	if "--rewards-qa" in layout_args:
+		if await layout_trial.prepare_window(layout_args):
+			await preload("res://tests/chain_rewards_trial.gd").new().run(self,layout_trial)
+		print("REWARDS_QA ",JSON.stringify({"captures":captured,"failures":errors}))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--atelier-qa" in layout_args:
 		if await layout_trial.prepare_window(layout_args):
 			await atelier_trial.run()
@@ -665,7 +698,7 @@ func run(game):
 	check(g.town and g.travelers.size()==12 and g.routes.size()==18,"Capital and routes")
 	step(4);await snap("Lysmer")
 	key(KEY_C);check(g.hud.page=="wizard","Appearance");g.equip("wizard",5);g.hud.close()
-	key(KEY_M);check(g.riding,"Mount");key(KEY_M)
+	preload("res://tests/mount_motion_trial.gd").new().run(self)
 	key(KEY_I);check(g.hud.page=="equipment" and not g.owns("equipment",1),"Starting inventory")
 	var inventory=g.hud.modal.find_child("FocusReliquary",true,false)
 	inventory.inspect_focus(3)
@@ -676,7 +709,7 @@ func run(game):
 	check(g.town and not g.high_tide,"Direct challenge entry requires a standard victory")
 	var destination=g.world.ground_point(get_viewport().get_visible_rect().size*.54)
 	if destination!=null:
-		var click=InputEventMouseButton.new();click.button_index=MOUSE_BUTTON_RIGHT;click.pressed=true;click.position=get_viewport().get_visible_rect().size*.54
+		var click=InputEventMouseButton.new();click.button_index=MOUSE_BUTTON_LEFT;click.pressed=true;click.position=get_viewport().get_visible_rect().size*.54
 		var old=g.player.position;g._unhandled_input(click);step(20);check(g.player.position.distance_to(old)>.15,"Mouse navigation")
 	key(KEY_J);check(g.hud.page=="finder","Group finder")
 	var journal=g.hud.modal.find_child("ExpeditionJournal",true,false)
@@ -800,7 +833,7 @@ func sample_route_chamber(id: int) -> Dictionary:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var camera: Camera3D = g.world.camera
-	var party_ok: bool = g.companions.size()==4 and g.companions.all(func(ally):
+	var party_ok: bool = g.companions.size()==(19 if id>=10 else 4) and g.companions.all(func(ally):
 		return is_instance_valid(ally.node) and ally.node.is_inside_tree() and is_finite(ally.hp) and ally.hp>0.)
 	var enemies_ok: bool = not g.enemies.is_empty() and g.enemies.all(func(enemy): return is_finite(enemy.hp) and enemy.hp>0.)
 	check(camera.is_current() and party_ok and enemies_ok and is_finite(g.hp) and g.hp>0.,
@@ -1004,13 +1037,13 @@ func revive_live()->Dictionary:
 	var origin:Vector3=g.player.position
 	var stand:Vector3=mender.node.position+mender.node.position.direction_to(origin)*2.25
 	var click=InputEventMouseButton.new()
-	click.button_index=MOUSE_BUTTON_RIGHT
+	click.button_index=MOUSE_BUTTON_LEFT
 	click.position=g.world.camera.unproject_position(stand)
 	click.pressed=true
 	get_viewport().push_input(click,true)
 	click.pressed=false
 	get_viewport().push_input(click,true)
-	if not await wait_live(func():return g.walk_target==null and g.player.position.distance_to(stand)<.18,5.0,"Right-click navigates to the fallen companion"):
+	if not await wait_live(func():return g.walk_target==null and g.player.position.distance_to(stand)<.18,5.0,"Left-click navigates to the fallen companion"):
 		return sample
 	sample["walked_m"]=snappedf(origin.distance_to(g.player.position),.01)
 	check(is_same(g.revive_target(),mender),"Live arrival selects the downed Mender")
@@ -1083,7 +1116,7 @@ func measure_encounter(route_id:int,challenge:bool,viewport_input=null):
 			if not ground_click and g.watchfire.mode == "warning" and g.watchfire.remaining < 2.65:
 				check(g.watchfire.active_index == 0 and not g.watchfire.is_sheltered(g.player.position),
 						"The timed opening sends the unsheltered Wizard west")
-				viewport_input.click(g.world.camera.unproject_position(shelter),MOUSE_BUTTON_RIGHT)
+				viewport_input.click(g.world.camera.unproject_position(shelter),MOUSE_BUTTON_LEFT)
 				ground_click = g.walk_target != null and g.walk_target.distance_to(shelter) < .05
 				check(ground_click,"The live combat viewport accepts the ground click into shelter")
 			if charge_at_cast == 0. and g.watchfire.charge_left > 0.:

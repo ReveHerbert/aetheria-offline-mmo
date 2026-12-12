@@ -1,6 +1,34 @@
 extends CanvasLayer
 
+# Draw in the HUD plane so the mark follows a moving ally without adding
+# selectable geometry or intercepting a click on the model.
+class PatientSeal extends Node2D:
+	var game
+	func _draw():
+		if game.town or game.hp<=0. or game.run_finished or game.hud.page!="" or game.arena.state!="" or game.profile.school!=6:return
+		var id:int=game.heal_slot
+		if id< -1 or id>=game.companions.size():return
+		if id>=0 and game.companions[id].hp<=0.:return
+		var body:Node3D=game.player if id<0 else game.companions[id].node
+		if not is_instance_valid(body) or not body.is_visible_in_tree():return
+		var camera:Camera3D=game.world.camera
+		var heart:=body.global_position+Vector3.UP*(1.09*body.scale.y)
+		if camera.is_position_behind(heart):return
+		var screen:=camera.unproject_position(heart)
+		var radius:=clampf(screen.distance_to(camera.unproject_position(heart+camera.global_basis.x*.47)),10.,32.)
+		var sea:=Color("8affd6")
+		var ink:=Color("092537ed")
+		for i in 4:
+			var start:=PI*.25+i*PI*.5
+			draw_arc(screen,radius,start-.35,start+.35,10,ink,4.6,true)
+			draw_arc(screen,radius,start-.35,start+.35,10,sea,1.9,true)
+		var pin:=screen+Vector2(0,-radius)
+		draw_colored_polygon(PackedVector2Array([pin+Vector2.UP*9,pin+Vector2.RIGHT*8,pin+Vector2.DOWN*9,pin+Vector2.LEFT*8]),ink)
+		draw_line(pin-Vector2.UP*5,pin+Vector2.UP*5,sea,2.4,true)
+		draw_line(pin-Vector2.RIGHT*4,pin+Vector2.RIGHT*4,sea,2.4,true)
+
 class PlateFace extends Node2D:
+	const Schools = preload("res://code/wizard_schools.gd")
 	const TITLE = preload("res://art/cinzel.ttf")
 	const TEXT = preload("res://art/sourcesans3.ttf")
 	const INK = Color("#0c151df5")
@@ -62,13 +90,32 @@ class PlateFace extends Node2D:
 
 	func update_mark(game):
 		flight_left = -1.
+		launch_threshold = 0.
+		var arcane_mark: bool = game.profile.school == Schools.ARCANE and game.schools.aspect_for(Schools.ARCANE)==0 and target.mark > 0.
+		var left: float = game.schools.resonance_left(target)
 		var effects := PackedStringArray()
+		if game.auto_attack:effects.append("Auto")
 		if target.frozen > 0.:
-			effects.append("Frostbind %s" % seconds(target.frozen))
-		if target.mark > 0.:
+			var control:String="Frostbind" if arcane_mark else "Bound"
+			effects.append("%s %s" % [control,seconds(target.frozen)])
+		if left > 0.:
+			effects.append("%s %s" % [Schools.RESONANCE[game.profile.school],seconds(left)])
+		if arcane_mark:
 			effects.append("Marked %s" % seconds(target.mark))
 		status_text = "   ·   ".join(effects)
-		if target.mark <= 0.:
+		if left > 0. and game.end_clock <= 0.:
+			# These three spells hit immediately, even in the final fraction of a second.
+			mark_fraction = clampf(left / Schools.RESONANCE_TIME, 0., 1.)
+			var blocker: String = game.spell_blocker(3)
+			if blocker.is_empty():
+				var spell_name: String = game.schools.book(game.profile.school)[2].title
+				set_shatter("ready", spell_name, game.schools.burst_label())
+			elif game.cooldowns[3] > 0.:
+				set_shatter("cooldown", "Recharging", seconds(game.cooldowns[3]))
+			else:
+				set_shatter("blocked", blocker)
+			return
+		if not arcane_mark:
 			set_shatter("", "")
 			mark_fraction = 0.
 			return
@@ -194,9 +241,9 @@ class PlateFace extends Node2D:
 				draw_string(TITLE, Vector2(8., 20.), target.tag, HORIZONTAL_ALIGNMENT_CENTER, extent.x-16., 17, SILVER)
 				if not target.boss and not order_only:
 					var bar := Rect2(12., 25., extent.x-24., 3.)
-					draw_rect(bar, Color("#413a3b"))
+					draw_rect(bar, Color("#233339"))
 					bar.size.x *= clampf(target.hp/target.max_hp, 0., 1.)
-					draw_rect(bar, Color("#b88076"))
+					draw_rect(bar, Color("#76b8b2"))
 				y += name_row_height()
 			if focus_seconds > 0.:
 				draw_order(y, extent.x)
@@ -263,8 +310,9 @@ class PlateFace extends Node2D:
 		var rail := Rect2(10., y, width-20., 2.)
 		draw_rect(rail, Color("#374650"))
 		draw_rect(Rect2(rail.position, Vector2(rail.size.x*mark_fraction, rail.size.y)), tint.darkened(.13))
-		var cutoff := rail.position + Vector2(rail.size.x*launch_threshold, 1.)
-		draw_line(cutoff-Vector2(0., 2.), cutoff+Vector2(0., 2.), SILVER, 1.)
+		if launch_threshold > 0.:
+			var cutoff := rail.position + Vector2(rail.size.x*launch_threshold, 1.)
+			draw_line(cutoff-Vector2(0., 2.), cutoff+Vector2(0., 2.), SILVER, 1.)
 		var key := Rect2(10., y+6., 24., 20.)
 		draw_rect(key, Color("#23343f"))
 		# Two inset silver brackets frame the engraved binding.
@@ -282,10 +330,13 @@ class PlateFace extends Node2D:
 var game
 var face := PlateFace.new()
 var order_face := PlateFace.new()
+var patient_seal:=PatientSeal.new()
 
 func setup(owner_game):
 	game = owner_game
 	layer = 0
+	patient_seal.game=game
+	add_child(patient_seal)
 	order_face.order_only = true
 	add_child(order_face)
 	order_face.hide()
@@ -296,6 +347,8 @@ func _process(_dt):
 	refresh()
 
 func refresh():
+	patient_seal.visible=game.heal_slot>=-1 and not game.town and game.profile.school==6 and game.arena.state==""
+	if patient_seal.visible:patient_seal.queue_redraw()
 	if game.town or game.hp <= 0. or game.run_finished or game.hud.page != "":
 		face.clear_plate()
 		order_face.clear_plate()

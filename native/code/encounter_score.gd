@@ -6,7 +6,7 @@ const KINDS = {"B":"breath", "T":"bell", "W":"tide", "K":"claw", "U":"undertow",
 const ATTACKS = {
 	"breath": {"name":"White Breath", "prep":"Leave room to sidestep", "move":"Sidestep the breath", "safe":"Clear of the breath"},
 	"bell": {"name":"Echoing Bell", "prep":"Watch for the inner refuge", "move":"Step clear of the ring", "safe":"Clear of the ring"},
-	"tide": {"name":"Winter Tide", "prep":"Watch for the gap"},
+	"tide": {"name":"Winter Tide", "prep":"Find the gap or jump the crest"},
 	"claw": {"name":"Breaking Shell", "prep":"Leave room to sidestep", "move":"Leave the circle", "safe":"Clear of the strike"},
 	"undertow": {"name":"Undertow", "prep":"Leave room to sidestep", "move":"Leave the undertow", "safe":"Clear of the undertow"},
 	"starburst": {"name":"Starburst", "prep":"Watch for the three circles", "move":"Leave the marked circles", "safe":"Clear of the circles"},
@@ -18,7 +18,7 @@ const ATTACKS = {
 }
 const TIDE_SPEED := 15.0
 const TIDE_HALF_DEPTH := 0.7
-const TIDE_CROSSING := 0.96
+const TIDE_CROSSING := 1.52
 const BELL_REFUGE := 0.48
 
 static func score_index(enemy: Dictionary) -> int:
@@ -31,6 +31,7 @@ static func next_code(game, enemy: Dictionary) -> String:
 	var room: Dictionary = game.room()
 	var score: String = room.get("score", "KF") if enemy.boss else CREATURE_SCORES[enemy.kind]
 	if enemy.boss and enemy.phase > 0:
+		if enemy.has("eclipse"): return enemy.eclipse.next_code(enemy.cycle)
 		score = "WBU" if game.site == 17 and enemy.phase == 1 else room.get("last", score)
 	if enemy.harrow: score = "I" + score
 	if enemy.velis: score = "G" + score
@@ -52,7 +53,12 @@ static func forecast(game, boss: Dictionary) -> Dictionary:
 				if h.kind == "toll" and is_same(h.e, boss):
 					seconds = maxf(seconds, h.left + (game.RETURN_TOLL_TIME if h.inner == 0. else 0.))
 					break
-	return {"name":attack.name, "code":code, "seconds":seconds, "hint":attack.prep}
+	if boss.has("eclipse") and boss.phase > 0 and boss.eclipse.first_choir < 0:
+		return {"name":boss.eclipse.CHOIR, "code":code, "seconds":seconds, "hint":"Leave all circles to reflect"}
+	var hint:String=attack.prep
+	if code=="G":
+		hint="Leave the circle" if game.profile.school==game.Schools.HEALER else "Ready "+game.schools.book(game.profile.school)[1].title
+	return {"name":attack.name, "code":code, "seconds":seconds, "hint":hint}
 
 static func tide_front_z(h: Dictionary) -> float:
 	return h.pos.z + maxf(-h.left, 0.) * TIDE_SPEED
@@ -64,27 +70,37 @@ static func covers(at: Vector3, game, h: Dictionary) -> bool:
 		"breath":
 			return game.inside_breath(at, center, h.aim, radius)
 		"tide":
-			return h.left <= 0. and absf(at.z - tide_front_z(h)) < TIDE_HALF_DEPTH and absf(at.x - center.x) > radius
+			return h.left <= 0. and wave_floor(at,h) and absf(at.z - tide_front_z(h)) < TIDE_HALF_DEPTH and absf(at.x - center.x) > radius
 		"bell":
 			var distance := at.distance_to(center)
 			return distance >= radius * BELL_REFUGE and distance < radius
 		_:
 			return at.distance_to(center) < radius
 
+static func wave_floor(at:Vector3,h:Dictionary)->bool:
+	var island:float=h.get("island",0.)
+	var dx:=absf(at.x-island)
+	var z:=absf(at.z)
+	if island<0.:return dx<=16. and z<=9.7 and dx*1.13+z<=21.
+	return dx<=18.4 and z<=11.45 and dx+z<=26.
+
 static func tide_response(game, h: Dictionary) -> Dictionary:
 	var at: Vector3 = game.player.position
 	var front := tide_front_z(h)
 	var finish: float = h.pos.z + TIDE_SPEED * TIDE_CROSSING
-	var cleared := at.z + TIDE_HALF_DEPTH <= front or at.z - TIDE_HALF_DEPTH >= finish
+	var cleared := not wave_floor(at,h) or at.z + TIDE_HALF_DEPTH <= front or at.z - TIDE_HALF_DEPTH >= finish
 	var reached: bool = h.struck.has(game.player)
 	var in_gap: bool = absf(at.x - h.pos.x) <= h.r
 	var travel := maxf(0., (at.z - TIDE_HALF_DEPTH - h.pos.z) / TIDE_SPEED)
 	var seconds := maxf(0., h.left + travel)
 	if cleared or reached: seconds = 0.
-	var hint := "Reach the gap"
+	var ready:bool=game.cooldowns[6]<=0.
+	var hint := "Reach the gap or dash" if ready else "Reach the gap or jump"
 	if reached: hint = "Wave already reached you"
 	elif cleared: hint = "Clear of the wave"
 	elif in_gap: hint = "Hold the gap"
+	elif h.has("vaulted"):hint="Above the crest"
+	elif seconds>0. and seconds<=.37:hint="Dash now  ·  Space" if ready else "Jump now  ·  Space"
 	return {"name":ATTACKS.tide.name, "kind":"tide", "seconds":seconds,
 			"progress":clampf(1. - seconds / (h.max + travel), 0., 1.), "hint":hint,
 			"threat":not (in_gap or reached or cleared)}
@@ -107,5 +123,9 @@ static func response(game, boss: Dictionary) -> Dictionary:
 		hint = "Hold the inner refuge"
 	if not threatened and first.has("chord") and first.chord.eligible:
 		hint = "Hold clear to answer"
-	return {"name":attack.name, "kind":first.kind, "seconds":first.left,
+	var title: String = attack.name
+	if first.has("moon"):
+		hint = boss.eclipse.hint(first.moon, threatened)
+		if first.moon == &"reflect": title = boss.eclipse.CHOIR
+	return {"name":title, "kind":first.kind, "seconds":first.left,
 			"progress":clampf(1. - first.left / first.max, 0., 1.), "hint":hint, "threat":threatened}

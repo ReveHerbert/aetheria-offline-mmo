@@ -21,7 +21,7 @@ func setup(origin: Vector3, impact: Vector3, hop: int, camera: Camera3D) -> void
 	if side.length_squared() < 0.01:
 		side = sight.cross(Vector3.RIGHT if absf(sight.x) < 0.95 else Vector3.UP).normalized()
 	var bend := clampf(length * 0.13, 0.018, 0.93)
-	var width := 0.135 if hop == 0 else 0.11
+	var width := 0.235 if hop == 0 else 0.148
 	var random := RandomNumberGenerator.new()
 	random.seed = hash([origin.snappedf(0.02), impact.snappedf(0.02), hop])
 	var knots := PackedVector3Array([Vector3.ZERO])
@@ -73,15 +73,20 @@ uniform float age = 0.0;
 void fragment() {
 	float across = abs(UV.y * 2.0 - 1.0);
 	float aa = clamp(fwidth(across) * 0.42, 0.035, 0.24);
-	float core = 1.0 - smoothstep(0.15 - aa, 0.15 + aa, across);
-	float vapor = exp(-4.2 * across) * (1.0 - smoothstep(0.7, 1.0, across));
+	float fork = step(.25,COLOR.r) * (1.-step(.8,COLOR.r));
+	float core = 1.0 - smoothstep(0.17 - aa, 0.17 + aa, across);
+	float vapor = exp(-3.3 * across) * (1.0 - smoothstep(0.7, 1.0, across));
 	float return_time = 0.078 + 0.032 * (1.0 - UV.x);
 	float return_phase = (age - return_time) / 0.027;
-	float main_current = exp(-age * 16.0) + 0.73 * exp(-return_phase * return_phase);
+	float recoil = exp(-return_phase * return_phase);
+	float main_current = exp(-age * 12.0) + 0.81 * recoil;
 	float contact = smoothstep(0.0, 0.020, age) * exp(-age * 11.0);
 	float current = mix(main_current, contact, step(0.8, COLOR.r)) * (1.0 - smoothstep(0.17, 0.235, age));
-	ALBEDO = vec3(0.16, 0.39, 0.76) * vapor + vec3(1.05, 1.22, 1.34) * core;
-	ALPHA = clamp(current, 0.0, 1.0);
+	// Offset the return stroke from the leader. Let the dead ends fade
+	// early, keeping the path between successive victims unmistakable.
+	vec3 corona = mix(vec3(.12,.28,1.),vec3(.04,.78,.85),recoil);
+	ALBEDO = corona * vapor * 1.18 + vec3(1.48,1.74,2.1) * core;
+	ALPHA = clamp(current, 0.0, 1.0) * (1.-fork*smoothstep(.03,.13,age));
 }
 """
 	discharge.shader = discharge_shader

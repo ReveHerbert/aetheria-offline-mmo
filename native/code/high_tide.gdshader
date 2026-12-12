@@ -1,9 +1,10 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never, diffuse_burley, specular_schlick_ggx;
 
-uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool is_warning = false;
 uniform float gap_x = 0.0;
+uniform float island = 0.0;
 uniform float gap_half = 1.65;
 uniform float wave_dir = 1.0;
 uniform float age = 0.0;
@@ -39,7 +40,9 @@ void vertex() {
 void fragment() {
 	vec2 p = world_p.xz;
 	// Match the room's tapered paving at its northern and southern ends.
-	float bank = min(min(14.55+p.x,14.45-p.x),min(p.y+5.68-abs(p.x)*.12,7.36-abs(p.x)*.045-p.y));
+	float dx=abs(p.x-island);
+	float bank=abs(island)<.01 ? min(min(18.4-dx,11.45-abs(p.y)),(26.-dx-abs(p.y))*.7071)
+		: min(min(16.-dx,9.7-abs(p.y)),(21.-dx*1.13-abs(p.y))*.66);
 	if (bank<=0.0) discard;
 	float shore = smoothstep(0.0,.18,bank);
 	float margin = abs(p.x-gap_x)-gap_half;

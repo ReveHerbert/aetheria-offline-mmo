@@ -28,6 +28,7 @@ var _panel := PanelContainer.new()
 var _dock := Button.new()
 var _chart := Control.new()
 var _position_label: Label
+var _hint: Label
 var _choices := {}
 var _tabs := {}
 
@@ -151,14 +152,14 @@ func _build_panel() -> void:
 		frame_choices.add_child(choice)
 		_choices[id] = choice
 	_rule(body)
-	_caption(body, "Drag a frame or move it with the arrow keys.", 15)
+	_hint = _caption(body, "Drag a frame or move it with the arrow keys.", 15)
 	_caption(body, "Tab selects   ·   Shift + arrows move 10 px", 14, false, PEWTER)
 	var reset := _button(Button.new(), "RestoreDefaults", "Restore defaults", restore_defaults)
 	reset.tooltip_text = "Restore the original frame positions (Delete)"
 	body.add_child(reset)
 	var footer := _row(body, 7)
 	var apply := _button(Button.new(), "ApplyLayout", "Apply", apply_layout, true)
-	apply.tooltip_text = "Save this combat layout (Enter)"
+	apply.tooltip_text = "Apply for this session only (Enter)" if _hud.game.get("free_flight")==true else "Save this combat layout (Enter)"
 	var cancel := _button(Button.new(), "CancelLayout", "Cancel", cancel_layout)
 	cancel.tooltip_text = "Discard changes (Esc)"
 	for button in [apply, cancel]:
@@ -218,7 +219,11 @@ func apply_layout() -> void:
 	if _finished:
 		return
 	_finished = true
-	_on_apply.call(draft.duplicate(true))
+	var saved = _on_apply.call(draft.duplicate(true))
+	if saved is bool and not saved:
+		_finished = false
+		_hint.text = "Save failed. Press Enter to retry."
+		_hint.add_theme_color_override("font_color", Color("#ffda92"))
 
 func cancel_layout() -> void:
 	if _finished:

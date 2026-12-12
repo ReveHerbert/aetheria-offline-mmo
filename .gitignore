@@ -6,3 +6,6 @@ Thumbs.db
 __pycache__/
 *.py[cod]
 /tests/*-result*.json
+
+/Nocturne/*.exe
+/Nocturne/*.pck

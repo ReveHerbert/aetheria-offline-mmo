@@ -2,10 +2,10 @@ extends VBoxContainer
 
 const PORTRAITS = "res://art/arcane_foci.png"
 const SOURCE_TEXT = [
-	"Issued to your Wizard in Lysmer.",
-	"Defeat the Bell Diver in The Drowned Belfry.",
-	"Defeat Vaelora in The Last Constellation.",
-	"Complete any expedition on High Tide.",
+	"Issued to your Wizard at Stillwater College.",
+	"Reach 150 seasonal XP or defeat the Bell Diver.",
+	"Reach 750 seasonal XP or defeat Vaelora.",
+	"Reach 450 seasonal XP or win on High Tide.",
 ]
 const SILVER = Color("#dce4e4")
 const PEWTER = Color("#a4b4ba")
@@ -166,22 +166,22 @@ func inspect_focus(id: int) -> void:
 	var available: bool = _game.owns("equipment",id)
 	_portrait.texture = _portraits[id]
 	_title.text = _game.FOCI[id]
-	_effect.text = _game.FOCUS_EFFECT[id]
+	_effect.text = _game.schools.focus_text(id)
 	_source.text = SOURCE_TEXT[id]
 	_condition.text = "Equipped" if id==equipped else "Recovered" if available else "Unrecovered"
 	_comparison.visible = id != equipped
 	_equipped_name.text = _game.FOCI[equipped]
-	_equipped_effect.text = _game.FOCUS_EFFECT[equipped]
+	_equipped_effect.text = _game.schools.focus_text(equipped)
 	_equip.disabled = id==equipped or not available
 	_equip.visible = id!=equipped
 
 func _equip_selected() -> void:
-	if _hud.page!="equipment" or _equip.disabled: return
+	if _hud.page not in ["equipment","focuses"] or _equip.disabled: return
 	_game.equip("equipment",selected_id)
 	inspect_focus(selected_id)
 	_list.grab_focus()
 
 func _input(event: InputEvent) -> void:
-	if is_visible_in_tree() and _hud!=null and _hud.page=="equipment" and event.is_action_pressed("ui_cancel"):
+	if is_visible_in_tree() and _hud!=null and _hud.page in ["equipment","focuses"] and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_hud.close()

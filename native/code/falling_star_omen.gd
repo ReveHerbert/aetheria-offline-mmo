@@ -47,6 +47,8 @@ func part(label: String, model: Mesh) -> MeshInstance3D:
 # timer can advance the iron or its shadow while the encounter is paused.
 func set_progress(fraction: float) -> void:
 	progress = clampf(fraction, 0., 1.)
+	dial.set_instance_shader_parameter("descent",progress)
+	wake.set_instance_shader_parameter("descent",progress)
 	var altitude := (1.-progress)*(1.+.26*progress)
 	meteor.position = ENTRY*altitude + Vector3.UP*.32
 	meteor.rotation = Vector3(.22-.70*progress, -.48+1.18*progress, .28-.79*progress)
@@ -78,7 +80,8 @@ static func make_dial() -> ArrayMesh:
 	shader.code = """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
-uniform sampler2D patina : repeat_enable, filter_linear_mipmap;
+uniform sampler2D patina : repeat_enable, filter_linear_mipmap_anisotropic;
+instance uniform float descent = 0.;
 varying vec2 engraving;
 void vertex(){ engraving = VERTEX.xz; }
 void fragment(){
@@ -86,10 +89,16 @@ void fragment(){
 	vec3 pewter = mix(vec3(.088,.103,.112),vec3(.180,.203,.212),mottling);
 	vec3 silver = mix(vec3(.24,.27,.27),vec3(.48,.52,.52),mottling);
 	vec3 metal = mix(pewter,silver,COLOR.r);
-	metal = mix(metal,vec3(.31,.263,.175),COLOR.g);
+	metal = mix(metal,vec3(.21,.32,.41),COLOR.g);
 	ALBEDO = OUTPUT_IS_SRGB ? metal : pow(metal,vec3(1.62));
 	METALLIC = .40; ROUGHNESS = .59+.14*(1.0-mottling); SPECULAR = .27;
-	EMISSION = vec3(.085,.116,.122)*COLOR.r;
+	// Each quadrant fills towards its sight as the meteor descends.
+	float phase = mod(atan(engraving.y,engraving.x)+.31,1.570796);
+	float traced = smoothstep(phase-.06,phase+.06,descent*1.52);
+	float crest = exp(-abs(phase-descent*1.52)*13.);
+	EMISSION = vec3(.13,.41,.76)*COLOR.r*(.25+.48*traced)
+			+ vec3(.38,.93,.87)*crest*COLOR.r
+			+ vec3(.45,.75,.98)*COLOR.g*smoothstep(.70,1.,descent);
 }
 """
 	var material := ShaderMaterial.new()
@@ -170,22 +179,22 @@ static func make_meteor() -> ArrayMesh:
 	shader.code = """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
-uniform sampler2D grain_map : repeat_enable, filter_linear_mipmap;
+uniform sampler2D grain_map : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 iron_pos;
 void vertex(){ iron_pos = VERTEX; }
 void fragment(){
 	float ore = texture(grain_map,vec2(iron_pos.x+.38*iron_pos.y,iron_pos.z-.46*iron_pos.y)*1.6).g;
 	float grain = smoothstep(.08,.34,ore);
-	vec3 nickel = mix(vec3(.082,.083,.086),vec3(.246,.232,.208),.22+.43*grain+.23*COLOR.r);
+	vec3 nickel = mix(vec3(.046,.064,.109),vec3(.19,.242,.319),.22+.43*grain+.23*COLOR.r);
 	float theta = UV.x*6.283185;
 	float fault = abs(sin(theta*2.0+UV.y*5.8+.85*sin(5.1*UV.y)+.27*grain));
 	float split = 1.0-smoothstep(.030,.113+min(.15,fwidth(fault)),fault);
 	float nose = 1.0-smoothstep(.13,.41,UV.y+.065*grain);
 	float hot = max(split*(.58+.42*grain),nose*(.50+.32*grain));
-	vec3 seam = mix(vec3(.47,.185,.067),vec3(.83,.71,.47),hot);
+	vec3 seam = mix(vec3(.071,.29,.61),vec3(.79,.92,1.),hot);
 	vec3 shell = mix(nickel,seam,hot*.7);
 	ALBEDO = OUTPUT_IS_SRGB ? shell : pow(shell,vec3(1.62));
-	EMISSION = vec3(.79,.39,.17)*hot*hot + vec3(.15,.16,.14)*split*nose;
+	EMISSION = vec3(.28,.65,1.28)*hot*hot + vec3(.48,.91,.85)*split*nose;
 	ROUGHNESS = mix(.68,.53,grain); METALLIC = .30; SPECULAR = .28;
 }
 """
@@ -251,12 +260,15 @@ static func make_wake() -> ArrayMesh:
 	shader.code = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+instance uniform float descent = 0.;
 void fragment(){
 	float edge = 1.0-smoothstep(.40,1.0,abs(UV.x*2.0-1.0));
 	float strand = edge*(1.0-smoothstep(.38,1.0,UV.y));
-	vec3 ash = mix(vec3(.15,.22,.25),vec3(.84,.59,.32),1.0-UV.y);
+	float curl = UV.x-.5-.21*sin(UV.y*9.-descent*14.);
+	float thread = exp(-curl*curl*72.)*strand;
+	vec3 ash = mix(vec3(.085,.25,.48),vec3(.64,.87,1.),1.0-UV.y);
 	ALBEDO = ash;
-	EMISSION = ash*strand*.55;
+	EMISSION = ash*strand*.37 + vec3(.07,.53,.42)*thread;
 	ALPHA = strand*(.88-.28*UV.y);
 }
 """

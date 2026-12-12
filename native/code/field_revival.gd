@@ -13,7 +13,7 @@ func setup(game) -> void:
 	face.size = Vector2(2.4, 2.4)
 	var silver = ShaderMaterial.new()
 	silver.shader = SEAL
-	for slot in 4:
+	for slot in 19:
 		var seal = ornament(face, silver)
 		seal.set_instance_shader_parameter("phase_offset", slot * 1.37)
 		seals.append(seal)

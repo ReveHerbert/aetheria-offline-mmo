@@ -97,9 +97,9 @@ func pick_claw(warden: Dictionary, palm: MeshInstance3D) -> void:
 	if candidate == Vector2.INF:
 		trial.check(false, "A visible triangle of the crusher palm can be picked")
 		return
-	input.click(candidate)
+	input.click(candidate, MOUSE_BUTTON_RIGHT)
 	trial.check(is_same(game.selected_enemy,warden) and game.bolts.size() > 0 and
-			is_same(game.bolts.back().target,warden), "Clicking the actual crusher locks its owner and fires Starbolt")
+			is_same(game.bolts.back().target,warden), "Right-clicking the actual crusher locks its owner and fires Starbolt")
 	report["picked_crusher"] = is_same(game.selected_enemy,warden)
 
 func first_visible_mesh(foe: Dictionary, pixel: Vector2) -> MeshInstance3D:
@@ -209,7 +209,7 @@ func examine(warden: Dictionary, jaw: Node3D) -> void:
 	await trial.snap("Reef-Warden-Breaking-Shell")
 	var hp_before: float = game.hp
 	var destination: Vector2 = game.world.camera.unproject_position(game.player.position+Vector3.RIGHT*3.4)
-	input.click(destination,MOUSE_BUTTON_RIGHT)
+	input.click(destination)
 	input.press_key(KEY_SPACE)
 	for frame in 26:
 		trial.step(1)

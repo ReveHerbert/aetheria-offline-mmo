@@ -14,6 +14,7 @@ var _legacy_reference := false
 var transition_seconds := 0.0
 
 static func room_name(room: Dictionary) -> String:
+	if room.has("title"):return room.title
 	var boss := String(room.get("name", ""))
 	if not boss.is_empty():
 		return boss

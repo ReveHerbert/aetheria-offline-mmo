@@ -197,7 +197,7 @@ func set_party_for_passage() -> void:
 	game.hud.refresh(0.)
 
 func move_to(ground: Vector3) -> void:
-	input.click(game.world.camera.unproject_position(ground), MOUSE_BUTTON_RIGHT)
+	input.click(game.world.camera.unproject_position(ground))
 
 func walk_to(ground: Vector3) -> void:
 	move_to(ground)

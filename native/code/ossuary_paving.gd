@@ -12,6 +12,8 @@ const COURT_FLOOR := NodePath("Joint0/Joint1/Joint2")
 const FINISH := preload("res://code/ossuary_paving.gdshader")
 
 var chamber_index := 0
+static var deck: ArrayMesh
+static var deck_chamber := -1
 
 func install(stage: Node3D, chamber: int) -> void:
 	var original := stage.get_node_or_null(COURT_FLOOR) as MeshInstance3D
@@ -71,6 +73,16 @@ static func footprint() -> PackedVector2Array:
 		Vector2(KEEL_X,terrace_edge(KEEL_X,false)), Vector2(-HALF_WIDTH,terrace_edge(-HALF_WIDTH,false))])
 
 func _ready() -> void:
+	# The chamber seed fixes the stone cuts. Reuse just the last deck and
+	# give every visit its own arcade, tideline and lighting.
+	if deck == null or deck_chamber != chamber_index:
+		deck = make_deck()
+		deck_chamber = chamber_index
+	mesh = deck
+	add_child(preload("res://code/ossuary_arcade.gd").new())
+	add_child(preload("res://code/ossuary_tideline.gd").new())
+
+func make_deck() -> ArrayMesh:
 	var random := RandomNumberGenerator.new()
 	random.seed = 64871 + chamber_index*1583
 	var outline := footprint()
@@ -105,9 +117,7 @@ func _ready() -> void:
 			lay_flag(flags,polygon,random)
 	flags.index()
 	flags.generate_tangents()
-	mesh = flags.commit()
-	add_child(preload("res://code/ossuary_arcade.gd").new())
-	add_child(preload("res://code/ossuary_tideline.gd").new())
+	return flags.commit()
 
 # Clip each flag to the perpendicular bisectors of its nearest neighbors.
 static func bisect(poly: PackedVector2Array, midpoint: Vector2, axis: Vector2) -> PackedVector2Array:

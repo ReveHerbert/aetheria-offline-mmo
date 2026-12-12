@@ -102,7 +102,7 @@ func capture(label: String) -> void:
 	trial.check(changed >= 12,"The count badge occupies visible pixels on the third spell")
 
 func test_pointer() -> void:
-	# Clicking a visible carapace changes the real field target. Suppress the
+	# Right-clicking a visible carapace changes the real field target. Suppress the
 	# automatic Starbolt so the later damage totals isolate the meteor.
 	var foe: Dictionary = game.enemies[3]
 	var center: Vector2 = game.world.camera.unproject_position(foe.node.position+Vector3.UP*.70)
@@ -112,12 +112,12 @@ func test_pointer() -> void:
 		for x in [-12,0,12]:
 			var point := center + Vector2(x,y)
 			if not is_same(game.pick_enemy(point),foe):continue
-			input.click(point)
+			input.click(point, MOUSE_BUTTON_RIGHT)
 			if is_same(game.selected_enemy,foe):
 				chosen = true
 				break
 		if chosen:break
-	trial.check(chosen,"A native field click selects the isolated, unmarked Warden")
+	trial.check(chosen,"A right-click in the field selects the isolated, unmarked Warden")
 	reading("")
 	input.press_key(KEY_TAB)
 	trial.check(is_same(game.selected_enemy,game.enemies[0]),"Tab returns the preview to the marked group")
@@ -166,7 +166,7 @@ func moving_impact() -> void:
 	game.enemies[3].node.position = point+Vector3(.32,0.,-1.53)
 	input.press_key(KEY_TAB)
 	var from: Vector3 = game.player.position
-	input.click(game.world.camera.unproject_position(from+Vector3(1.7,0.,.58)),MOUSE_BUTTON_RIGHT)
+	input.click(game.world.camera.unproject_position(from+Vector3(1.7,0.,.58)))
 	trial.step(20)
 	card = reading("flight")
 	counts(card,2,2,3,212)

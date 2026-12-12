@@ -59,6 +59,7 @@ func surface(tint: Color, metal: float, roughness: float, texture: Texture2D) ->
 	var material := StandardMaterial3D.new()
 	material.albedo_color = tint
 	material.albedo_texture = texture
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	material.metallic = metal
 	material.roughness = roughness
 	material.uv1_triplanar = true

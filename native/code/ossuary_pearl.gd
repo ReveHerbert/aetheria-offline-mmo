@@ -33,7 +33,7 @@ func _ready() -> void:
 		pearl_shader.code = """
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
-uniform sampler2D sediment : repeat_enable, filter_linear_mipmap;
+uniform sampler2D sediment : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float loosened = 0.0;
 varying vec3 local_point;
 void vertex() { local_point = VERTEX; }

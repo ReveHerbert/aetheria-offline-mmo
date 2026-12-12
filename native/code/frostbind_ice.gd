@@ -42,10 +42,11 @@ void fragment() {
 		float reached = 1.-smoothstep(front-.045,front+.015,UV.x);
 		float lip = 1.-smoothstep(.04,.18+fwidth(UV.y)*.35,abs(UV.y-.64));
 		float cut = 1.-smoothstep(.26,.5,abs(UV.y-.46));
-		vec3 rock = mix(vec3(.021,.036,.047),vec3(.44,.55,.58),lip);
+		float freezing = exp(-abs(front-UV.x)*12.);
+		vec3 rock = mix(vec3(.013,.031,.062),vec3(.47,.73,.85),lip);
 		ALBEDO = rock;
 		ROUGHNESS = .62-.29*lip;
-		EMISSION = rock*lip*(.06+.20*exp(-abs(front-UV.x)*12.));
+		EMISSION = vec3(.24,.73,1.)*lip*(.28+1.12*freezing);
 		ALPHA = reached*retreat*max(cut,.57*lip)*.87;
 	} else {
 		float edge = 1.-smoothstep(.016,.038+.4*fwidth(UV2.y),min(UV2.y,1.-UV2.y));
@@ -53,12 +54,16 @@ void fragment() {
 		float view_rim = pow(1.-clamp(dot(normalize(NORMAL),normalize(VIEW)),0.,1.),2.);
 		float grain = sin(dot(mineral_position,vec3(19.,94.,33.))+.6*sin(27.*mineral_position.y));
 		float lamina = smoothstep(.77,1.,grain)*(1.-smoothstep(.12,1.4,fwidth(grain)));
-		vec3 glacier = mix(vec3(.023,.055,.073),vec3(.18,.30,.34),root);
+		// Follow each growing crown with a silver line travelling below
+		// the facets. The dark blue base keeps it visible over snow.
+		float vein = exp(-abs(UV.y-(elapsed-UV.x)*3.3)*8.);
+		vec3 glacier = mix(vec3(.012,.035,.092),vec3(.18,.43,.58),root);
 		ALBEDO = mix(glacier,vec3(.64,.74,.75),clamp(.44*edge+.23*view_rim+.13*lamina*root,0.,.78));
 		ROUGHNESS = .29+.18*(1.-root)+.13*lamina;
 		METALLIC = .095;
 		SPECULAR = .71;
-		EMISSION = vec3(.07,.10,.11)*(edge+.5*view_rim)*root;
+		EMISSION = vec3(.24,.61,.92)*(edge*.65+.31*view_rim+.20*lamina)*root
+				+ vec3(.33,.93,.84)*vein*(.27+.45*edge);
 		ALPHA = (.71+.17*edge+.07*view_rim)*smoothstep(.02,.3,growth)*retreat;
 	}
 }

@@ -29,7 +29,7 @@ static func survey(game, point: Vector3, delay: float, airborne: bool) -> Dictio
 		if margin < 0. or (not airborne and margin <= 0.): continue
 		eligible += 1
 		earliest = minf(earliest, margin)
-		bonus += marked_damage(game, exposed_at(enemy, game.clock + delay)) - BASE_DAMAGE
+		bonus += (marked_damage(game, exposed_at(enemy, game.clock + delay)) - BASE_DAMAGE)*(game.Balance.BOSS_SPELL_POWER if enemy.boss else 1.)
 	return {"center":point, "hits":hits, "marked":marked, "eligible":eligible, "bonus":bonus,
 			"remaining":earliest if eligible else 0., "reason":""}
 
@@ -79,7 +79,7 @@ static func impact(game, point: Vector3) -> void:
 			damage = marked_damage(game,exposed)
 			if exposed and enemy.velis: enemy.iris_shatter_until = game.clock + game.IRIS_SHATTER_GLEAM_TIME
 			marked += 1
-			bonus += damage - BASE_DAMAGE
+			bonus += (damage - BASE_DAMAGE)*(game.Balance.BOSS_SPELL_POWER if enemy.boss else 1.)
 			game.release_shatter_sigil(enemy,true,exposed)
 		game.hit(enemy,damage)
 	if marked > 0:

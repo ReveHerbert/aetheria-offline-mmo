@@ -4,6 +4,7 @@ const MAP_ART = "res://art/expedition_journal.png"
 const GLASSWATER_ART = "res://art/glasswater_vault.png"
 const OSSUARY_ART = "res://art/pearl_ossuary.webp"
 const MOURNER_ART = "res://art/mourner_in_pearl.webp"
+const Horizons = preload("res://code/horizon_art.gd")
 const PassageRecord = preload("res://code/passage_record.gd")
 const EncounterScore = preload("res://code/encounter_score.gd")
 const PARCHMENT = Color("#dce1df")
@@ -21,21 +22,57 @@ var _plates: Array[AtlasTexture] = []
 var _list := ItemList.new()
 var _dungeons := Button.new()
 var _raids := Button.new()
+var _direct := Button.new()
+var _voyage := Button.new()
+var _damage := Button.new()
+var _healer := Button.new()
+var _path_heading: Label
+var _paths: Array[Button] = []
+var _damage_school: int
+var _arena_buttons: Array[Control] = []
+var _endless_buttons: Array[Control] = []
 var _close := Button.new()
 var _enter := Button.new()
+var _roster: Label
 var _tide_toggle := CheckButton.new()
 var _tide_hint: Label
 var _art := TextureRect.new()
+var _panoramas: Dictionary = {}
+var _hero_wash := TextureRect.new()
+var _old_ink: GradientTexture2D
+var _new_ink := Horizons.wash()
+var _legend: VBoxContainer
 var _mourner_portrait: Texture2D
 var _hero := PanelContainer.new()
 var _destination: Label
 var _kind: Label
-var _lore: Label
+var _hint: Label
 var _record: Label
-var _tally: Label
 var _rewards: Label
 var _encounters := VBoxContainer.new()
 var _details := ScrollContainer.new()
+
+class TideSigil extends Control:
+	# A pearl moon over three curling waves. The last wave is always gold.
+	func _init() -> void:
+		custom_minimum_size = Vector2(47,42)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_set_transform(size*.5)
+		var pearl := Color("#d0eee0")
+		var gold := Color("#e6bf82")
+		draw_arc(Vector2(0,0),17.,PI*.98,TAU+.06,32,Color("#4c857e"),1.,true)
+		draw_circle(Vector2(0,-6),7.,gold,true,-1,true)
+		draw_circle(Vector2(2,-8),6.,Color("#11262d"),true,-1,true)
+		for p in [Vector2(-13,-6),Vector2(11,-9),Vector2(3,-9)]:
+			draw_colored_polygon(PackedVector2Array([p+Vector2(0,-3),p+Vector2(1.6,0),p+Vector2(0,3),p+Vector2(-1.6,0)]),pearl)
+		for row in 3:
+			var line := PackedVector2Array()
+			for i in 31:
+				var x := i/30.
+				line.append(Vector2((x-.5)*(39.-8.*row),4.+row*5.+sin(x*TAU+.7)*2.1))
+			draw_polyline(line,[pearl,Color("#69c4b8"),gold][row],1.7,true)
 
 class JournalRoom:
 	var site: int
@@ -59,11 +96,25 @@ func setup(hud, initial_high_tide := false) -> void:
 	for map in range(6):
 		_plates.append(hud.atlas(texture,map,2,3))
 	var top := _horizontal(self, 14)
-	var title := _text(top,"Expedition Journal",32,true)
+	var title := _text(top,"Instances",32,true)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var purse := _text(top,"%d seasonal XP" % _game.season.xp,18,false,SILVER)
+	purse.name = "SeasonXP"
+	if _game.town:
+		for size_mode in [2,3,222]:
+			var arena := Button.new()
+			var key: String = ("" if size_mode==2 else "Shift+")+_game.key_label(KEY_O if size_mode==222 else KEY_K)
+			var label := ("2v2v2" if size_mode==222 else "%dv%d" % [size_mode,size_mode])+"   "+key
+			var link_name:="OpenArena" if size_mode==2 else "OpenArena3" if size_mode==3 else "OpenTriad"
+			_button(arena,link_name,label,_game.quick_arena.bind(size_mode))
+			arena.tooltip_text = ("Last duo standing wins. " if size_mode==222 else "Fight with AI teammates and opponents. ")+"Win 150 seasonal XP or earn 30 for a completed loss or draw."
+			top.add_child(arena)
+			_arena_buttons.append(arena)
 	_button(_close,"CloseJournal","Close   Esc",_close_journal)
 	top.add_child(_close)
 	_rule(self)
+	_setup_roles()
+	if _game.town: _setup_endless()
 	var body := _horizontal(self, 22)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var index := _vertical(body, 9)
@@ -76,42 +127,39 @@ func setup(hud, initial_high_tide := false) -> void:
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tabs.add_child(tab)
 	_setup_list(index)
-	_tally = _text(index,"",15,false,PEWTER)
+	_text(index,"Double-click or press Enter to join.",15,false,PEWTER)
 	var right := _vertical(body,10)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_setup_hero(right)
+	_setup_route(right)
 	_details.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_details.follow_focus = true
 	_details.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_details)
 	var report := _vertical(_details, 7)
 	report.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_lore = _text(report,"",18)
-	_lore.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_rule(report)
 	var subhead := _horizontal(report, 10)
-	var encounters := _text(subhead,"Encounters",19,true)
+	var encounters := _text(subhead,"Opponents",19,true)
 	encounters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_record = _text(subhead,"",15,false,PEWTER)
 	_record.name = "HighTideRecord"
-	_encounters.add_theme_constant_override("separation", 2)
+	_encounters.add_theme_constant_override("separation", 8)
 	report.add_child(_encounters)
+	_rule(report)
 	_rewards = _text(report,"",15,false,SILVER)
 	_rewards.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_rule(right)
 	var mode := _horizontal(right,12)
 	_button(_tide_toggle,"HighTideToggle","High Tide",Callable())
 	_tide_toggle.custom_minimum_size.x = 143
-	_tide_toggle.add_theme_stylebox_override("disabled",_surface("#111920","#35434c",7))
-	_tide_toggle.add_theme_color_override("font_disabled_color",Color("#86959d"))
 	_tide_toggle.toggled.connect(_set_high_tide)
 	mode.add_child(_tide_toggle)
 	_tide_hint = _text(mode,"",16,false,PEWTER)
 	_tide_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tide_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var foot := _horizontal(right,12)
-	var party := _text(foot,"Your Wizard and four AI companions",16,false,PEWTER)
-	party.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_roster = _text(foot,"",16,false,PEWTER)
+	_roster.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(_enter,"EnterExpedition","Enter dungeon",_enter_expedition,true)
 	_enter.custom_minimum_size.x = 176
 	foot.add_child(_enter)
@@ -187,6 +235,7 @@ func _setup_list(parent: Control) -> void:
 	_list.focus_mode = Control.FOCUS_ALL
 	_list.allow_reselect = true
 	_list.fixed_icon_size = Vector2i(55,41)
+	_list.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_list.add_theme_font_override("font",_hud.words)
 	_list.add_theme_font_size_override("font_size",17)
 	_list.add_theme_constant_override("v_separation",5)
@@ -206,6 +255,147 @@ func _setup_list(parent: Control) -> void:
 	_list.item_activated.connect(func(row: int): select_destination(_category+row); _enter_expedition())
 	parent.add_child(_list)
 
+func _setup_endless() -> void:
+	var panel := PanelContainer.new()
+	panel.name = "EndlessTide"
+	panel.add_theme_stylebox_override("panel",_surface("#11262d","#426d6a",6))
+	add_child(panel)
+	var row := _horizontal(panel,11)
+	row.add_child(TideSigil.new())
+	var legend := _vertical(row,-3)
+	legend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_text(legend,"Endless Tide",19,true,Color("#b8e4d7"))
+	_text(legend,"Earn XP every wave. An elite rises every third wave.",15,false,PEWTER)
+	for count in [5,20]:
+		var record := int(_game.profile.get("endless_best20" if count==20 else "endless_best",0))
+		var key: String = ("Shift+" if count==20 else "")+_game.key_label(KEY_Y)
+		var button := Button.new()
+		_button(button,"StartEndless20" if count==20 else "StartEndless","%d Wizards    %s" % [count,key],_start_endless.bind(count))
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		button.tooltip_text = "Deal damage or heal alongside %d allies. Fight until the party falls.\nIf you fall, your allies can revive you by clearing the wave." % (count-1)
+		button.accessibility_description = button.tooltip_text
+		button.add_theme_stylebox_override("normal",_surface("#1b403f","#719f95",8))
+		button.add_theme_stylebox_override("hover",_surface("#265452","#bce9d9",8))
+		button.add_theme_color_override("font_color",Color("#d1f6e8"))
+		row.add_child(button)
+		_endless_buttons.append(button)
+		var best := _text(row,"Best  %d" % record,16,false,SILVER)
+		best.name = "EndlessBest%d" % count
+		best.custom_minimum_size.x = 64
+
+func _start_endless(count: int) -> void:
+	if _game.town and _hud.page=="finder" and is_visible_in_tree():
+		_game.endless.start(_game,count)
+
+func _role_button(row: Control, button: Button, key: String, caption: String, ink: Color, action: Callable) -> void:
+	_button(button,key,caption,action)
+	button.toggle_mode = true
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var lit := _surface("#23363c","#b2ac98",7)
+	lit.bg_color = Color("#14222b").lerp(ink,.13)
+	lit.border_color = ink.darkened(.23)
+	lit.border_width_bottom = 3
+	button.add_theme_stylebox_override("pressed",lit)
+	button.add_theme_stylebox_override("hover_pressed",lit)
+	button.add_theme_color_override("font_pressed_color",ink)
+	button.add_theme_color_override("font_hover_pressed_color",ink.lightened(.2))
+	row.add_child(button)
+
+func _setup_route(parent:Control) -> void:
+	# Keep the mode outside the scrolling boss brief and next to its route.
+	var line := _horizontal(parent,12)
+	var options := _horizontal(line,5)
+	options.custom_minimum_size.x = 221
+	_role_button(options,_direct,"DirectMode","Direct    "+_game.key_label(KEY_D),Color("#f0ca88"),_choose_route.bind(true))
+	_role_button(options,_voyage,"VoyageMode","Voyage    "+_game.key_label(KEY_V),Color("#9de1d6"),_choose_route.bind(false))
+	for control in [_direct,_voyage]:
+		control.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_direct.tooltip_text = "Direct   ·   Start at the boss and guards in every dungeon and raid."
+	_voyage.tooltip_text = "Voyage   ·   Clear two patrols and cross two bridges before the boss."
+	_direct.accessibility_description = _direct.tooltip_text
+	_voyage.accessibility_description = _voyage.tooltip_text
+	_hint = _text(line,"",16,false,PARCHMENT)
+	_hint.name = "RouteBrief"
+	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+func _choose_route(direct:bool) -> void:
+	if not is_visible_in_tree() or _hud.page!="finder":return
+	if direct!=_game.direct_mode:_game.set_direct_mode(direct)
+	_sync_route()
+	_update_mode()
+
+func _sync_route() -> void:
+	var direct:bool=_game.direct_mode
+	_direct.set_pressed_no_signal(direct)
+	_voyage.set_pressed_no_signal(not direct)
+	_hint.text = "Face the boss and guards." if direct else "Clear two patrols and cross two bridges to reach the boss."
+	for row in _list.item_count:
+		var route:Dictionary=_game.routes[_category+row]
+		var final_room:Dictionary=route.rooms.back()
+		var itinerary:String=final_room.name
+		if not direct:
+			itinerary="%s   ›   %s   ›   %s" % [route.rooms[0].title,route.rooms[1].title,final_room.name]
+		_list.set_item_tooltip(row,"%s   ·   %s\n%s" % [route.name,"Direct" if direct else "Voyage",itinerary])
+		if _category+row==selected_id:_hint.tooltip_text=itinerary+"\n"+route.lore
+
+func _setup_roles() -> void:
+	var schools = _game.schools
+	# Journals are recreated after every visit. Keep the last damage school
+	# on this wizard's school controller for the rest of the session.
+	_damage_school = _game.profile.school
+	if _damage_school == schools.HEALER:
+		_damage_school = schools.get_meta(&"journal_damage",schools.ARCANE)
+	else:
+		schools.set_meta(&"journal_damage",_damage_school)
+		schools.set_meta(&"journal_aspect",schools.aspect_for(_damage_school))
+	var bar := _horizontal(self,22)
+	var roles := _horizontal(bar,6)
+	roles.custom_minimum_size.x = 291
+	_text(roles,"Role",16,false,SILVER)
+	var title: String = schools.title(_damage_school,-1,int(schools.get_meta(&"journal_aspect",0)))
+	_role_button(roles,_damage,"RoleDamage","Damage · "+title,SILVER,_choose_role.bind(false))
+	_damage.tooltip_text = "Fight with %s spells. Companions cover healing." % title
+	_role_button(roles,_healer,"RoleHealer","Healer",Color("#a3e1cf"),_choose_role.bind(true))
+	var paths := _horizontal(bar,5)
+	paths.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_path_heading = _text(paths,"",16,false,PEWTER)
+	for id in schools.paths.TITLES.size():
+		var button := Button.new()
+		var caption: String = "Classic" if id == 0 else schools.title(schools.HEALER,id)
+		var book: Array = schools.book(schools.HEALER,id)
+		_role_button(paths,button,"HealerPath%d" % id,caption,_game.arena.view.PATH_INKS[id],_choose_role.bind(true,id))
+		button.tooltip_text = "F%d   ·   Healer   ·   %s\n%s   —   %s\n%s   —   %s" % [
+			id+1,caption,book[1].title,book[1].text,book[2].title,book[2].text]
+		_paths.append(button)
+	_sync_role()
+
+func _sync_role() -> void:
+	var healing: bool = _game.profile.school == _game.schools.HEALER
+	var path: int = _game.profile.healing_path
+	_damage.set_pressed_no_signal(not healing)
+	_healer.set_pressed_no_signal(healing)
+	_healer.tooltip_text = "Heal the party with %s spells. Select any path to switch." % _paths[path].text
+	for id in _paths.size():
+		_paths[id].set_pressed_no_signal(healing and path == id)
+	if _roster: _update_roster()
+
+func _update_roster() -> void:
+	_roster.text = "20 Wizards   ·   4 healers" if selected_id>=10 else "5 Wizards   ·   1 healer"
+	if _game.profile.school == _game.schools.HEALER:
+		_roster.text += " (including you)" if selected_id>=10 else " (you)"
+
+func _choose_role(healing: bool, path := -1) -> void:
+	if not is_visible_in_tree() or _hud.page != "finder": return
+	# select_path updates the spell book before choose saves a switch from
+	# Damage. choose and enter_room both assign the first companion's role.
+	if healing and path >= 0: _game.schools.select_path(path)
+	var aspect:int=_game.schools.get_meta(&"journal_aspect",0)
+	if not healing and aspect>0:_game.schools.choose_class(aspect)
+	else:_game.schools.choose(_game.schools.HEALER if healing else _damage_school)
+	_sync_role()
+	_list.grab_focus()
+
 func _setup_hero(parent: Control) -> void:
 	_hero.clip_contents = true
 	_hero.add_theme_stylebox_override("panel",_surface("#17212b","#6c7676",1))
@@ -213,6 +403,7 @@ func _setup_hero(parent: Control) -> void:
 	var layers := Control.new()
 	_hero.add_child(layers)
 	layers.clip_contents = true
+	_art.name = "DestinationPainting"
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -225,13 +416,14 @@ func _setup_hero(parent: Control) -> void:
 	ink.gradient = gradient
 	ink.fill_from = Vector2(.5,0)
 	ink.fill_to = Vector2(.5,1)
-	var shade := TextureRect.new()
-	shade.texture = ink
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	layers.add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_old_ink = ink
+	_hero_wash.texture = ink
+	_hero_wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hero_wash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	layers.add_child(_hero_wash)
+	_hero_wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var legend := _vertical(layers, 0)
+	_legend = legend
 	legend.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	legend.offset_left = 18
 	legend.offset_right = -12
@@ -250,7 +442,9 @@ func _fit_window() -> void:
 	_hud.modal.offset_top = -extent.y*.5
 	_hud.modal.offset_right = extent.x*.5
 	_hud.modal.offset_bottom = extent.y*.5
-	_hero.custom_minimum_size.y = clampf(extent.y-454,135,238)
+	_path_heading.text = "Healer paths   F1–F6  " if extent.x>=960 else "F1–F6  "
+	var extra := 68. if not _endless_buttons.is_empty() else 0.
+	_hero.custom_minimum_size.y = clampf(extent.y-499.-extra,108. if extra>0. else 135.,212.)
 
 func select_category(start: int) -> void:
 	if start not in [0,10]: return
@@ -266,13 +460,13 @@ func select_category(start: int) -> void:
 	_raids.set_pressed_no_signal(start==10)
 	_list.clear()
 	var end := mini(10,_game.routes.size()) if start==0 else int(_game.routes.size())
-	var complete := 0
 	for id in range(start,end):
 		var route: Dictionary = _game.routes[id]
-		var clears := int(_game.profile.clears.get(str(id),0))
-		var title: String = route.name + ("  ✓" if clears>0 else "")
-		var thumbnail = _plates[int(route.rooms[0].map)]
-		if id == 1 or id == 6:
+		var thumbnail = _plates[int(route.rooms.back().map)]
+		if not _panoramas.has(id):_panoramas[id]=Horizons.painting(id)
+		if _panoramas[id]:
+			thumbnail=Horizons.thumbnail(_panoramas[id],id)
+		elif id == 1 or id == 6:
 			thumbnail = AtlasTexture.new()
 			thumbnail.atlas = load(GLASSWATER_ART if id == 1 else OSSUARY_ART)
 			var plate_size: Vector2 = thumbnail.atlas.get_size()
@@ -282,10 +476,7 @@ func select_category(start: int) -> void:
 				var crop_width := minf(plate_size.x, plate_size.y * 55.0 / 41.0)
 				thumbnail.region = Rect2((plate_size.x-crop_width)*.5, 0., crop_width, plate_size.y)
 			thumbnail.filter_clip = true
-		var row := _list.add_item(title,thumbnail)
-		_list.set_item_tooltip(row,"%s\n%s"%[route.name,_clear_record(clears)])
-		if clears > 0: complete += 1
-	_tally.text = "%d of %d %s cleared" % [complete,end-start,"dungeons" if start==0 else "raids"]
+		_list.add_item(route.name,thumbnail)
 	var remembered := int(_last[start])
 	_list.select(remembered-start)
 	_show_destination(remembered)
@@ -315,16 +506,15 @@ static func format_clear_time(ms: int) -> String:
 	return "%d:%02d.%02d" % [seconds/60,seconds%60,(maxi(0,ms)%1000)/10]
 
 func _set_high_tide(requested: bool) -> void:
-	selected_high_tide = requested and _game.can_enter_high_tide(selected_id)
+	selected_high_tide = requested
 	_tide_toggle.set_pressed_no_signal(selected_high_tide)
 	_update_mode()
 
-func _opening_kind(id: int, chamber: int, room: Dictionary) -> String:
-	var final_room: bool = chamber == _game.routes[id].rooms.size()-1
+func _opening_kind(id: int, room: Dictionary) -> String:
 	# Ask the combat scheduler for its phase-zero entry, including scripted openers.
 	var boss := {"boss":true,"phase":0,"cycle":0,"gaze_phase":-1,
 		"velis":id == 1 and room.name == "Velis, Unblinking",
-		"harrow":id == 2 and final_room and room.name == "Harrow of the Stair",
+		"harrow":id == 2 and room.name == "Harrow of the Stair",
 		"bell_diver":id == 0 and room.name == "The Bell Diver"}
 	var code := EncounterScore.next_code(JournalRoom.new(id,room),boss)
 	return EncounterScore.kind_for(code,boss)
@@ -332,16 +522,16 @@ func _opening_kind(id: int, chamber: int, room: Dictionary) -> String:
 func _opening_response(kind: String, boss: String) -> String:
 	match kind:
 		"toll": return "Leave the first circle, then step inside the returning ring to expose the Bell Diver."
-		"pearl_gaze": return "Cast Frostbind (2) when the pearl iris opens to interrupt the gaze."
-		"whiteout": return "Reach the lit watchfire before Whiteout lands. Fire Starbolt (1) to return its flame."
+		"pearl_gaze": return "Leave the circle before impact. Damage classes can interrupt the gaze with spell 2 when the iris opens."
+		"whiteout": return "Reach the lit watchfire before Whiteout lands. Cast your first spell (1) to return its flame."
 		"breath":
 			if boss == "Vaelora, Last of the Stars":
-				return "Bait the breath, sidestep it, then use Chain Lightning (4) on the exposed Rimeheart."
+				return "Sidestep White Breath. Arcane Wizards can strike the exposed Rimeheart with Chain Lightning (4)."
 			return "Move sideways out of the breath path before the dragon exhales."
 		"claw":
 			if boss == "Mourner in Pearl":
-				return "Bait the claw onto the pearl in the fossil skull. Leave the circle with Mist Step (Space) to break the pearl and stagger the Mourner."
-			return "Leave the circle before the claw lands. Mist Step (Space) can carry you clear."
+				return "Bait the claw onto the pearl in the fossil skull. Leave the circle with Mist Step (6) to break the pearl and stagger the Mourner."
+			return "Leave the circle before the claw lands. Mist Step (6) can carry you clear."
 		"bell": return "Hold the inner refuge or move beyond the outer rim before the bell sounds."
 		"tide": return "Move into the gap and hold your position as the wave passes."
 		"undertow":
@@ -351,12 +541,12 @@ func _opening_response(kind: String, boss: String) -> String:
 		"choir": return "Circles form under the party. Move into clear ground away from your companions."
 	return EncounterScore.ATTACKS[kind].get("move",EncounterScore.ATTACKS[kind].prep)
 
-func _boss_row(row: Control, id: int, chamber: int, room: Dictionary) -> Button:
+func _boss_row(row: Control, id: int, room: Dictionary) -> Button:
 	var column := _vertical(row,4)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var kind := _opening_kind(id,chamber,room)
+	var kind := _opening_kind(id,room)
 	var button := Button.new()
-	_button(button,"BossChamber%d" % (chamber+1),"+   "+String(room.name),Callable())
+	_button(button,"BossChamber1","+   "+String(room.name),Callable())
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.toggle_mode = true
 	button.tooltip_text = "Show or hide the opening attack and Wizard response."
@@ -366,7 +556,7 @@ func _boss_row(row: Control, id: int, chamber: int, room: Dictionary) -> Button:
 		button.add_theme_stylebox_override(state,surface)
 	column.add_child(button)
 	var note := _vertical(column,1)
-	note.name = "OpeningBrief%d" % (chamber+1)
+	note.name = "OpeningBrief1"
 	var heading := _text(note,"Opening attack   ·   "+String(EncounterScore.ATTACKS[kind].name),16,true,SILVER)
 	heading.name = "OpeningAttack"
 	var answer := _text(note,_opening_response(kind,room.name),16)
@@ -376,9 +566,8 @@ func _boss_row(row: Control, id: int, chamber: int, room: Dictionary) -> Button:
 	button.toggled.connect(func(opened: bool):
 		note.visible = opened
 		button.text = ("−   " if opened else "+   ")+String(room.name)
-		if selected_id == 6 and id == 6 and room.name == "Mourner in Pearl" and button.is_inside_tree():
-			if opened and _mourner_portrait == null: _mourner_portrait = load(MOURNER_ART)
-			_art.texture = _mourner_portrait if opened else load(OSSUARY_ART)
+		if selected_id == id and id in [1,6] and button.is_inside_tree():
+			_show_art(id,opened)
 		if opened: _reveal_brief(note)
 	)
 	return button
@@ -390,47 +579,60 @@ func _reveal_brief(note: Control) -> void:
 	if is_instance_valid(note) and note.is_visible_in_tree() and _details.is_ancestor_of(note):
 		_details.ensure_control_visible(note)
 
+func _show_art(id:int,brief:=false) -> void:
+	var panorama:=_panoramas.get(id) as AtlasTexture
+	if panorama and not brief:
+		Horizons.mount(_art,panorama)
+		_hero_wash.texture=_new_ink
+		_legend.set_anchor(SIDE_RIGHT,.515,true)
+		_legend.offset_bottom=-19
+		return
+	_hero_wash.texture=_old_ink
+	_legend.set_anchor(SIDE_RIGHT,1.,true)
+	_legend.offset_bottom=-9
+	if id==6 and brief:
+		if _mourner_portrait==null:_mourner_portrait=load(MOURNER_ART)
+		_art.texture=_mourner_portrait
+	elif id==1:_art.texture=load(GLASSWATER_ART)
+	elif id==6:_art.texture=load(OSSUARY_ART)
+	else:_art.texture=_plates[int(_game.routes[id].rooms.back().map)]
+
 func _show_destination(id: int) -> void:
-	if id != selected_id:
-		selected_high_tide = false
 	selected_id = id
 	_last[_category] = id
 	_hud.selection = id
 	var route: Dictionary = _game.routes[id]
-	var rooms: Array = route.rooms
-	match id:
-		1: _art.texture = load(GLASSWATER_ART)
-		6: _art.texture = load(OSSUARY_ART)
-		_: _art.texture = _plates[int(rooms[0].map)]
+	var room: Dictionary = route.rooms.back()
+	_show_art(id)
 	_destination.text = route.name
-	match id:
-		0: _lore.text = "The Bell Diver rings the stone beneath distant Wizards. Leave the first circle, then step inside the returning ring to send the toll back through its shell."
-		1: _lore.text = "Velis keeps watch over the flooded observatory. Cast Frostbind when its pearl iris opens, or retreat beyond the circle before it strikes."
-		2: _lore.text = "When Harrow calls Whiteout, reach the lit watchfire and send its flame back with Starbolt."
-		6: _lore.text = "A leviathan lies buried beneath the flagstones. Watch the Reef Warden’s raised claw. When it winds up Breaking Shell, step out of the circle before the claw closes."
-		17: _lore.text = "Vaelora guards the court alone through three phases. Bait White Breath and leave its path before she exhales. When the scales beneath her jaw part, strike the exposed Rimeheart with Chain Lightning."
-		_: _lore.text = route.lore
+	_sync_route()
 	var focused := get_viewport().gui_get_focus_owner()
 	if is_instance_valid(focused) and _encounters.is_ancestor_of(focused): _list.grab_focus()
 	for old in _encounters.get_children():
 		_encounters.remove_child(old)
 		old.queue_free()
-	var stops: Array[Control] = [_dungeons,_raids,_list]
-	for i in rooms.size():
+	var stops: Array[Control] = [_dungeons,_raids,_list,_direct,_voyage]
+	var boss := _horizontal(_encounters,12)
+	var boss_label := _text(boss,"Boss",16,false,PEWTER)
+	boss_label.custom_minimum_size.x = 54
+	boss_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	stops.append(_boss_row(boss,id,room))
+	var pack := String(room.roster).substr(1)
+	if not pack.is_empty():
 		var row := _horizontal(_encounters,12)
-		var stage := _text(row,"Chamber %d" % (i+1),15,false,PEWTER)
-		stage.custom_minimum_size.x = 82
-		stage.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		if rooms[i].has("name") and not String(rooms[i].get("score","")).is_empty():
-			stops.append(_boss_row(row,id,i,rooms[i]))
-			continue
-		var foe := _text(row,PassageRecord.room_name(rooms[i]),17,false,Color("#eee6d4") if rooms[i].has("name") else PARCHMENT)
-		foe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		foe.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tide_toggle.disabled = not _game.can_enter_high_tide(id)
-	if not _tide_toggle.disabled: stops.append(_tide_toggle)
+		_text(row,"Pack",16,false,PEWTER).custom_minimum_size.x = 54
+		var names := _text(row,PassageRecord.room_name({"roster":pack}),17)
+		names.name = "PackRoster"
+		names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		names.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stops.append(_tide_toggle)
 	stops.append(_enter)
+	stops.append_array(_endless_buttons)
+	stops.append_array(_arena_buttons)
 	stops.append(_close)
+	stops.append(_damage)
+	stops.append(_healer)
+	stops.append_array(_paths)
 	for i in stops.size():
 		stops[i].focus_next = stops[i].get_path_to(stops[(i+1)%stops.size()])
 		stops[i].focus_previous = stops[i].get_path_to(stops[posmod(i-1,stops.size())])
@@ -440,20 +642,21 @@ func _show_destination(id: int) -> void:
 func _update_mode() -> void:
 	var id := selected_id
 	var raid := id >= 10
-	var rooms: int = _game.routes[id].rooms.size()
+	_update_roster()
 	var clears := int(_game.profile.clears.get(str(id),0))
 	var category := "RAID" if raid else "DUNGEON"
 	if selected_high_tide: category += "   ·   HIGH TIDE"
-	_kind.text = "%s   ·   %d %s" % [category,rooms,"CHAMBER" if rooms==1 else "CHAMBERS"]
-	_tide_hint.text = "Clear this expedition on Standard to unlock." if _tide_toggle.disabled else "Reach the break in each crossing wave."
+	_kind.text = "%s   ·   +%d seasonal XP" % [category,_game.season.expedition_xp(id,selected_high_tide)]
+	_tide_hint.text = "Move into the gap as each wave passes." if selected_high_tide else "Add crossing waves to the fight."
 	_tide_toggle.tooltip_text = _tide_hint.text
 	if selected_high_tide:
 		var record: Dictionary = _game.tide_record(id)
 		var victories := int(record.get("clears",0))
-		_record.text = "Best  %s   ·   %s" % [format_clear_time(int(record.best_ms)),_clear_record(victories)] if victories>0 else "Awaiting first High Tide clear"
+		var tide_best: int = _game.passage_best_ms(id,true)
+		_record.text = "Best  %s   ·   %s" % [format_clear_time(tide_best),_clear_record(victories)] if tide_best>0 else _clear_record(victories)
 		var recovered: bool = _game.owns("equipment",3)
 		_rewards.text = "Recovered focus   Tideglass Prism" if recovered else "First High Tide victory   ·   Tideglass Prism"
-		_rewards.text += "\nFrostbind recharges Mist Step when it hits an enemy."
+		_rewards.text += "\nEquip the prism to recharge Mist Step when Frostbind hits."
 		_rewards.visible = true
 		_enter.text = "Enter High Tide"
 		return
@@ -462,7 +665,7 @@ func _update_mode() -> void:
 	var spoils := PackedStringArray()
 	if id in [0,17]:
 		var focus: String = _game.FOCI[1 if id==0 else 2]
-		spoils.append(("Recovered focus" if clears>0 else "First-clear focus")+"   "+focus)
+		spoils.append(("Recovered focus" if _game.owns("equipment",1 if id==0 else 2) else "First-clear focus")+"   "+focus)
 	var mount := 2 if id>=10 else 1
 	if not _game.owns("stable",mount):
 		spoils.append(("First raid mount" if id>=10 else "First dungeon mount")+"   "+_game.MOUNTS[mount])
@@ -471,12 +674,22 @@ func _update_mode() -> void:
 	_enter.text = "Enter raid" if id>=10 else "Enter dungeon"
 
 func _enter_expedition() -> void:
-	if _hud.page=="finder": _game.join(selected_id,selected_high_tide and _game.can_enter_high_tide(selected_id))
+	if _hud.page=="finder": _game.join(selected_id,selected_high_tide)
 
 func _close_journal() -> void:
 	_hud.close_journal()
 
 func _input(event: InputEvent) -> void:
-	if is_visible_in_tree() and _hud!=null and _hud.page=="finder" and event.is_action_pressed("ui_cancel"):
+	if not is_visible_in_tree() or _hud==null or _hud.page!="finder": return
+	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_close_journal()
+	elif event is InputEventKey and event.pressed and not event.echo and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
+		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
+		if key in [KEY_D,KEY_V]:
+			get_viewport().set_input_as_handled()
+			_choose_route(key==KEY_D)
+			_list.grab_focus()
+		elif key>=KEY_F1 and key<=KEY_F6:
+			get_viewport().set_input_as_handled()
+			_choose_role(true,key-KEY_F1)

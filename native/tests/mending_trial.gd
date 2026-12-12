@@ -31,7 +31,7 @@ func portrait(slot: int) -> void:
 	var target: Dictionary = game.selected_enemy
 	input.click(input.center(button))
 	refresh()
-	trial.check(not game.input_mouse and game.bolts.size() == bolts and game.cooldowns == cooldowns
+	trial.check(not game.auto_attack and game.bolts.size() == bolts and game.cooldowns == cooldowns
 			and is_equal_approx(game.mana,mana) and is_same(target,game.selected_enemy),
 			"The party portrait consumes its click without firing or changing hostile targets")
 
@@ -108,7 +108,7 @@ func inspect_tooltip(slot: int, amount: int, capture := false) -> void:
 	trial.check(not card.is_visible_in_tree() and game.mending.target_slot == slot
 			and game.mending.requested_slot == pending and is_equal_approx(game.mending.remaining,remaining)
 			and is_equal_approx(game.mana,mana) and game.cooldowns == cooldowns and game.bolts.size() == bolts
-			and not game.input_mouse and is_same(target,game.selected_enemy),
+			and not game.auto_attack and is_same(target,game.selected_enemy),
 			"Moving off the portrait dismisses the card and leaves the heal, queue, and spell inputs unchanged")
 
 func priority_and_arrival() -> void:

@@ -4,7 +4,8 @@ const VOICES := {"U":0, "K":1, "F":2, "X":3}
 const BAY_CENTERS := [-6.55, -3.27, .01, 3.29]
 const SHUTTERS := 5
 const FULL_ORGAN := 4
-const FRONT := Vector3(-1.63,0.,-6.46)
+# Keep the projecting lip and carved panel clear of the north walking edge.
+const FRONT := Vector3(-1.63,0.,-6.64)
 
 var meshes: Dictionary = {}
 var finishes: Dictionary = {}
@@ -231,7 +232,7 @@ func carved_apron() -> void:
 	add_child(relief)
 
 static func panel_point(x: float, dy: float) -> Vector3:
-	return Vector3(x,2.27+dy,.84-.13*dy-.12*maxf(absf(x)-1.8,0.))
+	return Vector3(x,2.27+dy,.747-.04*dy-.12*maxf(absf(x)-1.8,0.))
 
 func build_valve(frame: Transform3D, bank: int) -> void:
 	var hinge := Node3D.new()

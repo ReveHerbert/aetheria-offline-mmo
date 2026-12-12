@@ -2,20 +2,31 @@
 extends CompositorEffect
 class_name RayTracingCompositorEffect
 
+signal render_status_changed(status: String)
+
 enum DebugMode {
 	FULL_RAYTRACED = 0,
 	NORMALS = 1,
 	ALBEDO = 2,
 	DIRECT_SHADOWS_ONLY = 3,
 	REFLECTIONS_ONLY = 4,
+	HYBRID_REFLECTIONS = 5,
 }
 
 const TEX_ARRAY_SIZE := 512
-const SCRIPT_SCHEMA_VERSION := 4
+const SCRIPT_SCHEMA_VERSION := 5
 
 @export_group("Ray Tracing")
 @export var render_in_editor: bool = true
-@export var debug_mode: DebugMode = DebugMode.FULL_RAYTRACED
+@export var debug_mode: DebugMode = DebugMode.FULL_RAYTRACED:
+	set(value):
+		debug_mode = value
+		needs_normal_roughness = value == DebugMode.HYBRID_REFLECTIONS
+		access_resolved_depth = needs_normal_roughness
+		access_resolved_color = needs_normal_roughness
+		# Forward+ resolves MSAA again after rendering transparent geometry,
+		# overwriting edits to the resolved color at PRE_TRANSPARENT.
+		effect_callback_type = EFFECT_CALLBACK_TYPE_POST_TRANSPARENT if needs_normal_roughness else EFFECT_CALLBACK_TYPE_PRE_TRANSPARENT
 @export_range(0, 12) var max_reflection_bounces: int = 6
 @export_range(0.0, 1.0) var ambient_strength: float = 0.12
 @export_range(0.0, 1.0) var shadow_reflection_dampening: float = 0.35
@@ -44,7 +55,7 @@ const SCRIPT_SCHEMA_VERSION := 4
 @export var fallback_light_color: Color = Color.WHITE
 @export var fallback_light_energy: float = 1.2
 
-const RAYGEN_SOURCE := """
+const RAYGEN_HEADER := """
 #version 460
 #extension GL_EXT_ray_tracing : enable
 
@@ -87,9 +98,6 @@ layout(set = 0, binding = 2, std140) uniform SceneParams {
 layout(set = 0, binding = 6, std430) readonly buffer LightBuffer {
 	LightData items[];
 } lights;
-
-layout(set = 0, binding = 8, rgba32f) uniform image2D accum_image;
-layout(set = 0, binding = 9, rgba16f) uniform writeonly image2D gbuffer_image;
 
 uint pcg_hash(uint v) {
 	uint state = v * 747796405u + 2891336453u;
@@ -303,6 +311,71 @@ vec3 eval_direct_lighting(
 	out_lit_ratio = total_weight > 0.0001 ? clamp(lit_weight / total_weight, 0.0, 1.0) : 1.0;
 	return direct;
 }
+"""
+
+# Forward+ shades the visible surface, including its material, AO and fog.
+# Trace only the reflected ray, and only on glossy surfaces with real depth.
+const HYBRID_RAYGEN_SOURCE := RAYGEN_HEADER + """
+layout(set = 0, binding = 8) uniform sampler2D depth_tex;
+layout(set = 0, binding = 9) uniform sampler2D normal_roughness_tex;
+
+void main() {
+	ivec2 pixel = ivec2(gl_LaunchIDEXT.xy);
+	ivec2 size = imageSize(color_image);
+	if (any(greaterThanEqual(pixel, size)) ||
+		any(notEqual(size, textureSize(depth_tex, 0))) ||
+		any(notEqual(size, textureSize(normal_roughness_tex, 0)))) {
+		return;
+	}
+
+	float depth = texelFetch(depth_tex, pixel, 0).r;
+	if (!(depth > 0.0)) return; // Reverse Z clears the sky to zero.
+	vec4 nr = texelFetch(normal_roughness_tex, pixel, 0);
+	// Forward+ packs a second flag in the top half of the roughness range.
+	float roughness = min(nr.w, 1.0 - nr.w) * (255.0 / 127.0);
+	vec3 normal = nr.xyz * 2.0 - 1.0;
+	if (roughness >= 0.55 || dot(normal, normal) < 0.25) return;
+	normal = normalize(normal);
+
+	// The perspective projection returned by RenderSceneDataRD already
+	// accounts for Vulkan Y orientation and jitter. Reconstruct in view space.
+	vec2 ndc = 2.0 * (vec2(pixel) + 0.5) / vec2(size) - 1.0;
+	vec3 view = vec3((ndc + params.proj_params.zw) / params.proj_params.xy, -1.0);
+	float distance_z = params.accum_params.y / (depth + params.accum_params.x);
+	if (!(distance_z > 0.0 && distance_z < 120.0)) return;
+	vec3 incident = normalize(view);
+	float facing = dot(-incident, normal);
+	if (facing <= 0.01) return;
+	vec3 pos = (params.cam_to_world * vec4(view * distance_z, 1.0)).xyz;
+	vec3 N = mat3(params.cam_to_world) * normal;
+	vec3 R = normalize(mat3(params.cam_to_world) * reflect(incident, normal));
+	float bias = max(0.012, distance_z * 0.0007);
+	payload.hit = false;
+	traceRayEXT(tlas, gl_RayFlagsOpaqueEXT, 0xFF, 0, 0, 0, pos + N * bias, bias, R, 48.0, 0);
+	// Preserve environment lighting on a miss. Never apply a screen-wide tint.
+	if (!payload.hit || payload.alpha < 0.95 || payload.ior > 1.0) return;
+	float hit_distance = payload.dist;
+	vec3 reflected = payload.emission;
+	vec3 fresnel;
+	float lit;
+	uint rng = 1u;
+	// Shadow traces in the lighting function reuse the payload.
+	reflected += eval_direct_lighting(payload.position, payload.normal, payload.albedo,
+		payload.roughness, payload.metallic, -R, params.sky_horizon_ambient.w,
+		min(int(params.env_params.x), 8), 0.0, 1.0, rng, fresnel, lit);
+	if (any(isnan(reflected)) || any(isinf(reflected))) return;
+	float weight = (0.075 + 0.15 * pow(1.0 - clamp(facing, 0.0, 1.0), 5.0))
+		* (1.0 - smoothstep(0.12, 0.55, roughness))
+		* (1.0 - smoothstep(18.0, 48.0, hit_distance))
+		* (1.0 - smoothstep(65.0, 120.0, distance_z));
+	vec4 base = imageLoad(color_image, pixel);
+	imageStore(color_image, pixel, vec4(mix(base.rgb, clamp(reflected, 0.0, 3.0), weight), base.a));
+}
+"""
+
+const RAYGEN_SOURCE := RAYGEN_HEADER + """
+layout(set = 0, binding = 8, rgba32f) uniform image2D accum_image;
+layout(set = 0, binding = 9, rgba16f) uniform writeonly image2D gbuffer_image;
 
 void main() {
 	ivec2 pixel = ivec2(gl_LaunchIDEXT.xy);
@@ -806,6 +879,11 @@ var rd: RenderingDevice
 var _init_attempted: bool = false
 var _active_schema_version: int = 0
 var rt_supported: bool = false
+var _hybrid := false
+var _submitted := false
+var _empty_since_ms := -1
+var _render_status := "pending"
+var _render_error := ""
 
 var shader: RID
 var raytracing_pipeline: RID
@@ -821,6 +899,7 @@ var mega_vertices_ssbo: RID
 var mega_indices_ssbo: RID
 var lights_ssbo: RID
 var tex_sampler: RID
+var screen_sampler: RID
 var albedo_tex_array: RID
 var tlas: RID
 var _tlas_capacity: int = 0
@@ -852,7 +931,29 @@ var _latest_env_sky: Dictionary = {}
 
 func _init() -> void:
 	effect_callback_type = EFFECT_CALLBACK_TYPE_PRE_TRANSPARENT
-	RenderingServer.call_on_render_thread(_initialize_rt)
+	# Wait for _render_callback. The caller configures debug_mode after new().
+
+
+func get_render_status() -> String:
+	return _render_status
+
+
+func get_render_error() -> String:
+	return _render_error
+
+
+# Called on the main thread. A successful dispatch means commands have
+# been submitted, not that the GPU has completed the frame.
+func _publish_status(status: String, reason: String = "") -> void:
+	_render_error = reason
+	if _render_status != status:
+		_render_status = status
+		render_status_changed.emit(status)
+
+
+func _fail_rt(reason: String) -> void:
+	rt_supported = false
+	_publish_status.call_deferred("failed", reason)
 
 
 func _notification(what: int) -> void:
@@ -878,13 +979,13 @@ func _notification(what: int) -> void:
 			other_rids_to_free.append(tlas)
 
 		for b_entry in _blas_cache.values():
-			for key in ["blas", "vb", "ib"]:
+			for key in ["blas", "vb"]:
 				var r: RID = b_entry.get(key, RID())
 				if r.is_valid():
 					other_rids_to_free.append(r)
 		_blas_cache.clear()
 
-		for rid in [instances_ssbo, mega_vertices_ssbo, mega_indices_ssbo, lights_ssbo, albedo_tex_array, tex_sampler, params_ubo, sbt, denoise_pipeline, denoise_shader, raytracing_pipeline, shader]:
+		for rid in [instances_ssbo, mega_vertices_ssbo, mega_indices_ssbo, lights_ssbo, albedo_tex_array, tex_sampler, screen_sampler, params_ubo, sbt, denoise_pipeline, denoise_shader, raytracing_pipeline, shader]:
 			if rid.is_valid():
 				other_rids_to_free.append(rid)
 
@@ -939,6 +1040,9 @@ func _free_all_rt_resources_on_render_thread() -> void:
 	if tex_sampler.is_valid():
 		rd.free_rid(tex_sampler)
 		tex_sampler = RID()
+	if screen_sampler.is_valid():
+		rd.free_rid(screen_sampler)
+		screen_sampler = RID()
 	if params_ubo.is_valid():
 		rd.free_rid(params_ubo)
 		params_ubo = RID()
@@ -961,10 +1065,14 @@ func _free_all_rt_resources_on_render_thread() -> void:
 
 func _initialize_rt() -> void:
 	_init_attempted = true
+	_submitted = false
+	_empty_since_ms = -1
+	_hybrid = debug_mode == DebugMode.HYBRID_REFLECTIONS
+	_publish_status.call_deferred("pending")
 	_active_schema_version = SCRIPT_SCHEMA_VERSION
 	rd = RenderingServer.get_rendering_device()
 	if rd == null:
-		rt_supported = false
+		_fail_rt("Rendering device unavailable.")
 		return
 
 	_free_all_rt_resources_on_render_thread()
@@ -987,30 +1095,32 @@ func _initialize_rt() -> void:
 	_prev_light_bytes = PackedByteArray()
 
 	if not rd.has_feature(RenderingDevice.SUPPORTS_RAYTRACING_PIPELINE):
-		push_warning("RayTracingCompositorEffect: SUPPORTS_RAYTRACING_PIPELINE non supportato su questo dispositivo.")
-		rt_supported = false
+		_fail_rt("Vulkan ray tracing is unavailable on this device.")
 		return
 
 	rt_supported = true
 
 	var src := RDShaderSource.new()
 	src.language = RenderingDevice.SHADER_LANGUAGE_GLSL
-	src.source_raygen = RAYGEN_SOURCE
+	src.source_raygen = HYBRID_RAYGEN_SOURCE if _hybrid else RAYGEN_SOURCE
 	src.source_miss = MISS_SOURCE
 	src.source_closest_hit = CLOSEST_HIT_SOURCE
 
 	var spirv := rd.shader_compile_spirv_from_source(src)
+	if spirv == null:
+		_fail_rt("Ray tracing shader compiler unavailable.")
+		return
 	var err_rgen := spirv.get_stage_compile_error(RenderingDevice.SHADER_STAGE_RAYGEN)
 	var err_miss := spirv.get_stage_compile_error(RenderingDevice.SHADER_STAGE_MISS)
 	var err_chit := spirv.get_stage_compile_error(RenderingDevice.SHADER_STAGE_CLOSEST_HIT)
 	if not err_rgen.is_empty() or not err_miss.is_empty() or not err_chit.is_empty():
-		push_error("Errore compilazione RT shader:\nRAYGEN: %s\nMISS: %s\nCHIT: %s" % [err_rgen, err_miss, err_chit])
-		rt_supported = false
+		push_warning("Ray tracing shader compilation failed:\nRAYGEN: %s\nMISS: %s\nCHIT: %s" % [err_rgen, err_miss, err_chit])
+		_fail_rt("Ray tracing shader compilation failed.")
 		return
 
 	shader = rd.shader_create_from_spirv(spirv)
 	if not shader.is_valid():
-		rt_supported = false
+		_fail_rt("Could not create the ray tracing shader.")
 		return
 
 	var pipeline_shader := RDPipelineShader.new()
@@ -1026,23 +1136,42 @@ func _initialize_rt() -> void:
 		1
 	)
 
-	sbt = rd.hit_sbt_create(raytracing_pipeline, 1024)
-	sbt_range = rd.hit_sbt_range_alloc(sbt, 1)
-	assert(sbt_range != 0)
-	var sbt_err := rd.hit_sbt_range_update(sbt, sbt_range, 0, PackedInt32Array([0]))
-	assert(sbt_err == OK)
-
-	var d_src := RDShaderSource.new()
-	d_src.language = RenderingDevice.SHADER_LANGUAGE_GLSL
-	d_src.source_compute = DENOISE_COMPUTE_SOURCE
-	var d_spirv := rd.shader_compile_spirv_from_source(d_src)
-	var d_err := d_spirv.get_stage_compile_error(RenderingDevice.SHADER_STAGE_COMPUTE)
-	if not d_err.is_empty():
-		push_error("Errore compilazione Denoise Compute shader:\n%s" % d_err)
-		rt_supported = false
+	if not raytracing_pipeline.is_valid() or not rd.raytracing_pipeline_is_valid(raytracing_pipeline):
+		_fail_rt("Could not create the ray tracing pipeline.")
 		return
-	denoise_shader = rd.shader_create_from_spirv(d_spirv)
-	denoise_pipeline = rd.compute_pipeline_create(denoise_shader)
+	sbt = rd.hit_sbt_create(raytracing_pipeline, 1024)
+	if not sbt.is_valid():
+		_fail_rt("Could not allocate the shader binding table.")
+		return
+	sbt_range = rd.hit_sbt_range_alloc(sbt, 1)
+	if sbt_range == 0 or rd.hit_sbt_range_update(sbt, sbt_range, 0, PackedInt32Array([0])) != OK:
+		_fail_rt("Could not bind the ray tracing hit shader.")
+		return
+
+	if _hybrid:
+		# Depth formats may not support linear filtering. Use texelFetch only.
+		var nearest := RDSamplerState.new()
+		nearest.min_filter = RenderingDevice.SAMPLER_FILTER_NEAREST
+		nearest.mag_filter = RenderingDevice.SAMPLER_FILTER_NEAREST
+		nearest.mip_filter = RenderingDevice.SAMPLER_FILTER_NEAREST
+		screen_sampler = rd.sampler_create(nearest)
+		if not screen_sampler.is_valid():
+			_fail_rt("Could not create the depth sampler.")
+			return
+	else:
+		var d_src := RDShaderSource.new()
+		d_src.language = RenderingDevice.SHADER_LANGUAGE_GLSL
+		d_src.source_compute = DENOISE_COMPUTE_SOURCE
+		var d_spirv := rd.shader_compile_spirv_from_source(d_src)
+		if d_spirv == null or not d_spirv.get_stage_compile_error(RenderingDevice.SHADER_STAGE_COMPUTE).is_empty():
+			_fail_rt("Ray tracing denoiser compilation failed.")
+			return
+		denoise_shader = rd.shader_create_from_spirv(d_spirv)
+		if denoise_shader.is_valid():
+			denoise_pipeline = rd.compute_pipeline_create(denoise_shader)
+		if not denoise_pipeline.is_valid():
+			_fail_rt("Could not create the denoiser pipeline.")
+			return
 
 	var empty_ubo := PackedByteArray()
 	empty_ubo.resize(160)
@@ -1070,6 +1199,10 @@ func _initialize_rt() -> void:
 	_light_capacity = 0
 	_ensure_tlas_capacity(64)
 	_ensure_light_capacity(16)
+	for resource in [params_ubo, tex_sampler, mega_vertices_ssbo, mega_indices_ssbo, albedo_tex_array, tlas, instances_ssbo, lights_ssbo]:
+		if not resource.is_valid():
+			_fail_rt("Could not allocate ray tracing resources.")
+			return
 
 
 func _ensure_tlas_capacity(needed: int) -> void:
@@ -1165,6 +1298,7 @@ func _extract_texture_bytes(tex: Texture2D) -> PackedByteArray:
 	if img.get_width() != TEX_ARRAY_SIZE or img.get_height() != TEX_ARRAY_SIZE:
 		img.resize(TEX_ARRAY_SIZE, TEX_ARRAY_SIZE, Image.INTERPOLATE_BILINEAR)
 
+	img.clear_mipmaps()
 	return img.get_data()
 
 
@@ -1186,6 +1320,14 @@ func _collect_mesh_surfaces(
 	var surf_count := mesh.get_surface_count()
 	for s in range(surf_count):
 		if mesh is ArrayMesh and (mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+			continue
+
+		var mat: Material = override_mat
+		if mat == null:
+			mat = mi.get_active_material(s) if mi != null else mesh.surface_get_material(s)
+		# Custom materials (e.g. displaced harbor water) can receive reflections
+		# via the depth prepass. Their undecorated mesh is a poor ray target.
+		if _hybrid and (mat is ShaderMaterial or (mat is BaseMaterial3D and mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED)):
 			continue
 
 		var surf_key := "%d:%d" % [mesh_id, s]
@@ -1213,10 +1355,6 @@ func _collect_mesh_surfaces(
 		var tex_id := -1
 		var uv_scale := Vector2.ONE
 		var uv_offset := Vector2.ZERO
-
-		var mat: Material = override_mat
-		if mat == null:
-			mat = mi.get_active_material(s) if mi != null else mesh.surface_get_material(s)
 
 		if mat is BaseMaterial3D:
 			var bmat := mat as BaseMaterial3D
@@ -1334,7 +1472,7 @@ func _sync_scene_from_main_thread() -> void:
 						}
 		elif node is DirectionalLight3D:
 			var dl := node as DirectionalLight3D
-			frame_lights.append({
+			frame_lights.push_front({
 				"type": 0,
 				"pos_or_dir": (-dl.global_transform.basis.z).normalized(),
 				"spot_dir": Vector3.ZERO,
@@ -1472,7 +1610,7 @@ func _extract_surface_arrays(mesh: Mesh, surface_idx: int) -> Dictionary:
 # RENDER THREAD: build BLAS / mega-SSBO / Textures / TLAS / Lights e dispatch
 # ==============================================================================
 func _free_blas_entry(entry: Dictionary) -> void:
-	for r_key in ["blas", "vb", "ib"]:
+	for r_key in ["blas", "vb"]:
 		var r: RID = entry.get(r_key, RID())
 		if r.is_valid():
 			rd.free_rid(r)
@@ -1487,37 +1625,42 @@ func _build_blas_for_surface(surf: Dictionary) -> void:
 
 	if _blas_cache.has(key):
 		_free_blas_entry(_blas_cache[key])
+		_blas_cache.erase(key)
 
 	var vert_floats := PackedFloat32Array()
-	vert_floats.resize(verts.size() * 3)
-	for i in range(verts.size()):
-		var v := verts[i]
+	# Stock release templates cannot validate indexed BLAS ranges. Expand only
+	# the build input and retain shared vertices for hit-shader attributes.
+	vert_floats.resize(indices.size() * 3)
+	for i in range(indices.size()):
+		var v := verts[indices[i]]
 		vert_floats[i * 3 + 0] = v.x
 		vert_floats[i * 3 + 1] = v.y
 		vert_floats[i * 3 + 2] = v.z
 
 	var vert_bytes := vert_floats.to_byte_array()
-	var idx_bytes := indices.to_byte_array()
 	var buf_flags := (
 		RenderingDevice.BUFFER_CREATION_DEVICE_ADDRESS_BIT
 		| RenderingDevice.BUFFER_CREATION_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT
 	)
 
 	var vb := rd.vertex_buffer_create(vert_bytes.size(), vert_bytes, buf_flags)
-	var ib := rd.index_buffer_create(indices.size(), RenderingDevice.INDEX_BUFFER_FORMAT_UINT32, idx_bytes, false, buf_flags)
+	if not vb.is_valid():
+		_free_blas_entry({"vb": vb})
+		_fail_rt("Could not allocate ray tracing geometry.")
+		return
 
 	var geom := RDAccelerationStructureGeometry.new()
 	geom.flags = RenderingDevice.ACCELERATION_STRUCTURE_GEOMETRY_OPAQUE_BIT
 	geom.vertex_buffer = vb
 	geom.vertex_stride = 12
-	geom.vertex_count = verts.size()
+	geom.vertex_count = indices.size()
 	geom.vertex_format = RenderingDevice.DATA_FORMAT_R32G32B32_SFLOAT
-	geom.index_buffer = ib
-	geom.index_count = indices.size()
 
 	var new_blas := rd.blas_create([geom], RenderingDevice.ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT)
-	var err := rd.blas_build(new_blas)
-	assert(err == OK)
+	if not new_blas.is_valid() or rd.blas_build(new_blas) != OK:
+		_free_blas_entry({"blas": new_blas, "vb": vb})
+		_fail_rt("Could not build ray tracing geometry.")
+		return
 
 	var vtx_attr_floats := PackedFloat32Array()
 	vtx_attr_floats.resize(verts.size() * 8)
@@ -1537,7 +1680,6 @@ func _build_blas_for_surface(surf: Dictionary) -> void:
 	_blas_cache[key] = {
 		"blas": new_blas,
 		"vb": vb,
-		"ib": ib,
 		"vertices": vtx_attr_floats,
 		"indices": indices,
 		"first_vertex": 0,
@@ -1613,16 +1755,33 @@ func _create_storage_tex(size: Vector2i, format: RenderingDevice.DataFormat) -> 
 	return rd.texture_create(fmt, RDTextureView.new())
 
 
+func _wait_for_geometry() -> void:
+	# Allow the deferred scene scan and transitions to finish. If there are
+	# no eligible ray targets, return control to the game's SSR fallback.
+	if not _hybrid:
+		return
+	if _submitted:
+		_submitted = false
+		_publish_status.call_deferred("pending")
+	if _empty_since_ms < 0:
+		_empty_since_ms = Time.get_ticks_msec()
+	elif Time.get_ticks_msec() - _empty_since_ms > 5000:
+		_fail_rt("No opaque geometry available for ray-traced reflections.")
+
+
 func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) -> void:
 	if not render_in_editor and Engine.is_editor_hint():
 		return
 	if p_effect_callback_type != effect_callback_type:
 		return
 
-	if _active_schema_version != SCRIPT_SCHEMA_VERSION or not _init_attempted or rd == null or (rt_supported and (not shader.is_valid() or not denoise_shader.is_valid())):
+	if not _init_attempted or _active_schema_version != SCRIPT_SCHEMA_VERSION or _hybrid != (debug_mode == DebugMode.HYBRID_REFLECTIONS):
 		_initialize_rt()
 
-	if not rt_supported or not raytracing_pipeline.is_valid() or not denoise_pipeline.is_valid():
+	if not rt_supported:
+		return
+	if not raytracing_pipeline.is_valid() or (not _hybrid and not denoise_pipeline.is_valid()):
+		_fail_rt("Ray tracing pipeline unavailable.")
 		return
 
 	if _mutex == null:
@@ -1653,10 +1812,15 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 	if not new_surfaces.is_empty():
 		for surf in new_surfaces:
 			_build_blas_for_surface(surf)
+			if not rt_supported:
+				return
 		mega_dirty = true
 
 	if mega_dirty:
 		_rebuild_mega_buffers()
+		if not mega_vertices_ssbo.is_valid() or not mega_indices_ssbo.is_valid():
+			_fail_rt("Could not upload ray tracing geometry.")
+			return
 
 	if not new_textures.is_empty():
 		for t_info in new_textures:
@@ -1669,17 +1833,25 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 				_tex_id_to_layer[tid] = _texture_layers.size()
 				_texture_layers.append(bytes)
 		_upload_texture_array()
+		if not albedo_tex_array.is_valid():
+			_fail_rt("Could not upload ray tracing textures.")
+			return
 
 	if frame_instances.is_empty():
+		_wait_for_geometry()
 		return
 
 	var render_scene_buffers: RenderSceneBuffersRD = p_render_data.get_render_scene_buffers()
 	var render_scene_data: RenderSceneDataRD = p_render_data.get_render_scene_data()
 	if not render_scene_buffers or not render_scene_data:
+		_fail_rt("Rendering buffers unavailable.")
 		return
 
 	var size: Vector2i = render_scene_buffers.get_internal_size()
 	if size.x <= 0 or size.y <= 0:
+		return
+	if _hybrid and not render_scene_buffers.has_texture("forward_clustered", "normal_roughness"):
+		_fail_rt("Forward+ normals unavailable.")
 		return
 
 	var rd_instances: Array[RDAccelerationStructureInstance] = []
@@ -1689,14 +1861,20 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 			valid_entries.append(item)
 
 	if valid_entries.is_empty():
+		_wait_for_geometry()
 		return
+	_empty_since_ms = -1
 
 	_ensure_tlas_capacity(valid_entries.size())
+	if not tlas.is_valid() or not instances_ssbo.is_valid():
+		_fail_rt("Could not allocate ray tracing scene data.")
+		return
 
 	var inst_bytes := PackedByteArray()
 	inst_bytes.resize(valid_entries.size() * 80)
 	var tlas_signature := PackedByteArray()
-	tlas_signature.resize(valid_entries.size() * 48)
+	if not _hybrid:
+		tlas_signature.resize(valid_entries.size() * 48)
 
 	for idx in range(valid_entries.size()):
 		var item := valid_entries[idx]
@@ -1742,6 +1920,10 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 		inst_bytes.encode_float(off + 72, uv_o.x)
 		inst_bytes.encode_float(off + 76, uv_o.y)
 
+		# Hybrid reflections never accumulate history. Skip the per-instance
+		# transform signature and the full scene copy used to invalidate it.
+		if _hybrid:
+			continue
 		var s_off := idx * 48
 		tlas_signature.encode_float(s_off + 0, xform.basis.x.x)
 		tlas_signature.encode_float(s_off + 4, xform.basis.x.y)
@@ -1756,15 +1938,17 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 		tlas_signature.encode_float(s_off + 40, xform.origin.y)
 		tlas_signature.encode_float(s_off + 44, xform.origin.z)
 
-	var combined_inst := PackedByteArray()
-	combined_inst.append_array(inst_bytes)
-	combined_inst.append_array(tlas_signature)
+	var scene_changed := false
+	if not _hybrid:
+		var combined_inst := PackedByteArray()
+		combined_inst.append_array(inst_bytes)
+		combined_inst.append_array(tlas_signature)
+		scene_changed = mega_dirty or not new_textures.is_empty() or (combined_inst != _prev_inst_bytes)
+		_prev_inst_bytes = combined_inst
 
-	var scene_changed := mega_dirty or not new_textures.is_empty() or (combined_inst != _prev_inst_bytes)
-	_prev_inst_bytes = combined_inst
-
-	rd.buffer_update(instances_ssbo, 0, inst_bytes.size(), inst_bytes)
-	rd.tlas_build(tlas, rd_instances)
+	if rd.buffer_update(instances_ssbo, 0, inst_bytes.size(), inst_bytes) != OK or rd.tlas_build(tlas, rd_instances) != OK:
+		_fail_rt("Could not build the ray tracing scene.")
+		return
 
 	var active_lights := frame_lights
 	if active_lights.is_empty():
@@ -1782,6 +1966,9 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 		}]
 
 	_ensure_light_capacity(active_lights.size())
+	if not lights_ssbo.is_valid():
+		_fail_rt("Could not allocate ray tracing lights.")
+		return
 	var light_floats := PackedFloat32Array()
 	light_floats.resize(active_lights.size() * 16)
 	for li in range(active_lights.size()):
@@ -1811,14 +1998,16 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 		light_floats[base + 15] = 0.0
 
 	var light_bytes := light_floats.to_byte_array()
-	if light_bytes != _prev_light_bytes:
+	if not _hybrid and light_bytes != _prev_light_bytes:
 		scene_changed = true
 		_prev_light_bytes = light_bytes
 
 	if scene_changed:
 		_reset_all_accumulations()
 
-	rd.buffer_update(lights_ssbo, 0, light_bytes.size(), light_bytes)
+	if rd.buffer_update(lights_ssbo, 0, light_bytes.size(), light_bytes) != OK:
+		_fail_rt("Could not upload ray tracing lights.")
+		return
 
 	var use_env_sky := sync_world_environment and not frame_env_sky.is_empty()
 	var active_top: Color = frame_env_sky.get("top", sky_color) if use_env_sky else sky_color
@@ -1858,17 +2047,34 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 	for view in range(view_count):
 		var color_image: RID = render_scene_buffers.get_color_layer(view)
 		if not color_image.is_valid() or not rd.texture_is_valid(color_image):
-			continue
+			_fail_rt("Scene color buffer unavailable.")
+			return
 
 		var proj: Projection = render_scene_data.get_view_projection(view)
-		var state := _get_or_create_view_state(color_image, size)
+		var depth := RID()
+		var normals := RID()
+		if _hybrid:
+			if proj.is_orthogonal():
+				_fail_rt("Ray-traced reflections require a perspective camera.")
+				return
+			var fmt := rd.texture_get_format(color_image)
+			if fmt == null or fmt.format != RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT or (fmt.usage_bits & RenderingDevice.TEXTURE_USAGE_STORAGE_BIT) == 0:
+				_fail_rt("An HDR storage buffer is required for ray-traced reflections.")
+				return
+			depth = render_scene_buffers.get_depth_layer(view)
+			normals = render_scene_buffers.get_texture_slice("forward_clustered", "normal_roughness", view, 0, 1, 1)
+			if not depth.is_valid() or not normals.is_valid() or not rd.texture_is_valid(depth) or not rd.texture_is_valid(normals):
+				_fail_rt("Depth or normal buffer unavailable.")
+				return
+		var state := _get_or_create_view_state(color_image, size, depth, normals)
 		var uniform_set: RID = state.get("set", RID())
-		if not uniform_set.is_valid():
-			continue
+		if not uniform_set.is_valid() or not rd.uniform_set_is_valid(uniform_set):
+			_fail_rt("Could not bind ray tracing buffers.")
+			return
 
 		var sample_count_param := 0.0
 		var curr_sample := 0
-		if temporal_accumulation:
+		if not _hybrid and temporal_accumulation:
 			var prev_cam: Transform3D = state.get("prev_cam", Transform3D())
 			var prev_proj: Projection = state.get("prev_proj", Projection())
 			var cam_moved: bool = not cam_tr.is_equal_approx(prev_cam) or proj != prev_proj
@@ -1897,18 +2103,28 @@ func _render_callback(p_effect_callback_type: int, p_render_data: RenderData) ->
 			active_horizon.r, active_horizon.g, active_horizon.b, ambient_strength,
 			active_ground.r, active_ground.g, active_ground.b, gi_intensity,
 			float(active_lights.size()), float(debug_mode), shadow_reflection_dampening, 0.0,
-			sample_count_param, float(max_accumulated_samples), soft_shadow_radius, float(quality_flags)
+			proj.z.z if _hybrid else sample_count_param,
+			proj.w.z if _hybrid else float(max_accumulated_samples),
+			soft_shadow_radius, float(quality_flags)
 		]).to_byte_array()
-		rd.buffer_update(params_ubo, 0, ubo_data.size(), ubo_data)
+		if rd.buffer_update(params_ubo, 0, ubo_data.size(), ubo_data) != OK:
+			_fail_rt("Could not update ray tracing parameters.")
+			return
 
 		var ray_list := rd.raytracing_list_begin()
+		if ray_list == RenderingDevice.INVALID_ID:
+			_fail_rt("Could not start ray tracing commands.")
+			return
 		rd.raytracing_list_bind_raytracing_pipeline(ray_list, raytracing_pipeline)
 		rd.raytracing_list_bind_uniform_set(ray_list, uniform_set, 0)
 		rd.raytracing_list_trace_rays(ray_list, 0, sbt, size.x, size.y, 1)
 		rd.raytracing_list_end()
+		if not _submitted:
+			_submitted = true
+			_publish_status.call_deferred("active")
 
 		var should_denoise := (
-			denoiser_enabled
+			not _hybrid and denoiser_enabled
 			and denoiser_strength > 0.001
 			and temporal_accumulation
 			and curr_sample <= max_accumulated_samples
@@ -1967,7 +2183,7 @@ func _free_state_resources(entry: Dictionary) -> void:
 		entry[t_key] = RID()
 
 
-func _get_or_create_view_state(color_image: RID, size: Vector2i) -> Dictionary:
+func _get_or_create_view_state(color_image: RID, size: Vector2i, depth: RID, normals: RID) -> Dictionary:
 	var key := color_image.get_id()
 
 	if _view_states.size() > 8:
@@ -1981,7 +2197,15 @@ func _get_or_create_view_state(color_image: RID, size: Vector2i) -> Dictionary:
 				_view_states.erase(old_key)
 
 	var state: Dictionary
-	if _view_states.has(key):
+	if _hybrid:
+		# Depth and normal images belong to Forward+. A resize or changing
+		# SSAO can replace either of them without replacing the color layer.
+		state = _view_states.get(key, {})
+		if state.get("depth") != depth or state.get("normals") != normals:
+			_free_state_resources(state)
+			state = {"color_rid": color_image, "depth": depth, "normals": normals}
+			_view_states[key] = state
+	elif _view_states.has(key):
 		state = _view_states[key]
 		var acc_rid: RID = state.get("accum_rid", RID())
 		var gb_rid: RID = state.get("gbuffer_rid", RID())
@@ -2073,14 +2297,22 @@ func _get_or_create_view_state(color_image: RID, size: Vector2i) -> Dictionary:
 		u_textures.add_id(albedo_tex_array)
 
 		var u_accum := RDUniform.new()
-		u_accum.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
 		u_accum.binding = 8
-		u_accum.add_id(state["accum_rid"])
 
 		var u_gbuf := RDUniform.new()
-		u_gbuf.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
 		u_gbuf.binding = 9
-		u_gbuf.add_id(state["gbuffer_rid"])
+		if _hybrid:
+			u_accum.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+			u_accum.add_id(screen_sampler)
+			u_accum.add_id(depth)
+			u_gbuf.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+			u_gbuf.add_id(screen_sampler)
+			u_gbuf.add_id(normals)
+		else:
+			u_accum.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+			u_accum.add_id(state["accum_rid"])
+			u_gbuf.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+			u_gbuf.add_id(state["gbuffer_rid"])
 
 		state["set"] = rd.uniform_set_create(
 			[u_image, u_tlas, u_params, u_instances, u_vertices, u_indices, u_lights, u_textures, u_accum, u_gbuf],
@@ -2088,6 +2320,8 @@ func _get_or_create_view_state(color_image: RID, size: Vector2i) -> Dictionary:
 			0
 		)
 
+	if _hybrid:
+		return state
 	var d0_rid: RID = state.get("denoise_set_0", RID())
 	if not (d0_rid.is_valid() and rd.uniform_set_is_valid(d0_rid)):
 		var u_src0 := RDUniform.new()

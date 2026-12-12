@@ -88,8 +88,9 @@ func check_party(site: int, high_tide: bool) -> void:
 		roles.append(ally.role)
 		trial.check(is_instance_valid(ally.node) and ally.node.is_inside_tree() and ally.hp == ally.max_hp,"Living native party actor "+ally.role)
 	trial.check(not game.town and game.hud.page == "" and game.site == site and game.chamber == 0
-			and game.high_tide == high_tide and game.hp == 320. and roles == Array(game.ROLES),
-			"Instant queue spawns the Wizard and all four roles at the selected entrance")
+			and game.high_tide == high_tide and game.hp == 320. and roles.slice(0,4)==Array(game.ROLES)
+			and roles.size()==(19 if site>=10 else 4) and roles.count("Mender")== (4 if site>=10 else 1),
+			"Instant queue spawns the complete party and one Mender per group at the selected entrance")
 	report["queued_roles"] = roles
 
 func standard_runs() -> void:

@@ -33,8 +33,8 @@ void fragment() {
 		vec2 chart = vec2(UV.x - band, 1.0 - UV.y);
 		float angle = atan(p.x, p.z + 0.018);
 		vec2 grain = vec2(angle * 0.09, p.y);
-		float variation = hair_noise(grain * 113.0);
 		float grain_width = max(fwidth(grain.x), fwidth(grain.y));
+		float variation = mix(hair_noise(grain * 113.0), 0.5, smoothstep(0.003, 0.009, grain_width));
 		float fine = mix(hair_noise(grain * 478.0), 0.5, smoothstep(0.0007, 0.0022, grain_width));
 		if (band >= 2.0 && band <= 6.0) {
 			float edge = chart.y;
@@ -60,9 +60,15 @@ void fragment() {
 			float wisps = stroke(comb * 8.1 + 0.68 * sin(comb * 1.4) + variation * 0.61);
 			value = 0.90 + 0.04 * stroke(comb) + 0.08 * fibers + 0.055 * wisps + 0.075 * variation;
 		}
-		ALBEDO = COLOR.rgb * value;
-		SPECULAR = 0.25;
-		ROUGHNESS = 0.75 + 0.045 * fibers + 0.045 * fine;
+		// Darken where the locks emerge, leaving silver along the turns.
+		// Fade the larger, curved strands independently of the fine fibers.
+		float root = 1.0 - smoothstep(0.0,0.44,chart.y);
+		float lock = stroke(3.0*angle + .27*sin(25.0*p.y + 2.0*angle) + p.y);
+		vec3 hair = COLOR.rgb * value * (.93 + .14*lock - .15*root);
+		ALBEDO = OUTPUT_IS_SRGB ? pow(hair,vec3(1./2.2)) : hair;
+		AO = 1.0 - .24*root;
+		SPECULAR = .215 + .025*lock;
+		ROUGHNESS = .76 - .06*lock + .045*fibers + .045*fine;
 	} else {
 		vec3 weights = pow(abs(normalize(surface_normal)), vec3(3.0));
 		weights /= max(dot(weights, vec3(1.0)), 0.001);
@@ -70,8 +76,23 @@ void fragment() {
 			+ texture(weave, p.xz*4.4).rgb * weights.y
 			+ texture(weave, p.xy*4.4).rgb * weights.z;
 		float thread = dot(swatch, vec3(0.25, 0.57, 0.18));
-		ALBEDO = COLOR.rgb * clamp(0.58 + thread*2.9, 0.60, 1.26);
-		ROUGHNESS = 0.96;
-		SPECULAR = 0.14;
+		if (OUTPUT_IS_SRGB) {
+			thread = pow(thread,2.2);
+		}
+		// A pressed fold at the foot of the crown and two fine rows of
+		// couching follow the warped brim all the way around its UV seam.
+		float radius = length(p.xz+vec2(0.,.017));
+		float brim = smoothstep(.14,.20,radius)*smoothstep(.16,.205,p.y);
+		float fold = 1.-smoothstep(.0,.043,abs(p.y-.243)+.56*abs(radius-.117));
+		float pixel = max(.01,fwidth(UV.y));
+		float seam = 1.-smoothstep(.007,.012+.5*pixel,abs(abs(UV.y-.906)-.026));
+		float braid = seam*brim*min(1.,.026/pixel);
+		vec3 felt = COLOR.rgb * clamp(.57 + thread*3.1,.60,1.26);
+		felt *= 1.-.30*fold;
+		felt = mix(felt,vec3(.195,.145,.09),braid*.84);
+		ALBEDO = OUTPUT_IS_SRGB ? pow(felt,vec3(1./2.2)) : felt;
+		AO = 1.-.27*fold;
+		ROUGHNESS = .95 - .23*braid;
+		SPECULAR = .14 + .14*braid;
 	}
 }

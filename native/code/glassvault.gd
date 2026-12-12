@@ -58,6 +58,7 @@ func surface(tint: Color, metal: float, rough: float, texture: Texture2D) -> Sta
 	material.roughness = rough
 	material.albedo_texture = texture
 	if texture:
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		material.uv1_triplanar = true
 		material.uv1_world_triplanar = true
 		material.uv1_scale = Vector3.ONE * .71

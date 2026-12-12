@@ -1,18 +1,19 @@
 extends Control
 
 const HARBOR := "res://realm.tscn"
-const PAINTING := "res://art/passage_lysmer.webp"
-const INK := Color("#0a1119")
-const PAPER := Color("#e3e1d8")
-const SILVER := Color("#adbdc5")
-const BRONZE := Color("#9b8866")
+const PAINTING := "res://art/crown_of_the_deep.png"
+const Enamel=preload("res://code/mariner_ui.gd")
+const INK := Color("#030e14")
+const PAPER := Enamel.IVORY
+const SILVER := Enamel.SILVER
+const BRONZE := Enamel.BRASS
 
 var panorama: Texture2D
-var wordmark: Texture2D
+var art_rect:=Rect2()
 var title_font: Font
 var body_font: Font
 var veil: GradientTexture2D
-var status := "Opening the harbor"
+var status := "Opening the college gates"
 var progress := 0.0
 var retry: Button
 
@@ -22,20 +23,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless" or ("--qa" in args and "--crusher-qa" in args):
 		get_tree().call_deferred("change_scene_to_file", HARBOR)
 		return
-	panorama = load(PAINTING)
-	wordmark = load("res://art/world_of_wizard_gang.webp")
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	title_font = load("res://art/cinzel.ttf")
-	body_font = load("res://art/sourcesans3.ttf")
-	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.28, 0.62, 0.91, 1.0])
-	gradient.colors = PackedColorArray([INK, Color(INK, 0.19), Color(INK, 0), Color(INK, 0), INK])
-	veil = GradientTexture2D.new()
-	veil.gradient = gradient
-	veil.fill_from = Vector2(0, 1)
-	veil.fill_to = Vector2(0, 0)
-	resized.connect(queue_redraw)
-	queue_redraw()
+	prepare_chart()
 	# Present the harbor painting before decoding the city and its cast.
 	await RenderingServer.frame_post_draw
 	if "--qa" in OS.get_cmdline_user_args() and "--arrival-qa" in OS.get_cmdline_user_args():
@@ -74,28 +62,32 @@ func read_scene(path: String, start: float, end: float) -> PackedScene:
 func open_harbor() -> void:
 	if is_instance_valid(retry):
 		retry.hide()
-	status = "Opening the harbor"
+	status = "Opening the college gates"
+	# Keep one resident script before the threaded scene load. Loading
+	# the two in reverse order duplicates its dependencies on shutdown.
+	var realm_script = load("res://code/realm.gd")
+	if realm_script == null:
+		load_failed()
+		return
 	var harbor: PackedScene = await read_scene(HARBOR, 0.0, 0.1)
 	if harbor == null:
 		load_failed()
 		return
 	# Lysmer's twelve residents cover every Wizard look and ride all three
-	# mount species. The realm script is already resident through harbor.
-	var realm_script = load("res://code/realm.gd")
+	# mount species.
 	var models := PackedStringArray(["lysmer"])
 	for look in realm_script.LOOKS.size():
 		models.append("wizard%d" % look)
-	for mount in realm_script.MOUNTS.size():
-		models.append("mount%d" % mount)
+	models.append_array(["mount0","mount1"])
 	var scenes := {}
 	for i in models.size():
 		var model := models[i]
 		if model == "lysmer":
-			status = "Loading the waterfront"
+			status = "Preparing the waterfront"
 		elif model.begins_with("wizard"):
-			status = "Loading the harbor residents"
+			status = "Welcoming the wizards"
 		else:
-			status = "Loading the mounts"
+			status = "Preparing the stables"
 		var start := lerpf(0.1, 1.0, float(i) / models.size())
 		var end := lerpf(0.1, 1.0, float(i + 1) / models.size())
 		var packed: PackedScene = await read_scene("res://assets/%s.scn" % model, start, end)
@@ -103,8 +95,11 @@ func open_harbor() -> void:
 			load_failed()
 			return
 		scenes[model] = packed
+	# Match World.instance on every visit. The walking Seadrake uses
+	# the drake skeleton with its own skin and stride.
+	scenes["mount2"]=scenes["mount0"]
 	progress = 1.0
-	status = "Entering Lysmer"
+	status = "Entering Stillwater College"
 	queue_redraw()
 	await RenderingServer.frame_post_draw
 	var realm = harbor.instantiate()
@@ -117,38 +112,79 @@ func open_harbor() -> void:
 		load_failed()
 
 func load_failed() -> void:
-	status = "The harbor could not be loaded."
+	status = "The college could not be loaded."
 	if not is_instance_valid(retry):
 		retry = Button.new()
 		retry.text = "Try again"
 		retry.pressed.connect(open_harbor)
 		add_child(retry)
-	retry.position = Vector2(size.x * 0.086, size.y * 0.89)
+	retry.custom_minimum_size=Vector2(116,34);retry.add_theme_font_override("font",body_font);Enamel.skin(retry,true,4.);_place_chart()
 	retry.show()
 	retry.grab_focus()
 	queue_redraw()
 
+func prepare_chart()->void:
+	panorama=load(PAINTING)
+	title_font=load("res://art/cinzel.ttf")
+	body_font=load("res://art/sourcesans3.ttf")
+	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	var gradient:=Gradient.new()
+	gradient.offsets=PackedFloat32Array([0.,.07,.26,.50,.92,1.])
+	gradient.colors=PackedColorArray([INK,Color(INK,.61),Color(INK,.30),Color(INK,0.),Color(INK,0.),INK])
+	veil=GradientTexture2D.new()
+	veil.gradient=gradient
+	veil.width=512
+	veil.height=2
+	veil.fill_from=Vector2.ZERO
+	veil.fill_to=Vector2.RIGHT
+	resized.connect(_place_chart)
+	_place_chart()
+
+func _place_chart()->void:
+	# Keep the masthead, title and full ship in the composition even on ultrawide monitors.
+	var dimensions:=Vector2(1440.,810.)*minf(size.x/1440.,size.y/810.)
+	art_rect=Rect2((size-dimensions)*.5,dimensions)
+	if is_instance_valid(retry):
+		retry.position=art_rect.position+Vector2(111.,736.)*dimensions.x/1440.
+	queue_redraw()
+
+func _ink(font:Font,pos:Vector2,text:String,px:int,hue:Color,span:float,alignment:=HORIZONTAL_ALIGNMENT_LEFT)->void:
+	draw_string_outline(font,pos,text,alignment,span,px,4,Color("#031017dd"))
+	draw_string(font,pos,text,alignment,span,px,hue)
+
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), INK)
-	if panorama == null or title_font == null or body_font == null:
-		return
-	var width := size.x
-	var art_height := width * panorama.get_height() / panorama.get_width()
-	var art := Rect2(0, size.y * 0.47 - art_height * 0.5, width, art_height)
-	draw_texture_rect(panorama, art, false)
-	draw_texture_rect(veil, art, false)
-	var left := roundf(width * 0.086)
-	var bottom := roundf(size.y * 0.785)
-	# Place the silver lettering in the open sky beyond the last stone arch.
-	var seal_width := minf(.434 * width, .90 * size.y)
-	var seal_size := Vector2(seal_width, seal_width * wordmark.get_height() / wordmark.get_width())
-	var seal_at := Vector2(width * .747, size.y * .365) - seal_size * .5
-	draw_texture_rect(wordmark, Rect2(seal_at + Vector2(0., 2.), seal_size), false, Color(INK,.87))
-	draw_texture_rect(wordmark, Rect2(seal_at,seal_size), false)
-	draw_string(title_font, Vector2(left - 2, bottom), "Lysmer", HORIZONTAL_ALIGNMENT_LEFT, -1, 60, PAPER)
-	var right := width - left
-	var y := bottom + 30.0
-	draw_line(Vector2(left, y), Vector2(right, y), Color("#32404a"), 1)
-	if progress > 0.0:
-		draw_line(Vector2(left, y), Vector2(lerpf(left, right, progress), y), BRONZE, 2)
-	draw_string(body_font, Vector2(left, y + 31), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, SILVER)
+	draw_rect(Rect2(Vector2.ZERO,size),INK)
+	if panorama==null or title_font==null or body_font==null or art_rect.size.x<=0.:return
+	draw_texture_rect(panorama,art_rect,false)
+	draw_texture_rect(veil,art_rect,false)
+	draw_set_transform(art_rect.position,0.,Vector2.ONE*art_rect.size.x/1440.)
+	# The compass and rays are aligned with the vertical axis of the chapter title.
+	var at:=Vector2(300.,123.)
+	Enamel.rose(self,at,43.)
+	for side:float in [-1.,1.]:
+		draw_colored_polygon(PackedVector2Array([at+Vector2(52.*side,0),at+Vector2(107.*side,-1.2),at+Vector2(182.*side,0),at+Vector2(107.*side,1.2)]),BRONZE)
+		Enamel.gem(self,at+Vector2(107.*side,0),4.,Enamel.LIGHT)
+	_ink(body_font,Vector2(60.,196.),"WORLD OF WIZARD GANG",18,Enamel.LIGHT,480.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(title_font,Vector2(45.,276.),"The Sunken",62,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(title_font,Vector2(45.,348.),"Road",77,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(body_font,Vector2(60.,392.),"S T I L L W A T E R      /      6 . 0",18,Enamel.FOAM,480.,HORIZONTAL_ALIGNMENT_CENTER)
+	var y:=678.
+	var start:=111.
+	var finish:=1329.
+	var edge:=lerpf(start,finish,progress)
+	_ink(title_font,Vector2(start,650.),"Stillwater College",29,PAPER,900.)
+	_ink(body_font,Vector2(start,716.),status,21,SILVER,840.)
+	_ink(body_font,Vector2(finish-112.,716.),"%d %%"%floori(progress*100.),21,Enamel.LIGHT,112.,HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_line(Vector2(start,y),Vector2(finish,y),Color("#040f15"),8.)
+	draw_line(Vector2(start,y),Vector2(finish,y),Color("#4f645d"),3.)
+	for stop in [start,finish]:
+		Enamel.gem(self,Vector2(stop,y),6.,BRONZE)
+	for tick in range(1,20):
+		var x:=lerpf(start,finish,tick*.05)
+		var d:=6. if tick%5==0 else 3.
+		draw_line(Vector2(x,y-d),Vector2(x,y+d),BRONZE,1.)
+	if progress>0.:
+		draw_line(Vector2(start,y),Vector2(edge,y),Enamel.FOAM,2.)
+		draw_circle(Vector2(edge,y),9.,INK,true,-1,true)
+		Enamel.gem(self,Vector2(edge,y),7.)
+	draw_set_transform(Vector2.ZERO)

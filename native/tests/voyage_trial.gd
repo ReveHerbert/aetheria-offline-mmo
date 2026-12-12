@@ -19,7 +19,7 @@ func _init(harness, controls) -> void:
 	rendered = DisplayServer.get_name()!="headless"
 
 func click_ground(at: Vector3) -> void:
-	input.click(game.world.camera.unproject_position(game.bound(at)),MOUSE_BUTTON_RIGHT)
+	input.click(game.world.camera.unproject_position(game.bound(at)))
 
 func measure(label: String, shot: String = "") -> Dictionary:
 	# Give the old room's queued nodes and the new UI layout time to settle.
@@ -90,6 +90,9 @@ func queue_route(site: int, from_site: int) -> bool:
 	var journal = modal.find_child("ExpeditionJournal",true,false) if is_instance_valid(modal) else null
 	trial.check(game.hud.page=="finder" and is_instance_valid(journal),"J opens the expedition journal from the harbor or debrief")
 	if not is_instance_valid(journal):return false
+	var arena:=modal.find_child("OpenArena",true,false) as Button
+	trial.check((is_instance_valid(arena) and arena.is_visible_in_tree())==(from_site<0),
+			"Arena is available in the harbor journal only")
 	if from_site>=0:
 		trial.check(journal.selected_id==from_site and not journal.selected_high_tide,"The debrief journal reopens on the completed route")
 	if site>=10:
@@ -125,11 +128,13 @@ func room_entry(site: int, index: int) -> void:
 	for ally in game.companions:
 		looks.append(int(ally.look))
 		roles.append(ally.role)
-	var healthy: bool = party_nodes.size()==4 and game.hp>0. and game.enemies.any(func(foe):return foe.hp>0.)
+	var count:=19 if site>=10 else 4
+	var healthy: bool = party_nodes.size()==count and game.hp>0. and game.enemies.any(func(foe):return foe.hp>0.)
 	trial.check(healthy and game.world.camera.is_current() and game.world.stage.is_inside_tree()
-			and game.hud.fight_hud.is_visible_in_tree(),"Live Wizard, four companions and an enemy in "+label)
-	trial.check(roles==["Warden","Mender","Evoker","Invoker"] and looks.all(func(look):return game.world.cached_scenes.has("wizard%d"%look))
-			and game.world.cached_scenes.has(game.world.stage_asset),"The four roles, their Wizard scenes and the active stage are present in "+label)
+			and game.hud.fight_hud.is_visible_in_tree(),"Live Wizard, %d companions and an enemy in %s"%[count,label])
+	trial.check(roles.size()==count and roles.slice(0,4)==["Warden","Mender","Evoker","Invoker"]
+			and roles.count("Mender")== (4 if site>=10 else 1) and looks.all(func(look):return game.world.cached_scenes.has("wizard%d"%look))
+			and game.world.cached_scenes.has(game.world.stage_asset),"Party roles, Wizard scenes and the active stage are present in "+label)
 	trial.check(not game.hud.harbor_dock.is_visible_in_tree() and game.hud.harbor_dock.items.all(func(item):return item.art==null),
 			"Harbor controls release their texture references in "+label)
 	var mounts: Array = game.world.cached_scenes.keys().filter(func(key):return String(key).begins_with("mount"))

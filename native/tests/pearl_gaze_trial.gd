@@ -251,7 +251,7 @@ func live() -> Dictionary:
 		await RenderingServer.frame_post_draw
 	var stand: Vector3 = boss.node.position + Vector3(-2.6, 0, 2.25)
 	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_RIGHT
+	click.button_index = MOUSE_BUTTON_LEFT
 	click.position = game.world.camera.unproject_position(stand)
 	click.pressed = true
 	trial.get_viewport().push_input(click, true)
@@ -264,7 +264,7 @@ func live() -> Dictionary:
 		sample["expected_ground"] = str(stand)
 		sample["actual_target"] = str(game.walk_target)
 		return sample
-	if not await trial.wait_live(func(): return game.walk_target == null and game.player.position.distance_to(stand) < .20, 4., "Live right-click moves the Wizard into the cast radius"):
+	if not await trial.wait_live(func(): return game.walk_target == null and game.player.position.distance_to(stand) < .20, 4., "Live left-click moves the Wizard into the cast radius"):
 		return sample
 	sample["walked_m"] = snappedf(origin.distance_to(game.player.position), .01)
 	if not await trial.wait_live(func(): return not gaze().is_empty(), 5., "Velis selects Pearl Gaze on the live clock"):

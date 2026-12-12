@@ -1,23 +1,25 @@
 extends RefCounted
+const Balance=preload("res://code/battle_scale.gd")
 
 const NONE := -2
 const WIZARD := -1
 const MENDER := 1
 const DURATION := .8
-const AMOUNT := 26.
-const ALLY_AMOUNT := 34.
+const AMOUNT := 26.*Balance.RESTORE
+const ALLY_AMOUNT := 34.*Balance.RESTORE
 const RECOVERY := .55
 
 var target_slot := NONE
 var requested_slot := NONE
 var remaining := 0.
+var _manual_cast := false
 
 func amount_for(slot: int) -> float:
 	return AMOUNT if slot == WIZARD else ALLY_AMOUNT
 
 func health_fraction(game, slot: int) -> float:
 	if slot == WIZARD:
-		return game.hp / 320.
+		return game.hp / game.armour
 	if slot < 0 or slot >= game.companions.size():
 		return 0.
 	var ally: Dictionary = game.companions[slot]
@@ -28,6 +30,8 @@ func wounded(game, slot: int) -> bool:
 	return fraction > 0. and fraction < 1.
 
 func can_request(game, slot: int) -> bool:
+	if game.profile.school==6:
+		return not game.town and not game.run_finished and game.hud.page=="" and game.hp>0. and game.end_clock<=0. and wounded(game,slot) and game.spell_blocker(2).is_empty()
 	return not game.town and not game.run_finished and game.hud.page == "" and game.hp > 0. \
 			and game.end_clock <= 0. and game.companions.size() > MENDER \
 			and game.companions[MENDER].hp > 0. and wounded(game,slot)
@@ -35,6 +39,8 @@ func can_request(game, slot: int) -> bool:
 func request(game, slot: int) -> bool:
 	if not can_request(game,slot):
 		return false
+	# Any new portrait order or withdrawal supersedes the earlier request.
+	_manual_cast = false
 	requested_slot = NONE if requested_slot == slot else slot
 	return true
 
@@ -54,6 +60,7 @@ func begin(game, caster: Dictionary) -> bool:
 			if fraction > 0. and fraction < lowest:
 				lowest = fraction
 				chosen = slot
+	_manual_cast = chosen != NONE and chosen == requested_slot
 	requested_slot = NONE
 	if chosen == NONE:
 		return false
@@ -72,6 +79,10 @@ func advance(game, caster: Dictionary, evading: bool, dt: float) -> void:
 	if target_slot == NONE:
 		return
 	if evading or not wounded(game,target_slot):
+		# Keep the requested patient in the normal queue through a dodge.
+		# The interrupted cast still cancels and recovery runs in full.
+		if evading and _manual_cast and requested_slot == NONE and wounded(game,target_slot):
+			requested_slot = target_slot
 		interrupt(game,caster)
 		return
 	remaining = maxf(0.,remaining-dt)
@@ -79,10 +90,11 @@ func advance(game, caster: Dictionary, evading: bool, dt: float) -> void:
 		return
 	var patient := recipient(game,target_slot)
 	if target_slot == WIZARD:
-		game.hp = minf(320.,game.hp + AMOUNT)
+		game.hp = minf(game.armour,game.hp + AMOUNT)
 	else:
 		var ally: Dictionary = game.companions[target_slot]
 		ally.hp = minf(ally.max_hp,ally.hp + ALLY_AMOUNT)
+	_manual_cast = false
 	target_slot = NONE
 	remaining = 0.
 	if requested_slot != NONE and not wounded(game,requested_slot):
@@ -91,6 +103,7 @@ func advance(game, caster: Dictionary, evading: bool, dt: float) -> void:
 	game.sound("mending_arrival",true)
 
 func interrupt(game, caster: Dictionary) -> void:
+	_manual_cast = false
 	target_slot = NONE
 	remaining = 0.
 	game.magic.mend_cancel()
@@ -111,6 +124,7 @@ func fallen(game, slot: int) -> void:
 func reset(game) -> void:
 	if target_slot != NONE:
 		game.magic.mend_cancel()
+	_manual_cast = false
 	target_slot = NONE
 	requested_slot = NONE
 	remaining = 0.

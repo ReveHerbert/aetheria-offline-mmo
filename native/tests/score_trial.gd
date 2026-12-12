@@ -17,7 +17,7 @@ func _init(harness, controls) -> void:
 	combat = game.hud.fight_hud
 
 func walk_to(point: Vector3) -> void:
-	input.click(game.world.camera.unproject_position(game.bound(point)), MOUSE_BUTTON_RIGHT)
+	input.click(game.world.camera.unproject_position(game.bound(point)))
 
 func capture_state(label: String) -> void:
 	game.target_plate.refresh()
@@ -48,7 +48,7 @@ func carving(boss: Dictionary, instrument) -> void:
 		input.mouse(pixel,false,MOUSE_BUTTON_WHEEL_UP)
 	trial.step(32)
 	trial.check(departure.distance_to(game.player.position)>1. and game.player.position.distance_to(lookout)<.19
-			and is_equal_approx(game.world.distance,14.9),"The close view is reachable by right-click and seven normal mouse-wheel steps")
+			and is_equal_approx(game.world.distance,14.9),"The close view is reachable by left-click and seven normal mouse-wheel steps")
 	var bounds := panel.get_aabb()
 	var framed := true
 	for corner in 8:
@@ -179,6 +179,7 @@ func threat_shapes(boss: Dictionary) -> void:
 		match code:
 			"O","X":
 				var edge: Dictionary = game.hazards.back()
+				trial.check(not h.marker.neighbors.is_empty(),"Overlapping %s marks share their outer contour" % TITLES[code])
 				danger = edge.pos
 				refuge = Vector3(12.,0.,5.)
 				trial.check(game.hazards.size()>1 and edge.pos.distance_to(h.pos)>=h.r,
@@ -275,6 +276,12 @@ func chord_boundaries(boss: Dictionary) -> void:
 	game.charge = 9.
 
 func run() -> Dictionary:
+	var test_seal := preload("res://code/encounter_seal.gd").new()
+	test_seal.setup(Vector3.ZERO,Vector3.FORWARD,"choir",2.,.89,-1.,24.)
+	test_seal.join_disks([Vector3.ZERO,Vector3.LEFT,Vector3.RIGHT,Vector3.FORWARD,Vector3.BACK],2.)
+	trial.check(test_seal.neighbors.size()==4 and not test_seal.neighbors.has(Vector2.ZERO),
+			"A crowded Choir rim accounts for the other four Wizards and excludes itself")
+	test_seal.free()
 	var physics: bool = game.is_physics_processing()
 	var zoom: float = game.world.distance
 	game.set_physics_process(false)
@@ -356,7 +363,7 @@ func run() -> Dictionary:
 	var safe: Dictionary = game.encounter_response(boss)
 	trial.check(clear_distance>=warning.r and combat.score_display==&"response" and safe.get("threat")==false
 			and safe.get("hint")!=response.get("hint") and safe.get("seconds",0.)>0.,
-			"Right-click movement crosses into safety before impact and updates the same alert")
+			"Left-click movement crosses into safety before impact and updates the same alert")
 	trial.step(35)
 	trial.check(game.hazards.is_empty() and game.hp==health and game.encounter_forecast(boss).get("code")=="K",
 			"The Wizard avoids Undertow and sees Breaking Shell next")

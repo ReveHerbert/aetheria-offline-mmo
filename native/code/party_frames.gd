@@ -5,19 +5,24 @@ const DetailCard = preload("res://code/spell_tooltip.gd")
 const FocusCommand = preload("res://code/focus_command.gd")
 const OrderStamp = preload("res://code/party_order_stamp.gd")
 const ARCH = [
-	Vector2(0,1), Vector2(0,.39), Vector2(.05,.25), Vector2(.2,.11),
-	Vector2(.5,0), Vector2(.8,.11), Vector2(.95,.25), Vector2(1,.39), Vector2(1,1),
+	Vector2(0,.91), Vector2(0,0), Vector2(.91,0),
+	Vector2(1,.09), Vector2(1,1), Vector2(.09,1),
 ]
 const INK = Color("#0b1014")
 const IVORY = Color("#ebe3d2")
 const SILVER = Color("#acb9bf")
-const METAL = Color("#706e61")
+const METAL = Color("#798d91")
 const BRASS = Color("#b6a784")
-const FALLEN = Color("#dfba9a")
+const FALLEN = Color("#e0c89d")
 const AID = Color("#addbd3")
-const HEALTH = Color("#738f89")
+const HEALTH = Color("#78aea2")
 const FIRST_ROW = 61.
 const ROW_STEP = 48.
+const RAID_SIZE := 20
+const GROUP_SIZE := 5
+const RAID_ORIGIN := Vector2(1,39)
+const RAID_STEP := Vector2(64,42)
+const RAID_CELL := Vector2(61,40)
 const ORDER_SIZE := Vector2(103,30)
 const ORDER_GAP := 2.
 const ORDER_LINE := 18.
@@ -50,6 +55,11 @@ var _gaze_lid := PackedVector2Array()
 var _order_lines := 0
 var _focus_line := TextLine.new()
 var _focus_text := ""
+var _raid := false
+var _short_names: Dictionary = {}
+var school_title := "Arcane"
+var school_color := SILVER
+var direct_heal := ""
 
 func setup(realm, heading_font: Font, body_font: Font):
 	game = realm
@@ -57,16 +67,15 @@ func setup(realm, heading_font: Font, body_font: Font):
 	body = body_font
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for slot in range(-1, game.ROLES.size()):
+	for slot in range(-1, RAID_SIZE-1):
 		var hit := MendPortrait.new()
-		hit.name = "MendWizard" if slot < 0 else "Mend" + str(game.ROLES[slot])
-		hit.position = Vector2.ZERO if slot < 0 else Vector2(1, FIRST_ROW + slot * ROW_STEP)
-		hit.size = Vector2(210, 54 if slot < 0 else 41)
+		hit.name = "MendWizard" if slot < 0 else "Mend" + (str(game.ROLES[slot]) if slot < game.ROLES.size() else str(slot))
 		hit.focus_mode = Control.FOCUS_ACCESSIBILITY
 		hit.pressed.connect(request_from_frame.bind(slot))
 		_mend_buttons.append(hit)
 		add_child(hit)
 		hit.hide()
+	arrange_roster(false)
 	mend_tip.name = "MendDetails"
 	mend_tip.z_index = 4
 	add_child(mend_tip)
@@ -101,6 +110,21 @@ func setup(realm, heading_font: Font, body_font: Font):
 			Vector2(6,-4),Vector2(10,0),Vector2(6,3),Vector2(2,5),Vector2(-2,5),Vector2(-6,3)]:
 		_gaze_lid.append(GAZE_BADGE_CENTER + tip)
 
+func arrange_roster(raid: bool) -> void:
+	_raid = raid
+	_tip_button = null
+	mend_tip.hide()
+	_short_names.clear()
+	for index in _mend_buttons.size():
+		var hit := _mend_buttons[index]
+		if raid:
+			# One column per five-person group. Slot -1 (the player) leads group I.
+			hit.position = RAID_ORIGIN + RAID_STEP * Vector2(floorf(index / float(GROUP_SIZE)),index % GROUP_SIZE)
+			hit.size = RAID_CELL
+		else:
+			hit.position = Vector2.ZERO if index == 0 else Vector2(1,FIRST_ROW + (index-1)*ROW_STEP)
+			hit.size = Vector2(210,54 if index == 0 else 41)
+
 func set_layout_preview(on: bool) -> void:
 	_editing = on
 	if on:
@@ -113,9 +137,9 @@ func set_layout_preview(on: bool) -> void:
 	focus_button.focus_mode = rally_button.focus_mode
 	_sample_party.clear()
 	if on and game.town:
-		for i in game.ROLES.size():
+		for i in mini(GROUP_SIZE-1,game.ROLES.size()):
 			_sample_party.append({
-				"tag":game.NAMES[4+i], "role":game.ROLES[i], "slot":i,
+				"tag":game.NAMES[4+i], "role":"Seer" if i == 1 and game.profile.get("school",3) == 6 else game.ROLES[i], "slot":i,
 				"look":(game.profile.look+i+1) % Portraits.COUNT,
 				"hp":[82.,96.,63.,100.][i], "max_hp":100.
 			})
@@ -136,7 +160,7 @@ func screen_bearing(offset: Vector3) -> Vector2:
 	return Vector2(offset.dot(camera_axes.x),-offset.dot(camera_axes.y)).normalized()
 
 func is_gaze_exposed(slot: int) -> bool:
-	return (_gaze_slots & (1 << slot)) != 0
+	return slot >= 0 and (_gaze_slots & (1 << slot)) != 0
 
 func is_whiteout_exposed(slot: int) -> bool:
 	return slot >= 0 and (_whiteout_slots & (1 << slot)) != 0
@@ -151,6 +175,8 @@ func request_from_frame(slot: int) -> void:
 
 func update_mend_frames() -> void:
 	var live: bool = not game.town and not game.run_finished and not _editing and game.hud.page == ""
+	var healing: bool = game.profile.get("school",3) == 6
+	var blocker: String = game.spell_blocker(2) if healing else ""
 	for slot in range(-1, _mend_buttons.size()-1):
 		var hit := mend_button(slot)
 		var present: bool = not game.town and slot < game.companions.size()
@@ -160,7 +186,7 @@ func update_mend_frames() -> void:
 			continue
 		var ally: Dictionary = {} if slot < 0 else game.companions[slot]
 		var health: float = game.hp if slot < 0 else ally.hp
-		var maximum: float = 320. if slot < 0 else ally.max_hp
+		var maximum: float = game.armour if slot < 0 else ally.max_hp
 		var title: String = game.profile.hero_name if slot < 0 else ally.tag
 		var look: int = game.profile.look if slot < 0 else ally.look
 		var waiting: bool = game.mending.requested_slot == slot
@@ -168,16 +194,23 @@ func update_mend_frames() -> void:
 		var strength: float = game.mending.amount_for(slot)
 		var amount := minf(strength, maxf(0., maximum-health))
 		var progress := -1.
-		if slot == 1 and game.mending.target_slot >= -1:
+		if slot == 1 and ally.role == "Mender" and game.mending.target_slot >= -1:
 			progress = clampf(1.-game.mending.remaining/game.mending.DURATION,0.,1.)
-		var available: bool = live and game.rally.mode != "preview" and game.mending.can_request(game,slot)
+		var available: bool = live and game.rally.mode != "preview"
+		# A target can be chosen before the next wound or spell recharge.
+		if healing:
+			available = available and game.hp > 0. and health > 0.
+		else:
+			available = available and game.mending.can_request(game,slot)
+		var selected: bool = healing and game.hp > 0. and health > 0. and game.heal_slot == slot
 		var receiving := ""
 		if progress >= 0.:
 			var recipient: int = game.mending.target_slot
 			receiving = game.profile.hero_name if recipient == -1 else game.companions[recipient].tag
 		hit.update_mend(title, look, available, health, maximum, strength, game.mending.DURATION,
 			amount, waiting, underway, progress, receiving, is_whiteout_exposed(slot),
-			"Wizard" if slot < 0 else str(ally.role))
+			("Mender" if healing else "Wizard") if slot < 0 else str(ally.role),
+			direct_heal if healing else "",_raid,is_gaze_exposed(slot),blocker,selected)
 
 func refresh_mend_tip() -> void:
 	var hovered := get_viewport().gui_get_hovered_control()
@@ -199,10 +232,16 @@ func refresh_mend_tip() -> void:
 		mend_tip.display(portrait.details,Portraits.ATLAS,Portraits.region(portrait.look_index))
 	var area := get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
 	var corner := hovered.position + Vector2(hovered.size.x+49.,0.)
+	if _raid: corner.x = size.x+8.
 	if corner.x + mend_tip.size.x > area.end.x-6.:
-		corner.x = hovered.position.x-mend_tip.size.x-8.
+		corner.x = (0. if _raid else hovered.position.x)-mend_tip.size.x-8.
 	mend_tip.position = corner.clamp(area.position+Vector2(6,6), (area.end-mend_tip.size-Vector2(6,6)).max(area.position)).round()
 	mend_tip.show()
+
+func _key(physical: Key) -> String:
+	if game is Object and game.has_method("key_label"):
+		return game.key_label(physical)
+	return OS.get_keycode_string(physical)
 
 func refresh():
 	_candidate = game.revive_target() if game.revive_ally.is_empty() else game.revive_ally
@@ -218,13 +257,19 @@ func refresh():
 		for ally in game.companions:
 			if ally.hp > 0. and not game.watchfire.is_sheltered(ally.node.position):
 				_whiteout_slots |= 1 << int(ally.slot)
-	var current := [game.profile.hero_name, game.profile.look, _candidate.get("slot",-1),
+	var school: int = game.profile.get("school",3)
+	var current := [game.profile.hero_name, game.profile.look, school, school_title, direct_heal, _candidate.get("slot",-1),
 		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots, _whiteout_slots,
 		game.hp, game.mending.target_slot, game.mending.requested_slot, roundi(game.mending.remaining*60.),
-		game.town, game.run_finished, game.end_clock > 0., _editing, game.hud.page, game.rally.mode]
+		game.town, game.run_finished, game.end_clock > 0., _editing, game.hud.page, game.rally.mode,
+		_key(KEY_T), _key(KEY_F)]
+	if school == 6:
+		# Portrait selection and spell readiness are independent.
+		current.append(game.heal_slot)
+		current.append(game.spell_blocker(2))
 	var living := 0
 	for ally in game.companions:
-		current.append_array([ally.tag,ally.look,ally.hp,ally.max_hp])
+		current.append_array([ally.tag,ally.role,ally.look,ally.hp,ally.max_hp])
 		if ally.hp>0.:
 			living += 1
 		else:
@@ -233,13 +278,15 @@ func refresh():
 			current.append(distance_in_tenths(offset))
 			current.append(roundi(rad_to_deg(bearing.angle())) if bearing!=Vector2.ZERO else 360)
 	var party_count: int = _sample_party.size() if game.town else game.companions.size()
+	if _raid != (party_count >= GROUP_SIZE):
+		arrange_roster(party_count >= GROUP_SIZE)
 	rally_button.visible = party_count > 0
 	focus_button.visible = party_count > 0 and (_editing or (game.hud.page == "" and not game.run_finished and game.hp > 0))
 	if rally_button.visible:
-		rally_button.position = Vector2(2., FIRST_ROW + ROW_STEP * party_count)
+		rally_button.position = Vector2(2., RAID_ORIGIN.y + RAID_STEP.y * GROUP_SIZE + 4. if _raid else FIRST_ROW + ROW_STEP * party_count)
 		var mode: String = "" if game.town else game.rally.mode
 		var arrived: int = game.rally.arrived_count(game) if mode == "held" else 0
-		rally_button.update_order(mode, arrived, party_count if game.town else living)
+		rally_button.update_order(mode, arrived, party_count if game.town else living, _key(KEY_G))
 		focus_button.position = rally_button.position + Vector2(ORDER_SIZE.x+ORDER_GAP,0)
 		if focus_button.visible: focus_button.update_command(game,_editing)
 		var target := focus_button.active_target if focus_button.visible else ""
@@ -256,38 +303,36 @@ func refresh():
 	refresh_mend_tip()
 
 func inscription(font: Font, at: Vector2, width: float, words: String, height: int, tint: Color, align=HORIZONTAL_ALIGNMENT_LEFT):
-	draw_string_outline(font,at,words,align,width,height,3,Color("#090e13eb"))
+	draw_string_outline(font,at,words,align,width,height,2,Color("#090e13eb"))
 	draw_string(font,at,words,align,width,height,tint)
 
 func draw_portrait(box: Rect2, look: int, tint: Color, rim: Color):
 	var border := PackedVector2Array()
 	var inset := PackedVector2Array()
-	var inside := box.grow(-2.2)
+	var inside := box.grow(-1.25)
 	for point in ARCH:
 		border.append(box.position+box.size*point)
 		inset.append(inside.position+inside.size*point)
 	draw_colored_polygon(border,INK)
 	draw_polygon(inset,PackedColorArray([tint]),_portrait_uvs[look],Portraits.ATLAS)
-	draw_polyline(border+PackedVector2Array([border[0]]),rim,1.3,true)
-	draw_line(box.position+Vector2(1.,box.size.y+2.),box.end+Vector2(-1.,2.),rim.darkened(.3),1.)
+	draw_polyline(border+PackedVector2Array([border[0]]),rim,1.,true)
 
 func _draw():
 	if game == null or (game.town and _sample_party.is_empty()) or _last_state.is_empty():
 		return
-	draw_portrait(Rect2(1,0,45,51),game.profile.look,Color.WHITE,BRASS)
-	inscription(heading,Vector2(56,24),195.,game.profile.hero_name,22,IVORY)
-	inscription(body,Vector2(57,44),166.,"Level 80 Wizard",15,SILVER)
-	var wizard := mend_button(-1)
-	if not game.town and (game.hp < 320. or wizard.incoming or wizard.requested):
-		draw_health_rail(Rect2(57,49,116,6),game.hp,320.,wizard.incoming_amount)
-		draw_mend_seal(Vector2(179,31),wizard)
-	else:
-		draw_line(Vector2(57,51),Vector2(173,51),Color("#8b8473ad"),1.)
 	var any_fallen := false
 	var party = _sample_party if not _sample_party.is_empty() else game.companions
+	if _raid:
+		draw_raid_header(party)
+		draw_raid_cell(-1,game.profile.hero_name,game.hp,game.armour,game.profile.get("school",3) == 6)
+	else:
+		draw_wizard()
 	for ally in party:
-		draw_set_transform(Vector2(0,FIRST_ROW+ROW_STEP*ally.slot))
-		draw_companion(ally)
+		if _raid:
+			draw_raid_cell(ally.slot,ally.tag,ally.hp,ally.max_hp,ally.role == "Mender")
+		else:
+			draw_set_transform(Vector2(0,FIRST_ROW+ROW_STEP*ally.slot))
+			draw_companion(ally)
 		any_fallen = any_fallen or ally.hp<=0.
 	draw_set_transform(Vector2.ZERO)
 	if rally_button.visible:
@@ -298,6 +343,83 @@ func _draw():
 		draw_set_transform(Vector2(0,rally_button.position.y + ORDER_SIZE.y + ORDER_LINE*_order_lines + RESCUE_GAP))
 		draw_rescue()
 		draw_set_transform(Vector2.ZERO)
+
+func draw_wizard() -> void:
+	draw_portrait(Rect2(1,0,45,51),game.profile.look,Color.WHITE,BRASS)
+	inscription(heading,Vector2(56,24),195.,game.profile.hero_name,20,IVORY)
+	inscription(body,Vector2(57,44),190.,"Level 80  ·  %s  [%s]" % [school_title,_key(KEY_T)],14,school_color)
+	var wizard := mend_button(-1)
+	if not game.town and (game.hp < game.armour or wizard.incoming or wizard.requested):
+		draw_health_rail(Rect2(57,49,116,6),game.hp,game.armour,wizard.incoming_amount)
+		draw_mend_seal(Vector2(179,31),wizard)
+	else:
+		draw_line(Vector2(57,51),Vector2(173,51),Color("#8b8473ad"),1.)
+
+func draw_raid_header(party: Array) -> void:
+	var alive := int(game.hp > 0.)
+	var healers := int(game.profile.get("school",3) == 6)
+	for ally in party:
+		alive += int(ally.hp > 0.)
+		healers += int(ally.role == "Mender")
+	inscription(body,Vector2(1,14),78.,"Raid  %d/%d" % [alive,party.size()+1],14,IVORY)
+	inscription(body,Vector2(83,14),63.,"%d healers" % healers,14,AID)
+	inscription(body,Vector2(148,14),105.,school_title+"  [%s]" % _key(KEY_T),14,school_color,HORIZONTAL_ALIGNMENT_RIGHT)
+	var group := 0
+	for numeral in ["I","II","III","IV"]:
+		var x := 1.+RAID_STEP.x*group
+		draw_line(Vector2(x,29),Vector2(x+16,29),Color("#8cb6bf72"))
+		draw_line(Vector2(x+45,29),Vector2(x+61,29),Color("#8cb6bf72"))
+		inscription(heading,Vector2(x,34),RAID_CELL.x,numeral,13,SILVER,HORIZONTAL_ALIGNMENT_CENTER)
+		group += 1
+
+func short_name(title: String) -> String:
+	if not _short_names.has(title):
+		var text := title
+		while text.length() > 1 and body.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x > 55.:
+			text = text.left(-1)
+		_short_names[title] = text
+	return _short_names[title]
+
+func draw_raid_cell(slot: int,title: String,health: float,maximum: float,healer: bool) -> void:
+	var hit := mend_button(slot)
+	draw_set_transform(hit.position)
+	var percent := health_percentage(health/maximum)
+	var critical := percent <= 50
+	var down := percent == 0
+	var selected: bool = down and slot >= 0 and _candidate.get("slot",-1) == slot
+	var tint := AID if selected else FALLEN if critical else IVORY if slot == -1 else SILVER
+	draw_rect(Rect2(Vector2.ZERO,RAID_CELL),Color("#112b2fe8") if selected else Color("#211f1def") if critical else Color("#08151ddb"))
+	if critical or slot == -1:
+		draw_line(Vector2(0,0),Vector2(RAID_CELL.x,0),tint,1.)
+	inscription(body,Vector2(3,14),55.,short_name(title),13,IVORY if slot == -1 else tint)
+	draw_health_rail(Rect2(4,18,53,5),health,maximum,hit.incoming_amount)
+	if down:
+		if slot < 0:
+			inscription(body,Vector2(3,37),55.,"Fallen",12,FALLEN)
+		else:
+			var offset := ground_offset(game.companions[slot])
+			draw_needle(Vector2(51,32),screen_bearing(offset),tint)
+			inscription(body,Vector2(3,37),40.,"%.1f m" % (distance_in_tenths(offset)*.1),12,tint)
+		return
+	var status := "%d%%" % percent
+	if hit.requested:
+		status = "Next"
+		tint = QUEUED
+	elif hit.incoming:
+		status = "+%d" % ceili(hit.incoming_amount)
+		tint = CURRENT
+	inscription(body,Vector2(3,37),34.,status,12,tint)
+	if healer:
+		draw_line(Vector2(38,28),Vector2(38,36),AID,2.)
+		draw_line(Vector2(34,32),Vector2(42,32),AID,2.)
+	if hit.casting_progress >= 0.:
+		draw_line(Vector2(3,25),Vector2(3.+55.*hit.casting_progress,25),CURRENT,1.)
+	if is_gaze_exposed(slot) or is_whiteout_exposed(slot):
+		draw_set_transform(hit.position+Vector2(52,32)-GAZE_BADGE_CENTER*.78,0.,Vector2(.78,.78))
+		if is_gaze_exposed(slot): draw_gaze_badge()
+		else: draw_whiteout_badge()
+	elif critical:
+		draw_polyline(PackedVector2Array([Vector2(49,28),Vector2(53,32),Vector2(49,36)]),FALLEN,1.4,true)
 
 static func health_percentage(fraction: float) -> int:
 	if fraction <= 0.: return 0
@@ -312,16 +434,18 @@ func draw_companion(ally: Dictionary):
 	var wounded := percent > 0 and percent < 100
 	var critical := wounded and percent <= 50
 	var selected: bool = _candidate.get("slot",-1) == ally.slot
-	var rim := AID if selected else FALLEN if fallen else Color("#c38e78") if critical else METAL
-	var plate := PackedVector2Array([Vector2(22,3),Vector2(202,3),Vector2(210,10),Vector2(210,35),
-			Vector2(206,39),Vector2(22,39)])
-	draw_colored_polygon(plate,Color("#192528f2") if selected else Color("#241d20f2") if critical else Color("#10181ef0"))
-	draw_polyline(plate+PackedVector2Array([plate[0]]),rim.darkened(.40),1.,true)
-	draw_line(Vector2(40,5),Vector2(200,5),Color("#bec9cc28"),1.)
+	var rim := AID if selected else FALLEN if fallen or critical else METAL
+	# Keep the edge quiet until it carries a rescue or low-health warning.
+	var ink := Color("#12282bea") if selected else Color("#222326e8") if critical else Color("#08141ecd")
+	var end := Color(ink, .5)
+	var plate := PackedVector2Array([Vector2(22,1),Vector2(210,1),Vector2(210,40),Vector2(22,40)])
+	draw_polygon(plate,PackedColorArray([ink,end,end,ink]))
+	if selected or critical:
+		draw_line(Vector2(41,2),Vector2(208,2),Color(rim,.66),1.)
 	draw_portrait(Rect2(2,0,36,41),ally.look,Color("#91918e") if fallen else Color.WHITE,rim)
-	inscription(body,Vector2(46,20),66. if wounded else 89.,ally.tag,17,IVORY)
+	inscription(body,Vector2(46,20),66. if wounded else 89.,ally.tag,16,IVORY)
 	var role_x := 199.-body.get_string_size(ally.role,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
-	draw_role_mark(ally.slot,Vector2(role_x-9.,15.),SILVER)
+	draw_role_mark(game.ROLES.find(ally.role),Vector2(role_x-9.,15.),SILVER)
 	inscription(body,Vector2(152,19),47.,ally.role,13,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
 	if fallen:
 		var offset := ground_offset(ally)
@@ -359,10 +483,7 @@ func draw_role_mark(slot: int, center: Vector2, tint: Color) -> void:
 func draw_order_footer() -> void:
 	var width := ORDER_SIZE.x*2.+ORDER_GAP
 	var height := ORDER_SIZE.y+ORDER_LINE*_order_lines
-	var edge := PackedVector2Array([Vector2(0,0),Vector2(width,0),Vector2(width,height-4),
-			Vector2(width-4,height),Vector2(4,height),Vector2(0,height-4)])
-	draw_colored_polygon(edge,Color("#0e161df2"))
-	draw_polyline(edge+PackedVector2Array([edge[0]]),Color("#49575b"),1.,true)
+	draw_rect(Rect2(0,0,width,height),Color("#0b151ecc"))
 	draw_line(Vector2(4,1),Vector2(width-4.,1),Color("#89979b50"),1.)
 	draw_line(Vector2(ORDER_SIZE.x+1.,4),Vector2(ORDER_SIZE.x+1.,ORDER_SIZE.y-4.),Color("#465457"),1.)
 	if _order_lines == 0: return
@@ -379,11 +500,11 @@ func draw_order_footer() -> void:
 func draw_health_rail(rail: Rect2, health: float, maximum: float, incoming: float) -> void:
 	var fraction := clampf(health/maximum,0.,1.)
 	var fill := Rect2(rail.position,Vector2(rail.size.x*fraction,rail.size.y))
-	var color := HEALTH if health_percentage(fraction)>50 else Color("#a97068")
-	draw_rect(rail.grow(1.),Color("#555b57"))
+	var color := HEALTH if health_percentage(fraction)>50 else Color("#cca369")
+	draw_rect(rail.grow(1.),Color("#67777988"))
 	draw_rect(rail,INK)
-	draw_rect(fill,color.darkened(.23))
-	draw_rect(Rect2(fill.position,Vector2(fill.size.x,2)),color)
+	draw_rect(fill,color.darkened(.28))
+	draw_rect(Rect2(fill.position,Vector2(fill.size.x,1.5)),color)
 	draw_line(Vector2(rail.position.x+rail.size.x*.5,rail.end.y-2.),Vector2(rail.position.x+rail.size.x*.5,rail.end.y),INK,1.)
 	if incoming <= 0.: return
 	var pending := Rect2(fill.end.x,rail.position.y,minf(rail.end.x-fill.end.x,rail.size.x*incoming/maximum),rail.size.y)
@@ -451,7 +572,7 @@ func draw_rescue():
 	elif not rescuing:
 		draw_rect(Rect2(10,6,20,19),Color("#2b3333"))
 		draw_rect(Rect2(10,6,20,19),BRASS,false,1.)
-		inscription(heading,Vector2(10,21),20.,"F",15,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
+		inscription(heading,Vector2(10,21),20.,_key(KEY_F),15,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
 		inscription(body,Vector2(38,21),169.,"Hold to revive "+str(_candidate.tag),15,IVORY)
 	else:
 		var left := maxf(0.,game.REVIVE_TIME-game.revive_elapsed)
@@ -464,6 +585,7 @@ func draw_rescue():
 			draw_line(Vector2(10,27),Vector2(10+191.*progress,27),AID,1.)
 
 class MendPortrait extends BaseButton:
+	var selected_for_heal := false
 	var incoming := false
 	var requested := false
 	var incoming_amount := 0.
@@ -487,6 +609,7 @@ class MendPortrait extends BaseButton:
 		return ""
 
 	func clear_mend() -> void:
+		selected_for_heal = false
 		incoming = false
 		requested = false
 		incoming_amount = 0.
@@ -495,13 +618,15 @@ class MendPortrait extends BaseButton:
 
 	func update_mend(who: String, look: int, available: bool, health: float, maximum: float,
 			strength: float, duration: float, amount: float, waiting: bool, underway: bool, progress: float, casting_to: String,
-			whiteout_exposed := false, role: String = "") -> void:
+			whiteout_exposed := false, role: String = "", direct_spell := "", raid := false, gaze := false, blocker := "",
+			selected := false) -> void:
+		selected_for_heal = selected
 		incoming = underway
 		incoming_amount = amount if underway else 0.
 		requested = waiting
 		casting_progress = progress
 		look_index = look
-		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed,role]
+		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed,role,direct_spell,raid,gaze,blocker,selected]
 		if reading == _reading:return
 		_reading = reading
 		disabled = not available
@@ -517,16 +642,36 @@ class MendPortrait extends BaseButton:
 		if underway:
 			state = "+" + points(amount) + " health incoming"
 		var description := "Silver Current restores up to %s health to %s in %s seconds." % [points(strength),who,points(duration)]
+		if not direct_spell.is_empty():
+			state = "Healing target" if selected else "Select healing target" if available else "Fallen" if health <= 0. else "Unavailable"
+			description = direct_spell + "  [2]"
+			if not blocker.is_empty() and health > 0.: description += "  ·  " + blocker
+			instruction = ""
+			if available:
+				instruction = "Press 2 to heal. Click again for Auto." if selected else "Click the ally or portrait, then press 2 to heal."
+		if raid or not direct_spell.is_empty():
+			description = "%s  ·  %s / %s health\n%s" % [role,points(health),points(maximum),description]
 		if not casting_to.is_empty(): description += " Casting on " + casting_to + "."
-		if not instruction.is_empty(): description += " " + instruction
+		if not instruction.is_empty(): description += (" " if direct_spell.is_empty() else "\n") + instruction
 		if whiteout_exposed: description += "\nWhiteout · Outside shelter"
+		if gaze: description += "\nPearl Gaze · Exposed"
 		details = {"title":who, "binding":"LMB", "ready":available or underway, "state":state, "description":description}
-		accessibility_name = "Silver Current for " + who
+		accessibility_name = "Silver Current for " + who if direct_spell.is_empty() else state + "   ·   " + who + "   ·   " + direct_spell
 		accessibility_description = role + ". " + points(health) + " of " + points(maximum) + " health. " + state + ". " + description
 		tooltip_text = accessibility_name + "\n" + accessibility_description
 		queue_redraw()
 
 	func _draw() -> void:
+		if selected_for_heal:
+			# Keep the edge and its small crest inside the frame, including
+			# the two-pixel gutters in a twenty-person raid.
+			var edge := Rect2(Vector2(1.5,1.5),size-Vector2(3,3))
+			var tint := Color("#73f7d6")
+			draw_rect(edge,Color("#051a20"),false,3.)
+			draw_rect(edge,tint,false,1.8,true)
+			var x := size.x*.5
+			draw_colored_polygon(PackedVector2Array([Vector2(x-6,1),Vector2(x+6,1),Vector2(x,6)]),Color("#09252b"))
+			draw_colored_polygon(PackedVector2Array([Vector2(x-4,1),Vector2(x+4,1),Vector2(x,4.5)]),Color("#fff0b8"))
 		if disabled or not (is_hovered() or has_focus()): return
 		var ink := Color("#c4d2d3")
 		# Two cut corners mark the full clickable frame without obscuring its bars.
@@ -536,6 +681,7 @@ class MendPortrait extends BaseButton:
 class RallyOrder extends BaseButton:
 	var heading: Font
 	var body: Font
+	var binding := "G"
 	var mode := ""
 	var arrived := 0
 	var living := -1
@@ -550,9 +696,10 @@ class RallyOrder extends BaseButton:
 		focus_entered.connect(queue_redraw)
 		focus_exited.connect(queue_redraw)
 
-	func update_order(new_mode: String, in_position: int, alive: int) -> void:
-		if mode == new_mode and arrived == in_position and living == alive:
+	func update_order(new_mode: String, in_position: int, alive: int, key: String = "G") -> void:
+		if mode == new_mode and arrived == in_position and living == alive and binding == key:
 			return
+		binding = key
 		mode = new_mode
 		arrived = in_position
 		living = alive
@@ -562,16 +709,16 @@ class RallyOrder extends BaseButton:
 			"preview":
 				caption = "Cancel order"
 				detail = "Click ground to place"
-				accessibility_description = "Left-click the ground to place the rally standard. Right-click, press Escape, or press G to cancel."
+				accessibility_description = "Left-click the ground to place the rally beacon. Right-click, press Escape, or press %s to cancel." % binding
 			"held":
 				caption = "Recall party"
 				detail = "%d/%d in position" % [arrived,living]
-				accessibility_description = "%s. Click or press G to release your companions from the rally point." % detail
+				accessibility_description = "%s. Click or press %s to release your companions from the rally point." % [detail,binding]
 			_:
 				caption = "Rally party"
 				detail = "Hold at a rally point" if not disabled else "No companions standing"
-				accessibility_description = "Click or press G, then left-click the ground. Your companions will move to the standard and hold there." if not disabled else "Revive a companion to give a rally order."
-		accessibility_name = caption + " [G]"
+				accessibility_description = "Click or press %s, then left-click the ground. Your companions will move to the beacon and hold there." % binding if not disabled else "Revive a companion to give a rally order."
+		accessibility_name = caption + " [%s]" % binding
 		tooltip_text = accessibility_name + "\n" + accessibility_description
 		queue_redraw()
 
@@ -581,19 +728,16 @@ class RallyOrder extends BaseButton:
 		var active := not mode.is_empty()
 		var edge := AID if active else BRASS
 		var verb := "Cancel" if mode == "preview" else "Recall" if mode == "held" else "Rally"
-		OrderStamp.draw(self,heading,body,"G",verb,edge,active)
+		OrderStamp.draw(self,heading,body,binding,verb,edge,active)
 		draw_set_transform(Vector2(19.,2.),0.,Vector2(.67,.67))
-		draw_standard(edge)
+		draw_beacon(edge)
 		draw_set_transform(Vector2.ZERO)
 
-	func draw_standard(edge: Color) -> void:
-		# Silver surf on the same split indigo pennon used by the ground marker.
-		draw_line(Vector2(15,9),Vector2(15,35),edge.darkened(.33),2.)
-		var pennon := PackedVector2Array([Vector2(17,10),Vector2(30,11),Vector2(29,29),
-			Vector2(23,25),Vector2(17,30)])
-		draw_colored_polygon(pennon,Color("#3c4c68"))
-		draw_polyline(pennon + PackedVector2Array([pennon[0]]),SILVER.darkened(.2),1.,true)
-		draw_polyline(PackedVector2Array([Vector2(19,22),Vector2(22,21),Vector2(24,18),
-			Vector2(26,17),Vector2(27,18),Vector2(25,19)]),IVORY,1.3,true)
-		draw_line(Vector2(12,9),Vector2(32,10),edge,1.5,true)
-		draw_colored_polygon(PackedVector2Array([Vector2(15,4),Vector2(17,7),Vector2(15,10),Vector2(13,7)]),edge)
+	func draw_beacon(edge: Color) -> void:
+		var center := Vector2(22,20)
+		for i in 3:
+			var start := TAU*i/3.-.83
+			draw_arc(center,11.,start,start+1.53,12,edge,2.,true)
+			draw_arc(center,8.,start+.28,start+1.29,10,SILVER,1.3,true)
+		draw_circle(center,4.2,Color("#439a9f"),true,-1,true)
+		draw_circle(center,2.4,IVORY,true,-1,true)

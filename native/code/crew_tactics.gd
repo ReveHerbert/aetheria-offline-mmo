@@ -1,0 +1,173 @@
+extends RefCounted
+
+# Decisions belong to each combatant. Their mark expires on its own
+# clock, and a fresh pack never inherits a reference to a dead enemy.
+const Spells=preload("res://code/crew_spells.gd")
+const STAFFS:={"Warden":2,"Mender":8,"Evoker":2,"Invoker":14,"Seer":3}
+var helper:=-1
+var patient:=-2
+var remaining:=0.
+var spent:=false
+var next_check:=0.
+var next_sound:=0.
+var observed:=-1
+
+func reset(g)->void:
+	helper=-1
+	patient=-2
+	remaining=0.
+	spent=false
+	next_check=0.
+	next_sound=0.
+	observed=-1
+	for a in g.companions:
+		a.mark_id=-1
+		a.evaluate=0.
+		a.volley=a.slot%3
+
+static func select(g,a:Dictionary)->Dictionary:
+	var slot:int=a.get("mark_id",-1)
+	var old:Dictionary=g.enemies[slot] if slot>=0 and slot<g.enemies.size() else {}
+	var here:Vector3=a.node.position
+	if g.run_clock<a.get("evaluate",0.) and old.get("hp",0.)>0. and here.distance_squared_to(old.node.position)<196.:return old
+	var best:=-INF
+	var choice:=-1
+	for i in g.enemies.size():
+		var e:Dictionary=g.enemies[i]
+		if e.hp<=0.:continue
+		var distance:=here.distance_to(e.node.position)
+		var value:float= -distance*.24 + (1.-e.hp/e.max_hp)*1.95
+		if i==slot:value+=.64
+		if distance>=14.:value-=5.
+		if a.slot==0:
+			if e.boss:value+=6.
+			if e.get("last_aim",-1) in g.Schools.MENDERS:value+=1.1
+		else:
+			if e.boss:value-=1.4
+			if e.get("reinforcement",false):value+=3.8
+			if e.cast>0.:value+=.66
+			if a.role=="Evoker" and e.kind=="S":value+=1.05
+			if a.role=="Invoker" and e.kind=="J":value+=1.15
+			if a.role=="Seer":value+=1.5*(1.-e.hp/e.max_hp)
+			if a.role=="Mender" and e.get("last_aim",-1)==a.slot:value+=1.5
+		if value>best:
+			best=value
+			choice=i
+	a.mark_id=choice
+	a.evaluate=g.run_clock+.39+(a.slot%7)*.043
+	return g.enemies[choice] if choice>=0 else {}
+
+func _hit(g,a:Dictionary,foe:Dictionary,power:float)->void:
+	if foe.hp<=0.:return
+	var before:float=foe.hp
+	g.hit(foe,power,false)
+	g.meter.record(1+a.slot,foe,before-foe.hp)
+
+func fire(g,a:Dictionary,foe:Dictionary,style:int)->void:
+	a.volley=a.get("volley",0)+1
+	var strong:bool=a.volley%3==0
+	var power:float=[17.,12.,24.,28.][style]*(.165 if g.companions.size()==19 else 1.)
+	if not strong:
+		if a.slot<4 or a.slot%5==int(g.run_clock)%5:
+			g.magic.arc(a.node.position+Vector3.UP,foe.node.position+Vector3.UP,Color("#a3b8c9"),.013)
+		_hit(g,a,foe,power*1.65)
+		return
+	Spells.cast(g,a,foe)
+	if g.run_clock>=next_sound and a.node.position.distance_squared_to(g.world.camera.global_position)<1050.:
+		next_sound=g.run_clock+.38
+		g.spell_sound(STAFFS[a.role],4 if a.role in ["Evoker","Seer"] else 3,true)
+	# Resolve arcs before the primary hit can dismiss the whole escort.
+	match a.role:
+		"Evoker":
+			for linked in Spells.links(g,foe):_hit(g,a,linked,power*1.55)
+		"Invoker":
+			for other in g.enemies:
+				if not is_same(foe,other) and other.node.position.distance_squared_to(foe.node.position)<=3.4*3.4:
+					_hit(g,a,other,power*1.42)
+		"Mender":
+			var id:int=g.schools.patient()
+			if id!=-2:g.schools.restore(id,13.,true,false)
+	_hit(g,a,foe,power*(3.65 if a.role=="Seer" else 3.2))
+
+func watch(g)->void:
+	if observed>=0 and g.companions[observed].hp>0.:return
+	observed=-1
+	var nearest:Dictionary=g.nearest(g.player.position,g.companions)
+	if not nearest.is_empty():observed=nearest.slot
+
+func recover(g,portion:float)->void:
+	if g.hp>0.:return
+	g.hp=g.armour*portion
+	g.invulnerable=1.25
+	g.cast_time=0.
+	g.walk_target=null
+	g.primary_keys.clear()
+	g.held_basic=false
+	g.player.get_node("Figure/Animator").play("idle",.16)
+	g.magic.mend_land(g.player)
+	g.sound("companion_returns",true)
+	observed=-1
+
+func down(g)->bool:
+	return patient!=-2 and (g.hp<=0. if patient==-1 else g.companions[patient].hp<=0.)
+
+func _release()->void:
+	helper=-1
+	patient=-2
+	remaining=0.
+
+func plan_rescue(g)->void:
+	# A single field rescue per encounter. A manual rescue always has
+	# priority. The team must be able to lose; Endless has its own rules.
+	if spent or not g.voyage.active:return
+	if helper>=0:
+		if not down(g) or g.companions[helper].hp<=0. or g.revive_ally.get("slot",-2)==patient or g.rally.mode=="held":
+			_release()
+		else:return
+	if g.run_clock<next_check or g.rally.mode=="held":return
+	next_check=g.run_clock+.38
+	var best:=INF
+	for id in range(-1,g.companions.size()):
+		if id==g.revive_ally.get("slot",-2) or (g.hp>0. if id<0 else g.companions[id].hp>0.):continue
+		var at:Vector3=g.mending.recipient(g,id).position
+		for a in g.companions:
+			if a.hp<a.max_hp*.28 or a.cast>0. or a.node.position.distance_squared_to(at)>100.:continue
+			var cost:float=a.node.position.distance_to(at)+(4. if a.slot==0 else .0)
+			if id==-1 or id in g.Schools.MENDERS:cost-=3.
+			if cost<best:
+				best=cost
+				helper=a.slot
+				patient=id
+				remaining=g.REVIVE_TIME
+
+func rescue(g,a:Dictionary,dt:float,evading:bool)->bool:
+	if helper!=a.slot:return false
+	if evading or not down(g):
+		_release()
+		return false
+	var body:Node3D=g.mending.recipient(g,patient)
+	var here:Vector3=a.node.position
+	if here.distance_squared_to(body.position)>g.REVIVE_RANGE*g.REVIVE_RANGE:
+		g.move_actor(a,body.position,3.8,dt)
+		return true
+	if remaining>=g.REVIVE_TIME:
+		g.face(a.node,body.position-here)
+		g.animate(a.figure,"cast")
+		g.magic.arc(here+Vector3.UP,body.position+Vector3.UP*.34,Color("79f6dc"),.035)
+	remaining-=dt
+	if remaining>0.:return true
+	if patient==-1:recover(g,g.REVIVE_HEALTH)
+	else:
+		var ally:Dictionary=g.companions[patient]
+		ally.hp=ally.max_hp*g.REVIVE_HEALTH
+		ally.fallen_pose=false
+		ally.figure.transform=Transform3D.IDENTITY
+		g.animate(ally.figure,"idle")
+		ally.wait=.45
+		g.magic.mend_land(ally.node)
+		g.sound("companion_returns",true)
+	g.hud.toast("%s revived %s"%[a.tag,"you" if patient<0 else g.companions[patient].tag],2.)
+	a.wait=maxf(.6,a.wait)
+	spent=true
+	_release()
+	return true

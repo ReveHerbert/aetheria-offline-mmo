@@ -1,0 +1,702 @@
+extends Control
+
+# Everything here is measured on the same canvas, including camera projections
+# and hit testing. The surplus width of an ultrawide stays open to the scene.
+const Schools = preload("res://code/wizard_schools.gd")
+const SpellArt=preload("res://code/spell_art.gd")
+const DESIGN := Vector2(1440,810)
+const INK := Color("#07121c")
+const PAPER := Color("#e8e5da")
+const SILVER := Color("#b5c7ce")
+const MUTED := Color("#8da5b3")
+const GOLD := Color("#d0bd93")
+const SEA := Color("#a3e1cf")
+const ICE := Color("#bbcffa")
+const RULE := Color("#89a9b458")
+const SHADE := Color("#040d15de")
+const LEFT := HORIZONTAL_ALIGNMENT_LEFT
+const MID := HORIZONTAL_ALIGNMENT_CENTER
+const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
+const KEY_STEP := 141.
+const BAR_Y := 726.
+const SPELL_BAR := Rect2(304,BAR_Y,835,58)
+const PLATE := Vector2(99,28)
+const ROW := Vector2(211,43)
+const SIDES := ["Allies","Rivals"]
+const TEAM_COLORS := [SEA,Color("#ffc077"),Color("#cba4ff")]
+const FORMATS := [2,3,222]
+const MOON_OFFSET := 132.
+const TRIO_CLOCK := Rect2(553,0,334,112)
+const PATH_NOTES := ["Direct heals and group wards","Regrow health over time","Rescue allies below half health","Echo heals to a second ally","Grow three buds for a burst","Heal again as the tide turns"]
+const PATH_INKS := [Color("#e4eccb"),Color("#acd590"),Color("#ffdb91"),Color("#abcff1"),Color("#edbaba"),Color("#80ddd7")]
+
+var arena
+var _heading: Font
+var _body: Font
+var _origin := Vector2.ZERO
+var _zoom := 1.
+var _canvas := Rect2()
+var _page := ""
+var _boxes := {}
+var _plates := {}
+var _hover := ""
+var _town_hint := false
+
+func setup(a) -> void:
+	arena = a
+	_heading = arena.game.hud.letters
+	_body = arena.game.hud.words
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	focus_mode = Control.FOCUS_NONE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	queue_redraw()
+
+func _process(_delta: float) -> void:
+	# The arena clock stops at Stillwater College. Invalidate the hint when another HUD
+	# page opens or an expedition begins, without repainting every frame.
+	if arena == null: return
+	var show_hint: bool = arena.state == "" and not arena.choosing and arena.game.town and arena.game.hud.page == "" and arena.game.hud.visible
+	if arena.state=="" and not arena.choosing and arena.game.companions.size()==19:queue_redraw()
+	if show_hint != _town_hint:
+		_town_hint = show_hint
+		queue_redraw()
+
+func _layout() -> void:
+	_zoom = maxf(.01,minf(size.x/DESIGN.x,size.y/DESIGN.y))
+	_origin = (size-DESIGN*_zoom)*.5
+	_canvas = Rect2(-_origin/_zoom,size/_zoom)
+	_boxes.clear()
+	_plates.clear()
+	_page = "schools" if arena.choosing else arena.state
+	match _page:
+		"schools","lobby":
+			for i in Schools.NAMES.size():
+				_boxes["school%d" % i] = Rect2(61,205+46*i,166,43)
+			for i in [1,2,3]:
+				_boxes["class%d" % i] = Rect2(61,530+42*(i-1),166,40)
+			for i in PATH_NOTES.size():
+				_boxes["path%d" % i] = Rect2(1030,187+70*i,349,67)
+			_boxes.close = Rect2(61,660,214,44)
+			if _page == "lobby":
+				for i in PATH_NOTES.size():
+					_boxes["path%d" % i] = Rect2(1022+184*(i%2),557+50*floori(i/2.),179,45)
+				for i in FORMATS.size():
+					_boxes["mode%d"%FORMATS[i]] = Rect2(354+i*106,72,101,42)
+				_boxes.start = Rect2(449,660,218,44)
+		"paused":
+			_boxes.resume = Rect2(547,353,346,45)
+			_boxes.lobby = Rect2(547,406,346,45)
+			_boxes.camera = Rect2(547,459,346,45)
+			_boxes.close = Rect2(547,512,346,45)
+		"result":
+			_boxes.again = Rect2(359,627,211,45)
+			_boxes.lobby = Rect2(617,627,196,45)
+			_boxes.close = Rect2(865,627,216,45)
+		"battle":
+			for i in 5:
+				_boxes["spell%d" % (i+1)] = Rect2(312+i*KEY_STEP,BAR_Y,KEY_STEP-3.,58)
+			_position_units()
+
+func _logical(pos: Vector2) -> Vector2:
+	return (get_global_transform_with_canvas().affine_inverse()*pos-_origin)/_zoom
+
+func pick(pos: Vector2) -> String:
+	if arena == null: return ""
+	_layout()
+	return _at(_logical(pos))
+
+func _at(point: Vector2) -> String:
+	for key in _boxes:
+		if _boxes[key].has_point(point):
+			if key.begins_with("unit") and arena.units[key.substr(4).to_int()].hp <= 0.:
+				return "hud"
+			return key
+	if _page=="battle" and SPELL_BAR.has_point(point):return "hud"
+	for index in _plates:
+		if _plates[index].has_point(point): return "unit%d" % index
+	if _page=="battle" and arena.team_count==3:
+		if TRIO_CLOCK.has_point(point):return "hud"
+		for side in 3:
+			if Rect2(_team_origin(side)-Vector2(0,37),Vector2(ROW.x,126)).has_point(point):return "hud"
+	return ""
+
+func _team_origin(side:int)->Vector2:
+	return Vector2(32. if side==0 else 1197.,52.+(MOON_OFFSET if side==2 else 0.))
+
+func _team_color(side:int)->Color:
+	if arena.team_count==3:return TEAM_COLORS[side]
+	return SEA if side==0 else ICE
+
+func _team_name(side:int)->String:
+	return arena.TEAM_NAMES[side] if arena.team_count==3 else SIDES[side]
+
+func _position_units() -> void:
+	var camera: Camera3D = arena.game.world.camera
+	var rows := [0,0,0]
+	var occupied: Array[Rect2] = [Rect2(302,690,840,106), Rect2(568,0,304,87),
+		Rect2(24,0,226,194), Rect2(1190,0,226,194)]
+	if arena.team_count==3:
+		occupied[1]=TRIO_CLOCK
+		occupied[2]=Rect2(24,0,226,148)
+		occupied[3]=Rect2(1190,0,226,148+MOON_OFFSET)
+	if arena.notice!="":occupied.append(Rect2(538,614,364,42))
+	var faces: Dictionary = {}
+	for index in arena.units.size():
+		var unit: Dictionary = arena.units[index]
+		var side: int = unit.team
+		_boxes["unit%d" % index] = Rect2(_team_origin(side)+Vector2(0,rows[side]*46),ROW)
+		rows[side] += 1
+		if unit.hp <= 0. or not is_instance_valid(unit.node) or not is_instance_valid(camera): continue
+		var point: Vector3 = unit.node.global_position + Vector3.UP*1.94
+		if camera.to_local(point).z>=-camera.near:continue
+		var pos := _logical(camera.unproject_position(point))
+		var face := Rect2(pos-Vector2(29,22),Vector2(58,44))
+		# Protect the actual animated fittings. The shoulder piece changes with the school.
+		for path in [^"Joint0/Joint1/Joint2/Joint10/Headpiece", ^"Joint0/Joint1/Joint2/ShoulderRelic"]:
+			var part := unit.figure.get_node_or_null(path) as MeshInstance3D
+			if not is_instance_valid(part) or not part.visible: continue
+			var box:=part.get_aabb()
+			for i in 8:
+				var corner:=part.to_global(box.get_endpoint(i))
+				if camera.to_local(corner).z>=-camera.near:continue
+				face=face.expand(_logical(camera.unproject_position(corner)))
+		occupied.append(face.grow(3.))
+		if _canvas.has_point(pos): faces[index]=Vector2(pos.x,minf(face.position.y,pos.y-31.))
+	# Reserve the first free space above a cluster for the active rival.
+	var order:=faces.keys()
+	if faces.has(arena.target):
+		order.erase(arena.target)
+		order.push_front(arena.target)
+	for index in order:
+		var near:Vector2=faces[index]
+		var plate:=_fit_plate(near,occupied)
+		if plate.has_area():
+			_plates[index]=plate
+			occupied.append(plate.grow(4.))
+
+func _fit_plate(near:Vector2,occupied:Array[Rect2]) -> Rect2:
+	var upper:=_canvas.position+Vector2(6,9)
+	var lower:=_canvas.end-PLATE-Vector2(6,8)
+	var home:=(near-Vector2(PLATE.x*.5,PLATE.y+6.)).round().clamp(upper,lower)
+	# Search upward and to either side first. Fixed team rows remain available
+	# even for a wizard outside the viewport.
+	var best:=Rect2()
+	var cost:=INF
+	for step in 19:
+		var y:=home.y+ceilf(step*.5)*(PLATE.y+6.)*(-1. if step%2==1 else 1.)
+		if y<upper.y or y>lower.y:continue
+		var delta:=absf(y-home.y)*(1.25 if y>home.y else 1.)
+		if delta>=cost:continue
+		for side in [-1,1]:
+			var candidate:=Rect2(Vector2(home.x,y),PLATE)
+			for attempt in occupied.size()+1:
+				if candidate.position.x<upper.x or candidate.position.x>lower.x:break
+				var distance:=delta+absf(candidate.position.x-home.x)*.83
+				if distance>=cost:break
+				var free:=true
+				for obstacle in occupied:
+					if candidate.intersects(obstacle):
+						candidate.position.x=floorf(obstacle.position.x-PLATE.x) if side<0 else ceilf(obstacle.end.x)
+						free=false
+						break
+				if free:
+					if distance<1.:return candidate
+					best=candidate
+					cost=distance
+					break
+	return best
+
+func _draw() -> void:
+	if arena == null or size.x < 1.: return
+	_layout()
+	# A quick entry can happen before the first idle process. Track the
+	# actual draw, so the college hint never remains over party portraits.
+	_town_hint=_page=="" and arena.game.town and arena.game.hud.page=="" and arena.game.hud.visible
+	_hover = _at(_logical(get_viewport().get_mouse_position()))
+	draw_set_transform(_origin,0.,Vector2.ONE*_zoom)
+	match _page:
+		"lobby","schools": _school_list()
+		"battle": _match_hud()
+		"paused": _pause()
+		"result": _result()
+		"":
+			if _town_hint:
+				var x := _canvas.position.x+85.
+				_text(x,_canvas.position.y+98.,224,"%s   Schools     ·     %s   Arena"%[arena.game.key_label(KEY_T),arena.game.key_label(KEY_O)],16,SILVER)
+			elif arena.game.companions.size()==19 and arena.game.hud.page=="" and arena.game.hp>0.:
+				var camera:Camera3D=arena.game.world.camera
+				var tip:=_logical(camera.unproject_position(arena.game.player.position+Vector3.UP*2.82))
+				var hook:=PackedVector2Array([tip+Vector2(-9,-5),tip,tip+Vector2(9,-5)])
+				draw_polyline(hook,SHADE,5.,true)
+				draw_polyline(hook,PAPER,2.,true)
+				draw_circle(tip+Vector2(0,-7),2.6,SEA,true,-1.,true)
+
+func _text(x: float,y: float,w: float,caption: String,px: int,tint: Color,align := LEFT,large := false) -> void:
+	var font: Font = _heading if large else _body
+	var at := Vector2(x,y)
+	draw_string_outline(font,at,caption,align,w,px,2,SHADE)
+	draw_string(font,at,caption,align,w,px,tint)
+
+func _fade(box: Rect2,first: Color,last: Color,down := false) -> void:
+	var p := box.position
+	var q := box.end
+	var colors := PackedColorArray([first,first,last,last] if down else [first,last,last,first])
+	draw_polygon(PackedVector2Array([p,Vector2(q.x,p.y),q,Vector2(p.x,q.y)]),colors)
+
+func _line(x: float,y: float,w: float,ink := RULE) -> void:
+	draw_line(Vector2(x,y),Vector2(x+w,y),ink,1.)
+
+func _action(action: String,binding: String,caption: String,primary := false) -> void:
+	var box: Rect2 = _boxes[action]
+	var over := _hover == action
+	var tint := SEA if over else GOLD if primary else SILVER
+	var p := box.position
+	if over or primary:
+		_fade(box,Color(tint,.16 if over else .095),Color(tint,.03))
+	_line(p.x,box.end.y,box.size.x,Color(tint,.8 if over else .44))
+	_text(p.x+13,p.y+28,49,binding,16,tint)
+	_text(p.x+62,p.y+29,box.size.x-70,caption,19,PAPER if primary or over else SILVER)
+
+func _school_list() -> void:
+	var lobby := _page == "lobby"
+	var chosen: int = arena.game.profile.school
+	var current:int=arena.game.schools.aspect_for(chosen)
+	var aspect:int=arena.preview_aspect
+	var shown: int = clampi(arena.preview,0,Schools.NAMES.size()-1)
+	var path: int = arena.preview_path if arena.preview_path>=0 else arena.game.profile.healing_path
+	var tone: Color = PATH_INKS[path] if shown==Schools.HEALER else Schools.COLORS[shown]
+	var spells: Array = arena.game.schools.book(shown,path,aspect)
+	if not lobby: draw_rect(_canvas,Color("#030b158c"))
+	# The veil ends before the living wizard on the right.
+	draw_rect(Rect2(_canvas.position,Vector2(634.-_canvas.position.x,_canvas.size.y)),Color("#06111af1"))
+	_fade(Rect2(634,_canvas.position.y,247,_canvas.size.y),Color("#06111af1"),Color("#06111a00"))
+	_text(62,49,595,"Offline skirmish    /    90 seconds" if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
+	_text(60,109,400,"Arena" if lobby else "Schools",46,PAPER,LEFT,true)
+	if lobby:
+		for mode in FORMATS:
+			var key := "mode%d" % mode
+			var area: Rect2 = _boxes[key]
+			var active: bool = arena.format_id() == mode
+			var ink := SEA if _hover == key else GOLD if active else MUTED
+			if active or _hover==key:_fade(area,Color(ink,.14),Color(ink,.02),true)
+			_text(area.position.x,101,area.size.x,"2v2v2" if mode==222 else "%d v %d" % [mode,mode],23,ink,MID,true)
+			_line(area.position.x,area.end.y,area.size.x,ink if active or _hover == key else RULE)
+		_text(467,67,200,"Tab    Change format",15,MUTED,RIGHT)
+	_line(61,137,606)
+	_text(69,181,160,"School & class",18,SILVER,LEFT,true)
+	_text(259,182,240,arena.game.schools.title(shown,path,aspect),23,tone,LEFT,true)
+	_text(429,181,238,arena.CLASS_ROLE[aspect] if aspect else Schools.ROLES[shown],17,SILVER,RIGHT)
+	for i in Schools.NAMES.size():
+		var box: Rect2 = _boxes["school%d" % i]
+		var p := box.position
+		var active := i == shown and aspect==0
+		if active:
+			_fade(box,Color(tone,.14),Color(tone,0.))
+			draw_line(p+Vector2(0,4),p+Vector2(0,39),tone,2.)
+		_text(p.x+13,p.y+28,21,str(i+1),16,tone if active else MUTED)
+		_text(p.x+42,p.y+29,99,Schools.NAMES[i],20,PAPER if active or i==chosen and current==0 else SILVER)
+		if i==chosen and current==0:
+			_mark(p+Vector2(151,22),0,GOLD)
+	_line(61,527,166,Color(GOLD,.56))
+	for i in [1,2,3]:
+		var box:Rect2=_boxes["class%d"%i]
+		var p:=box.position
+		var id:int=arena.CLASS_SCHOOL[i]
+		var ink:Color=Schools.COLORS[id]
+		var label:String=arena.game.schools.title(id,-1,i)
+		_fade(box,Color(ink,.23 if aspect==i else .09),Color(ink,.014))
+		if aspect==i:draw_line(p+Vector2(0,4),p+Vector2(0,39),ink,2.)
+		_text(p.x+13,p.y+28,21,str((7+i)%10),16,ink)
+		_text(p.x+37,p.y+28,109,label,17,PAPER if aspect==i else ink)
+		if current==i:_mark(p+Vector2(151,22),0,GOLD)
+	draw_line(Vector2(237,164),Vector2(237,650),RULE,1.)
+	for i in 5:
+		var spell: Dictionary = spells[i]
+		var y := 228.+i*65.
+		var crest:=Rect2(247,y-19,45,45)
+		draw_texture_rect(_preview_icon(shown,path,i+1,aspect),crest,false)
+		draw_rect(crest,Color(tone,.64),false,1.)
+		_text(250,y+22,20,str(i+1),15,PAPER)
+		_text(304,y,245,spell.title,19,PAPER)
+		var timed:bool=arena.state!=""
+		var timing:String="100% charge" if i==4 and not timed else _seconds(spell.cd)
+		_text(553,y,114,timing,16,MUTED,RIGHT)
+		var desc:String=spell.text
+		if timed and shown==3 and aspect==0 and i==0:desc="Strike a single rival with focused starlight."
+		if timed and shown==3 and aspect==0 and i==4:desc="Strike everyone in sight with dragonlight."
+		if _body.get_string_size(desc,LEFT,-1,16).x<=372.:
+			_text(304,y+23,372,desc,16,SILVER)
+		else:
+			draw_multiline_string(_body,Vector2(304,y+16),desc,LEFT,372.,14,2,SILVER)
+		if i < 4: _line(304,y+37,363,Color("#809da82f"))
+	_line(256,550,411)
+	_text(259,578,408,"1–7   Schools       ·       8, 9, 0   Classes",17,SILVER)
+	_mark(Vector2(267,603),0,GOLD)
+	var equipped:String="Healer    ·    "+_path_name(arena.game.profile.healing_path) if chosen==Schools.HEALER else arena.game.schools.title(chosen)
+	_text(283,609,384,"Equipped    ·    "+equipped,16,GOLD)
+	if lobby:_leaderboard(chosen,shown,path)
+	else:_healing_paths(chosen,shown,path)
+	if lobby:
+		_action("start","Enter","Start match",true)
+		_action("close","Esc","Return to College")
+	else:
+		_action("close","Esc","Cancel")
+	if not arena.notice.is_empty():
+		_text(62,746,606,arena.notice,17,SEA)
+
+func _path_name(index:int) -> String:
+	return "Classic" if index==0 else arena.game.schools.title(Schools.HEALER,index)
+
+func _fit_name(label:String,span:float,pt:int) -> String:
+	if _body.get_string_size(label,LEFT,-1,pt).x<=span:return label
+	while not label.is_empty() and _body.get_string_size(label+"…",LEFT,-1,pt).x>span:
+		label=label.left(-1)
+	return label+"…"
+
+func _leaderboard(chosen:int,shown:int,path:int) -> void:
+	var mode:int=arena.format_id()
+	var trio:=mode==222
+	var rows:Array=arena.game.profile.arena_ladder[str(mode)]
+	var order:Array=arena.Ladder.standings(rows)
+	var mine:Dictionary=rows[0]
+	_fade(Rect2(912,_canvas.position.y,103,_canvas.size.y),Color("#06111a00"),Color("#06111af6"))
+	draw_rect(Rect2(1015,_canvas.position.y,_canvas.end.x-1015.,_canvas.size.y),Color("#06111af6"))
+	_text(1030,48,350,"LOCAL ARENA    /    %s    /    VS AI"%arena.format_label(),15,SEA)
+	_text(1028,92,360,"Leaderboard",35,PAPER,LEFT,true)
+	_line(1030,108,350,GOLD)
+	_text(1030,138,353,"Your rating    %d      ·      Peak    %d"%[mine.rating,mine.peak],18,GOLD)
+	_text(1030,166,350,"%d wins     %d losses     %d draws"%[mine.wins,mine.losses,mine.draws],15,SILVER)
+	_line(1030,182,350)
+	_text(1030,206,31,"#",15,MUTED)
+	_text(1065,206,140,"Wizard",15,MUTED)
+	if trio:_text(1170,206,72,"Team",15,MUTED)
+	_text(1240 if trio else 1206,206,53 if trio else 87,"Wins",15,MUTED,RIGHT)
+	_text(1300,206,80,"Rating",15,MUTED,RIGHT)
+	for idx in order.size():
+		var id:int=order[idx]
+		var data:Dictionary=rows[id]
+		var y:=235.+idx*32.
+		var color:=PAPER if id else SEA
+		var nameplate:String=arena.TITLES[id] if id else arena.game.profile.hero_name
+		if id==0:
+			_fade(Rect2(1022,y-22,367,30),Color(SEA,.19),Color(SEA,.04))
+			draw_line(Vector2(1022,y-22),Vector2(1022,y+8),SEA,2.)
+		_text(1030,y,31,str(arena.Ladder.place(rows,id)),16,GOLD if data.rating==rows[order[0]].rating else MUTED)
+		var span:=100. if trio else 144.
+		_text(1065,y,span,_fit_name(nameplate,span,17),17,color)
+		if trio:
+			var side:=floori(id/2.)
+			_mark(Vector2(1176,y-5),side,_team_color(side))
+			_text(1189,y,56,_team_name(side),15,_team_color(side))
+		_text(1240 if trio else 1210,y,53 if trio else 83,str(data.wins),16,SILVER,RIGHT)
+		_text(1300,y,80,str(data.rating),18,color,RIGHT,true)
+	_line(1030,412,350)
+	_text(1030,438,355,"Win +25     ·     Loss −15     ·     Draw 0",16,SILVER)
+	_text(1030,463,355,"+5 to the winning damage + healing leader",15,MUTED)
+	_text(1030,503,350,"Healer paths",23,PAPER,LEFT,true)
+	_text(1030,532,354,_fit_name(PATH_NOTES[path] if shown==Schools.HEALER else "Click a path or press F1–F6.",354,16),16,SILVER)
+	for i in PATH_NOTES.size():
+		var box:Rect2=_boxes["path%d"%i]
+		var p:=box.position
+		var active:=shown==Schools.HEALER and path==i
+		var worn:bool=chosen==Schools.HEALER and arena.game.profile.healing_path==i
+		var ink:Color=PATH_INKS[i]
+		_fade(box,Color(ink,.18 if active else .06),Color(ink,.015))
+		if worn:_line(p.x,box.end.y,box.size.x,ink)
+		draw_texture_rect(_preview_icon(Schools.HEALER,i,4),Rect2(p+Vector2(4,6),Vector2(33,33)),false)
+		_text(p.x+43,p.y+28,28,"F%d"%(i+1),14,ink)
+		_text(p.x+71,p.y+28,106,_fit_name(_path_name(i),105,16),16,ink if active or worn else PAPER)
+
+func _healing_paths(chosen:int,shown:int,path:int) -> void:
+	# Keep the middle of the canvas open for the live wizard in the lobby.
+	_fade(Rect2(927,_canvas.position.y,112,_canvas.size.y),Color("#06111a00"),Color("#06111af1"))
+	draw_rect(Rect2(1039,_canvas.position.y,_canvas.end.x-1039.,_canvas.size.y),Color("#06111af1"))
+	_text(1039,109,343,"Healer paths",34,PAPER,LEFT,true)
+	_line(1039,137,340)
+	_text(1039,165,340,"Choose a path to equip Healer.",17,SILVER)
+	for i in PATH_NOTES.size():
+		var box:Rect2=_boxes["path%d"%i]
+		var p:=box.position
+		var ink:Color=PATH_INKS[i]
+		var worn:bool=chosen==Schools.HEALER and arena.game.profile.healing_path==i
+		var active:=shown==Schools.HEALER and path==i
+		if active or worn:
+			_fade(box,Color(ink,.16 if active else .07),Color(ink,.015))
+			draw_line(p+Vector2(0,4),p+Vector2(0,63),ink if active else GOLD,2.)
+		_text(p.x+10,p.y+39,31,"F%d"%(i+1),16,ink if active or worn else MUTED)
+		var emblem:=Rect2(p+Vector2(41,12),Vector2(42,42))
+		draw_texture_rect(_preview_icon(Schools.HEALER,i,4),emblem,false)
+		draw_rect(emblem,Color(ink,.85),false,1.)
+		_text(p.x+91,p.y+29,218,_path_name(i),21,ink if active else PAPER,LEFT,true)
+		_text(p.x+91,p.y+51,252,PATH_NOTES[i],15,SILVER)
+		if worn:_mark(p+Vector2(331,22),0,GOLD)
+		if i<PATH_NOTES.size()-1:_line(p.x+91,box.end.y+1.,252,Color("#809da82f"))
+	_line(1039,619,340)
+	_text(1039,651,340,"Hover to preview the five spells.",16,MUTED)
+	_text(1039,677,340,"Click a path or press F1–F6.",16,SILVER)
+
+func _path_crest(at:Vector2,index:int,ink:Color) -> void:
+	draw_circle(at,18.,Color(ink,.07),true,-1.,true)
+	draw_arc(at,18.,-.76*PI,.76*PI,31,Color(ink,.54),1.,true)
+	match index:
+		0:
+			for v in [Vector2.UP,Vector2.RIGHT]:
+				draw_line(at-9.*v,at+9.*v,ink,3.,true)
+			draw_circle(at,3.,PAPER,true,-1.,true)
+		1:
+			var leaf:=PackedVector2Array([at+Vector2(-7,8),at+Vector2(-7,-2),at+Vector2(-3,-7),at+Vector2(9,-10),at+Vector2(7,2),at+Vector2(2,7),at+Vector2(-7,8)])
+			draw_polyline(leaf,ink,1.6,true)
+			draw_line(at+Vector2(-10,11),at+Vector2(4,-4),ink,1.7,true)
+		2:
+			draw_circle(at,4.,ink,true,-1.,true)
+			for j in 8:
+				var ray:=Vector2.from_angle(j*PI*.25)
+				draw_line(at+ray*7.,at+ray*(12. if j%2==0 else 9.),ink,1.55,true)
+		3:
+			for j in [-1,1]:
+				draw_arc(at+Vector2(0,4*j),7.,-.28*PI if j<0 else .72*PI,1.03*PI if j<0 else 2.03*PI,18,ink,1.6,true)
+			draw_circle(at,1.6,ink,true,-1.,true)
+		4:
+			for j in 5:
+				var petal:=Vector2.UP.rotated(j*TAU/5.)
+				draw_circle(at+petal*7.,3.7,ink,false,1.5,true)
+			draw_circle(at,2.,GOLD,true,-1.,true)
+		5:
+			for j in [-1,0,1]:
+				var wave:=PackedVector2Array()
+				for k in 17:
+					wave.append(at+Vector2(k*1.25-10.,j*6.+1.8*sin(k*PI/8.)))
+				draw_polyline(wave,ink,1.65,true)
+
+func _seconds(value: float) -> String:
+	return str(value).trim_suffix(".0")+" s"
+
+func _mark(center: Vector2,team: int,tint: Color) -> void:
+	if team == 0:
+		draw_arc(center,6.,-.27,PI*1.63,19,tint,1.55,true)
+		draw_circle(center,1.85,tint,true,-1.,true)
+	elif team == 2:
+		draw_arc(center,6.,-.38*PI,1.38*PI,24,tint,1.6,true)
+		draw_arc(center+Vector2(3.2,0),5.8,.56*PI,1.44*PI,15,tint,1.5,true)
+		draw_circle(center+Vector2(4,0),1.25,tint,true,-1.,true)
+	else:
+		draw_polyline(PackedVector2Array([center+Vector2(-6,-4),center+Vector2(0,4),center+Vector2(6,-4)]),tint,1.8,true)
+		draw_line(center+Vector2(0,-6),center+Vector2(0,-2),tint,1.6,true)
+
+func _match_hud() -> void:
+	var remaining := maxi(0,ceili(arena.time_left))
+	var trio:bool=arena.team_count==3
+	_fade(TRIO_CLOCK if trio else Rect2(581,0,278,86),Color("#06111ac7"),Color("#05111b00"),true)
+	_text(589,20,262,arena.map_name(),17,SILVER,MID,true)
+	_text(590,47,75,arena.format_label() if trio else "%d v %d" % [arena.size_mode,arena.size_mode],16,SILVER,RIGHT)
+	_text(672,50,96,"%d:%02d" % [floori(remaining/60.),remaining%60],27,GOLD if remaining <= 15 else PAPER,MID,true)
+	_text(775,47,75,"Esc   Pause",15,SILVER)
+	if trio:
+		var up:=[0,0,0]
+		for unit in arena.units:
+			if unit.hp>0.:up[unit.team]+=1
+		for side in 3:
+			var x:=565.+side*105.
+			var hue:=_team_color(side) if up[side]>0 else MUTED
+			_fade(Rect2(x,57,100,24),Color(INK,.81),Color(INK,.39))
+			_mark(Vector2(x+12,69),side,hue)
+			_text(x+25,74,55,_team_name(side),15,hue)
+			_text(x+78,74,14,str(up[side]),15,PAPER if up[side] else MUTED,RIGHT)
+	var scale_pct:=roundi(arena.recovery_scale()*100.)
+	if scale_pct<100:
+		_text(589,101 if trio else 74,262,"Healing and shields   %d%%" % scale_pct,16,SEA,MID)
+	for team in arena.team_count:
+		var tint:=_team_color(team)
+		var pos:=_team_origin(team)
+		if trio:_fade(Rect2(pos-Vector2(0,36),Vector2(ROW.x,29)),Color(INK,.81),Color(INK,.22))
+		_mark(pos+Vector2(10,-23),team,tint)
+		_text(pos.x+28,pos.y-16,178,_team_name(team),17,tint if trio else PAPER,LEFT,true)
+		if trio and team==0:_text(pos.x+104,pos.y-16,100,"Your team",14,SILVER,RIGHT)
+		_line(pos.x,pos.y-7,ROW.x,Color(tint,.41))
+	for index in arena.units.size():
+		var unit: Dictionary = arena.units[index]
+		var key := "unit%d" % index
+		var tint := _team_color(unit.team)
+		var selected: bool = (arena.target == index or arena.heal_target == index) and unit.hp > 0.
+		var over := _hover == key
+		var box: Rect2 = _boxes[key]
+		var p := box.position
+		_fade(box,Color(INK,.88 if over else .73),Color(INK,.52))
+		if selected and arena.heal_target==index:draw_rect(box.grow(-1),SEA,false,1.5)
+		if selected or over:
+			draw_line(p,p+Vector2(0,ROW.y),GOLD if selected else tint,2.)
+		var tone := PAPER if unit.hp > 0. else MUTED
+		var span:=98. if unit.get("aspect",0)>0 else 72.
+		_text(p.x+8,p.y+18,190.-span,_fit_name(unit.tag,190.-span,16),16,GOLD if index == 0 else tone)
+		_text(p.x+203.-span,p.y+18,span,_unit_school(unit),14,Schools.COLORS[unit.school] if unit.hp > 0. else MUTED,RIGHT)
+		_health(Rect2(p+Vector2(9,28),Vector2(138,6)),unit,tint)
+		_text(p.x+151,p.y+36,52,str(ceili(unit.hp)) if unit.hp > 0. else "Out",15,tone,RIGHT)
+		if _plates.has(index): _plate(index,unit,_plates[index],selected,over,tint)
+	if not arena.units.is_empty(): _spell_bar(arena.units[0])
+	if not arena.notice.is_empty():
+		_text(396,642,648,arena.notice,18,PAPER,MID)
+
+func _health(rect: Rect2,unit: Dictionary,tint: Color) -> void:
+	var ratio := clampf(unit.hp/maxf(unit.max_hp,1.),0.,1.)
+	draw_rect(rect.grow(1.),Color("#52626b97"))
+	draw_rect(rect,INK)
+	var w := ratio*rect.size.x
+	if w <= 0.: return
+	draw_rect(Rect2(rect.position,Vector2(w,rect.size.y)),tint.darkened(.37))
+	_line(rect.position.x,rect.position.y,w,tint)
+	if unit.shield > 0.:
+		_line(rect.position.x,rect.position.y-2.5,rect.size.x,GOLD)
+
+func _plate(index: int,unit: Dictionary,box: Rect2,selected: bool,over: bool,tint: Color) -> void:
+	var p := box.position
+	_fade(box,Color("#05101a00"),Color("#05101aba"),true)
+	_mark(p+Vector2(9,11),unit.team,tint)
+	var trio:bool=arena.team_count==3
+	_text(p.x+21,p.y+16,77,_fit_name(unit.tag,77,14),14,GOLD if index == 0 else tint if trio else PAPER)
+	_health(Rect2(p+Vector2(4,21),Vector2(91,4)),unit,tint)
+	if over or selected:
+		var edge := GOLD if selected else tint
+		var tip := p+Vector2(50,-1)
+		draw_polyline(PackedVector2Array([tip+Vector2(-6,-5),tip,tip+Vector2(6,-5)]),edge,2.,true)
+		draw_line(p+Vector2(0,18),p+Vector2(0,27),edge,2.)
+		draw_line(p+Vector2(99,18),p+Vector2(99,27),edge,2.)
+
+func _unit_school(unit:Dictionary)->String:
+	if unit.get("aspect",0)>0:return arena.game.schools.title(unit.school,-1,unit.aspect)
+	return Schools.NAMES[unit.school]
+
+func _spectator_label()->String:
+	if arena.team_count!=3:return "Fallen    ·    Watching your team"
+	var id:int=arena.spectator
+	if id<=0 or id>=arena.units.size() or arena.units[id].hp<=0.:return "Fallen    ·    Spectating"
+	var u:Dictionary=arena.units[id]
+	var tag:=_fit_name(u.tag,110,16)
+	if u.team==0:return "Fallen    ·    Watching "+tag+"    ·    "+_team_name(0)
+	return "Watching "+tag+"    ·    "+_team_name(u.team)+"    ·    Tab   Switch"
+
+func _preview_icon(shown:int,path:int,slot:int,aspect:int=0)->Texture2D:
+	return SpellArt.icon(shown,slot,path,aspect)
+
+func _ability_icon(player:Dictionary,slot:int)->Texture2D:
+	var path:int=player.get("fallen_path",-1)
+	return SpellArt.icon(player.school,slot,arena.game.profile.healing_path if path<0 else path,player.get("aspect",0))
+
+func _spell_bar(player: Dictionary) -> void:
+	var tone: Color = Schools.COLORS[player.school]
+	_fade(Rect2(304,BAR_Y-32,835,105),Color("#06111a00"),Color("#06111ae3"),true)
+	draw_rect(SPELL_BAR,Color("#05101a94"))
+	_line(304,BAR_Y+58,835,RULE)
+	var path:int=player.get("fallen_path",-1)
+	var aspect:int=player.get("aspect",0)
+	var spells:Array=arena.game.schools.book(player.school,path,aspect)
+	_text(311,BAR_Y-10,153,arena.game.schools.title(player.school,path,aspect)+"    [%s]"%arena.game.key_label(KEY_T),16,tone)
+	_text(884,BAR_Y-10,246,"Auto attack   ·   "+("On" if arena.auto else "Off"),15,SEA if arena.auto else MUTED,RIGHT)
+	for index in 5:
+		var spell: Dictionary = spells[index]
+		var slot := index+1
+		var key := "spell%d" % slot
+		var area: Rect2 = _boxes[key]
+		var over := _hover == key
+		_ability(area,str(slot),spell.title,player.cd[slot],tone,over,_ability_icon(player,slot))
+		if over:
+			draw_rect(Rect2(404,657,632,37),Color("#06111aed"))
+			var tip:="%s   ·   %s" % [spell.text,_seconds(spell.cd)]
+			var px:=17
+			while px>13 and _body.get_string_size(tip,LEFT,-1,px).x>615.:px-=1
+			_text(413,681,615,tip,px,PAPER,MID)
+	_ability(Rect2(1017,BAR_Y,119,58),"6","Dash",arena.dash_cd,SILVER,false,_ability_icon(player,6))
+	if arena.units[0].hp <= 0.:
+		_text(465,BAR_Y-10,415,_spectator_label(),16,SILVER,MID)
+	elif player.get("stun",0.) > 0.:
+		_text(462,BAR_Y-10,419,"Stunned",16,GOLD,MID)
+	elif player.get("rooted",0.) > 0.:
+		_text(462,BAR_Y-10,419,"Rooted    ·    6 to break free" if arena.dash_cd <= 0. else "Rooted",16,GOLD,MID)
+	else:
+		var move:="Space to jump" if arena.dash_cd>0. else "Space or 6 to dash"
+		if player.school==Schools.HEALER:move+="    ·    Click ally or name, then 2"
+		_text(462,BAR_Y-10,419,move,16,SILVER,MID)
+
+func _ability(box: Rect2,key: String,caption: String,left: float,tint: Color,over: bool,icon:Texture2D) -> void:
+	var p := box.position
+	var ready := left <= 0.
+	if over: draw_rect(box,Color(tint,.11))
+	_line(p.x+3,p.y,box.size.x-6,Color(tint,.78 if over else .34 if ready else .11))
+	var crest:=Rect2(p+Vector2(5,7),Vector2(44,44))
+	draw_texture_rect(icon,crest,false,Color.WHITE if ready else Color("#768393"))
+	draw_rect(crest,Color(tint,.9 if over else .52),false,1.)
+	_text(p.x+56,p.y+20,21,key,15,tint if ready else MUTED)
+	if not ready:
+		_text(p.x+68,p.y+20,box.size.x-74,"%.1f s" % (ceilf(left*10.)/10.),15,GOLD,RIGHT)
+	var span:=box.size.x-59.
+	var ink:=PAPER if ready else MUTED
+	var lines:=caption.split(" ",false,1)
+	if lines.size()>1 and _body.get_string_size(caption,LEFT,-1,16).x>span:
+		var pt:=15
+		while pt>11 and maxf(_body.get_string_size(lines[0],LEFT,-1,pt).x,_body.get_string_size(lines[1],LEFT,-1,pt).x)>span:pt-=1
+		_text(p.x+55,p.y+36,span,lines[0],pt,ink)
+		_text(p.x+55,p.y+51,span,lines[1],pt,ink)
+	else:
+		var pt:=16
+		while pt>11 and _body.get_string_size(caption,LEFT,-1,pt).x>span:pt-=1
+		_text(p.x+55,p.y+43,span,caption,pt,ink)
+	draw_line(Vector2(box.end.x+1,p.y+6),Vector2(box.end.x+1,p.y+51),RULE,1.)
+
+func _sheet(box: Rect2) -> void:
+	draw_rect(_canvas,Color("#020910a8"))
+	_fade(box,Color("#0c1c28ee"),Color("#06111af5"),true)
+	_line(box.position.x,box.position.y,box.size.x,Color("#94adb58c"))
+	_line(box.position.x,box.end.y,box.size.x,Color("#94adb55c"))
+
+func _pause() -> void:
+	_sheet(Rect2(500,225,440,384))
+	_text(526,281,388,arena.map_name(),25,PAPER,MID,true)
+	_text(540,315,360,"Match paused",18,SILVER,MID)
+	_action("resume","Esc","Resume",true)
+	_action("lobby",arena.game.key_label(KEY_K),"Arena lobby")
+	_action("camera","","Camera View    "+("MMO" if arena.game.world.mmo else "ARPG"))
+	_action("close","","Return to College")
+
+func _result() -> void:
+	_sheet(Rect2(312,94,816,624))
+	var trio:bool=arena.team_count==3
+	var outcome := "Victory" if arena.winner == 0 else "Defeat" if arena.winner > 0 else "Draw"
+	_text(350,158,740,outcome,39,PAPER,MID,true)
+	if trio:
+		var winner:=_team_name(arena.winner)+" wins" if arena.winner>=0 else "No winner"
+		_text(350,190,740,"%s     ·     %s     ·     %s" % [arena.format_label(),arena.map_name(),winner],17,_team_color(arena.winner) if arena.winner>=0 else SILVER,MID)
+	else:
+		_text(350,190,740,"%d v %d     ·     %s     ·     Match results" % [arena.size_mode,arena.size_mode,arena.map_name()],17,SILVER,MID)
+	_text(390,239,181,"Wizard",16,MUTED)
+	_text(580,239,130,"School",16,MUTED)
+	_text(708,239,96,"Kills",16,MUTED,RIGHT)
+	_text(815,239,121,"Damage",16,MUTED,RIGHT)
+	_text(956,239,118,"Healing",16,MUTED,RIGHT)
+	_line(359,251,722)
+	for side in arena.team_count:
+		var count := 0
+		var tint:=_team_color(side)
+		var y:float=273.+side*105. if trio else 282.+side*166.
+		if trio:
+			_fade(Rect2(359,y-18,722,24),Color(tint,.19 if arena.winner==side else .085),Color(tint,.005))
+			if arena.winner==side:_text(944,y,130,"Winner",15,tint,RIGHT)
+		_mark(Vector2(369,y-5),side,tint)
+		_text(390,y,205,_team_name(side),16,tint,LEFT,true)
+		for index in arena.units.size():
+			var unit: Dictionary = arena.units[index]
+			if unit.team != side: continue
+			count += 1
+			var baseline:float=y+count*(30. if trio else 35.)
+			_text(390,baseline,181,_fit_name(unit.tag,181,18),18,GOLD if index == 0 else PAPER)
+			_text(580,baseline,130,_unit_school(unit),17,Schools.COLORS[unit.school])
+			_text(708,baseline,96,str(unit.kills),17,PAPER,RIGHT)
+			_text(815,baseline,121,str(roundi(unit.damage)),17,PAPER,RIGHT)
+			_text(956,baseline,118,str(roundi(unit.healing)),17,PAPER,RIGHT)
+		_line(359,y+(75. if trio else 128.),722)
+	var reward:String=arena.game.season.notice
+	if not arena.receipt.is_empty():
+		var r:Dictionary=arena.receipt
+		_text(345,584,750,"Rating   %d  (%+d)      ·      Rank   #%d%s"%[r.rating,r.delta,r.rank,"      ·      MVP  +5 included" if r.lead else ""],17,SEA,MID)
+	_text(345,610,750,reward,16,GOLD if arena.winner==0 else SILVER,MID)
+	_action("again",arena.game.key_label(KEY_R),"Rematch",true)
+	_action("lobby",arena.game.key_label(KEY_K),"Arena lobby")
+	_action("close","Esc","Return to College")

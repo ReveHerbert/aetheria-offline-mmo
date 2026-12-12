@@ -1,12 +1,15 @@
 extends Node3D
 const MendingThread = preload("res://code/mending_thread.gd")
 const AurelBreath = preload("res://code/aurel_breath.gd")
+const Contact = preload("res://code/spell_contact.gd")
+var contacts := Contact.new()
 var flashes=[]
-var palette={"ice":Color("#92d4e5"),"star":Color("#dca96b"),"arc":Color("#b2cbfd"),"breath":Color("#c1e3ec")}
+var palette={"ice":Color("#92d4e5"),"star":Color("#80cbec"),"arc":Color("#b2cbfd"),"breath":Color("#c1e3ec")}
 var materials={}
 var toll_surface: PlaneMesh
 var toll_material: ShaderMaterial
 var star_surface: PlaneMesh
+var bolt_surface: ArrayMesh
 var lane_surface: PlaneMesh
 var whiteout_surface: PlaneMesh
 var mend_thread: MendingThread
@@ -52,6 +55,7 @@ func mend_land(recipient: Node3D) -> void:
 	flashes.append({"node":crest,"left":INF,"mending":true})
 
 func ground_rime(start: Vector3, finish: Vector3, camera: Camera3D) -> void:
+	contacts.strike(self,finish,finish-start,Contact.FROST,1.34,.04)
 	var filament = preload("res://code/rime_filament.gd").new()
 	add_child(filament)
 	filament.setup(start,finish,camera)
@@ -75,6 +79,9 @@ func rime_lane(origin: Vector3, aim: Vector3, radius: float, back: float, reach:
 	return lane
 
 func star_impact(pos: Vector3, radius: float) -> void:
+	# Smaller calls belong to resonance and already have a school contact.
+	if radius > 1.2:
+		contacts.strike(self,pos+Vector3.UP*.25,Vector3.DOWN,Contact.STAR,1.46)
 	if star_surface == null:
 		var surface_shader := ShaderMaterial.new()
 		surface_shader.shader = preload("res://code/star_impact.gdshader")
@@ -110,27 +117,42 @@ func whiteout_pulse(center:Vector3) -> void:
 	add_child(drift)
 	flashes.append({"node":drift,"left":.78,"max":.78,"floor_flash":true})
 
-func cinder_projectile() -> Node3D:
-	var spark:Node3D = group(1.7)
-	var frost := Color("#d7eef6")
-	var ember := Color("#d19d69")
-	rod(spark,Vector3(0,0,.32),Vector3(0,0,-.25),.064,frost)
-	for i in 3:
-		var angle := TAU*i/3.
-		var barb := Vector3(cos(angle)*.095,sin(angle)*.095,.13)
-		var tail := Vector3(cos(angle+.8)*.047,sin(angle+.8)*.047,.53)
-		rod(spark,Vector3(0,0,-.12),barb,.031,frost)
-		rod(spark,barb,tail,.026,ember)
-		rod(spark,tail,Vector3(0,0,.8),.017,ember)
+func starbolt_projectile(charged := false) -> Node3D:
+	if bolt_surface == null:
+		var beam := SurfaceTool.new()
+		var glow := ShaderMaterial.new()
+		glow.shader = preload("res://code/starbolt.gdshader")
+		beam.begin(Mesh.PRIMITIVE_TRIANGLES)
+		beam.set_material(glow)
+		for strand in 4:
+			beam.set_uv2(Vector2(strand,0.))
+			var steps := 1 if strand<2 else 24
+			for i in steps:
+				for corner: Vector2 in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
+					var u := (i+corner.x)/steps
+					beam.set_uv(Vector2(u,corner.y))
+					beam.add_vertex(Vector3(u-.5,corner.y-.5,0.) if strand==0 else Vector3(0.,0.,u*1.82))
+		bolt_surface = beam.commit()
+		bolt_surface.custom_aabb = AABB(Vector3(-1.,-1.,-.1),Vector3(2.,2.,3.55))
+	var spark := MeshInstance3D.new()
+	spark.mesh = bolt_surface
+	spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spark.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	spark.set_instance_shader_parameter("charged",1. if charged else 0.)
+	add_child(spark)
+	flashes.append({"node":spark,"left":1.7,"max":1.7,"starbolt":true})
 	return spark
 
+func cinder_projectile() -> Node3D:
+	return starbolt_projectile(true)
+
 func cinder_impact(pos:Vector3) -> void:
-	var burst:Node3D = group(.19)
-	burst.position = pos
-	for i in 9:
-		var angle := i*2.399963
-		var ray := Vector3(cos(angle),.64*sin(1.6*i),sin(angle))
-		rod(burst,ray*.10,ray*(.49+.17*sin(i*3.2)),.037,Color("#d3e2e8") if i%3 else Color("#bc895a"))
+	bolt_impact(pos,null,true)
+
+func bolt_impact(pos:Vector3, projectile, charged:bool) -> void:
+	var travel:Vector3 = -projectile.basis.z if is_instance_valid(projectile) else Vector3.DOWN
+	preload("res://code/tidecall.gd").impact(self,pos,travel,charged)
+	contacts.strike(self,pos,travel,Contact.CINDER if charged else Contact.STAR,1.39 if charged else 1.04)
 
 func _toll_mark(pos: Vector3, radius: float, inner: float, life: float, impact: bool) -> MeshInstance3D:
 	if toll_surface == null:
@@ -179,19 +201,30 @@ func rod(parent,a:Vector3,b:Vector3,width:float,color:Color):
 func group(life:float):
 	var o=Node3D.new();add_child(o);flashes.append({"node":o,"left":life,"max":life});return o
 func chain_strike(start: Vector3, finish: Vector3, hop_index: int) -> void:
+	contacts.strike(self,finish,finish-start,Contact.STORM,1.20 if hop_index == 0 else .70)
 	var stroke := preload("res://code/chain_stroke.gd").new()
 	add_child(stroke)
 	stroke.setup(start, finish, hop_index, get_parent().world.camera)
 	flashes.append({"node":stroke,"left":INF,"chain_stroke":true})
 
 func arc(a:Vector3,b:Vector3,color:Color,width=.033):
-	var o=group(.19);var prev=a
+	# Only the narrow helper arcs use this limit. Movement effects, player
+	# casts and encounter telegraphs are never subject to it.
+	var companion:bool = width < .02
+	if companion:
+		var count := 0
+		for f in flashes:
+			if f.has("companion_arc"):count += 1
+		if count >= 3:return
+		color = color.darkened(.24)
+	var o=group(.12 if companion else .19);var prev=a
+	if companion:flashes.back()["companion_arc"] = true
 	var span=b-a;var lateral=Vector3(span.z,0,-span.x).normalized()
 	for i in range(1,11):
 		var u=i*.1;var spread=sin(u*PI)
 		var point=a.lerp(b,u)+Vector3.UP*spread*(.1+.25*sin(47*u))+lateral*sin(89*u)*spread*.22
 		rod(o,prev,point,width,color)
-		if i in [3,6]:rod(o,point,point+span*.07+Vector3.UP*.15+lateral*.28,width*.46,color)
+		if not companion and i in [3,6]:rod(o,point,point+span*.07+Vector3.UP*.15+lateral*.28,width*.46,color)
 		prev=point
 func ring(p:Vector3,radius:float,color:Color,life:float):
 	var o=group(life);o.position=p
@@ -202,6 +235,7 @@ func shard(parent,where:Vector3,height:float,radius:float,color:Color,tilt:float
 	var geo=CylinderMesh.new();geo.top_radius=0;geo.bottom_radius=radius;geo.height=height;geo.radial_segments=5;geo.rings=0
 	var obj=mesh(parent,geo,material(color,.78),where+Vector3.UP*height*.42);obj.rotation.z=tilt;return obj
 func frost(p:Vector3):
+	contacts.strike(self,p+Vector3.UP*.38,Vector3.DOWN,Contact.FROST,1.43,.05)
 	var ice := preload("res://code/frostbind_ice.gd").new()
 	ice.position = p
 	ice.rotation.y = fposmod(p.x*.81+p.z*.47+get_parent().clock*.37, TAU)
@@ -223,11 +257,11 @@ func warning(p:Vector3,aim:Vector3,kind:String,radius:float,life:float):
 		if kind=="bell":ring(p,radius*.48,Color("#d9c596"),life)
 	return o
 
-func boss_warning(p: Vector3, aim: Vector3, kind: String, radius: float, duration: float, back: float, reach: float) -> Node3D:
+func boss_warning(p: Vector3, aim: Vector3, kind: String, radius: float, duration: float, back: float, reach: float, island:=0.) -> Node3D:
 	var seal := preload("res://code/encounter_seal.gd").new()
 	add_child(seal)
-	seal.setup(p, aim, kind, radius, duration, back, reach)
-	var life := duration + (.96 if kind == "tide" else 0.) + .06
+	seal.setup(p, aim, kind, radius, duration, back, reach, island)
+	var life := duration + (preload("res://code/encounter_score.gd").TIDE_CROSSING if kind == "tide" else 0.) + .06
 	flashes.append({"node":seal, "left":life, "max":life})
 	return seal
 
@@ -242,11 +276,13 @@ func exhale(a:Vector3,aim:Vector3):
 		var u=(i+.5)/29.;var pos=a+aim*(1+u*18)+side*sin(i*9.41)*1.59;pos.y=.04
 		shard(o,pos,.2+absf(sin(i*3.82))*.7,.075,color,sin(i)*.56)
 func clear():
+	contacts.clear()
 	aurel = null
 	for v in flashes:
 		if is_instance_valid(v.node):v.node.free()
 	flashes.clear()
 func advance(dt:float):
+	contacts.advance(dt)
 	for i in range(flashes.size()-1,-1,-1):
 		var f=flashes[i];f.left-=dt
 		if not is_instance_valid(f.node):
@@ -266,7 +302,7 @@ func advance(dt:float):
 			f.left = 0.
 		if f.has("recoil") and f.node.advance(dt):
 			f.left = 0.
-		if f.has("star_impact") or f.has("floor_flash"):
+		if f.has("star_impact") or f.has("floor_flash") or f.has("starbolt") or f.has("tidecall"):
 			f.node.set_instance_shader_parameter("elapsed",clampf(1.-f.left/f.max,0.,1.))
 		if f.has("rime_lane"):
 			f.node.set_instance_shader_parameter("inhale",clampf(1.-f.left/f.max,0.,1.))

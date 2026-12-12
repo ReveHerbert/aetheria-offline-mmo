@@ -11,7 +11,7 @@ func _init(harness, viewport_input) -> void:
 	input = viewport_input
 
 func walk_to(point: Vector3) -> void:
-	input.click(game.world.camera.unproject_position(game.bound(point)),MOUSE_BUTTON_RIGHT)
+	input.click(game.world.camera.unproject_position(game.bound(point)))
 
 func snap(label: String) -> void:
 	game.target_plate.refresh()
@@ -338,7 +338,7 @@ func live() -> Dictionary:
 				if sample.answered_tolls==0:
 					sample["first_escape_m"] = outside
 					trial.check(outside>=4.2 and ring.counter_ready and ring.pos.distance_to(anchor)<.02,
-							"The live right-click escapes the first note and leaves the return armed")
+							"The live left-click escapes the first note and leaves the return armed")
 				walk_to(anchor+radial*1.7)
 				bell_state = "in"
 			elif ring.is_empty() and bell_state=="in":

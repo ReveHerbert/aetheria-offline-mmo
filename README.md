@@ -1,4 +1,31 @@
-# World of Wizard Gang
+# Stillwater 6.0 · Nocturne
+
+World of Wizard Gang is an offline Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
+
+## Build and play
+
+Open `native/project.godot` with Godot 4.7.2 and press F5. For a Windows build, install the matching Windows export templates and run the following command from the repository root in PowerShell.
+
+```powershell
+./native/Build-Windows.ps1 -Godot "C:/path/to/Godot_v4.7.2-stable_win64_console.exe"
+```
+
+Launch `Nocturne/Stillwater-6.0.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–6.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Nocturne.
+
+[English controls](Nocturne/PLAY.txt) · [Guide en français](Nocturne/LIRE-MOI.txt)
+
+## First encounter
+
+* Open the journal with **J**. Choose **Direct** for a single room with the boss and guards, or **Voyage** to cross two bridges first. The ten dungeons and eight raids keep separate best times for both routes.
+* Party members choose targets, heal and advance on their own. Watch an ally if you fall. Nearby companions can attempt one rescue per room.
+* **O** opens the arena lobby. Use **Shift+O** to enter a fight between three teams of two. **Y** and **Shift+Y** start Endless Tide for five or twenty.
+* **Esc** opens camera and soundtrack controls. There are 40 original location themes, with crossfades, and 75 spell cues. All Ogg files are included. To regenerate them, install Python 3.12 with numpy, scipy and soundfile and run the two scripts in `soundtrack/` from the repository root.
+* Run `./checks/Test-Nocturne.ps1 -Godot <editor-path>` on Windows to exercise the game with temporary profiles. Pass `-Full` for all eighteen encounters on both routes.
+
+---
+
+## Earlier releases and development notes
+
 
 World of Wizard Gang is an offline Windows action RPG. You begin in Lysmer as a level 80 Wizard. The harbor is home to twelve AI travelers and their mounts. Enter an expedition and four AI Wizards join you. Ten dungeons and eight raids are open from the start. In *The Last Constellation*, the party faces Vaelora alone through three phases.
 

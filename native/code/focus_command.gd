@@ -33,7 +33,8 @@ func update_command(game, editing:bool) -> void:
 	if _rail != remaining:
 		_rail = remaining
 		queue_redraw()
-	var reading := [selected_name,called_name,release,allowed,has_fighter,editing,game.rally.mode]
+	var binding: String = game.key_label(KEY_V) if game is Object and game.has_method("key_label") else "V"
+	var reading := [selected_name,called_name,release,allowed,has_fighter,editing,game.rally.mode,binding]
 	if reading == _reading: return
 	_reading = reading
 	disabled = not allowed or editing
@@ -44,24 +45,24 @@ func update_command(game, editing:bool) -> void:
 	if release:
 		caption = "Release focus"
 		state = "Party target · " + called_name
-		instruction = "Click or press V to release the party from this target."
+		instruction = "Click or press %s to release the party from this target." % binding
 	elif not called_name.is_empty():
 		caption = "Transfer focus"
 		state = "Party target · " + called_name
-		instruction = "Click or press V to move the order to %s for eight seconds." % selected_name
+		instruction = "Click or press %s to move the order to %s for eight seconds." % [binding,selected_name]
 	else:
 		caption = "Focus fire"
 		if selected_name.is_empty():
 			state = "No target selected"
-			instruction = "Select an enemy with Tab or a left click. Click this order or press V to direct the party's attacks for eight seconds."
+			instruction = "Select an enemy with Tab or right-click. Click this order or press %s to direct the party's attacks for eight seconds." % binding
 	if not has_fighter and not release:
 		state = "No companions standing"
 		instruction = "Revive a companion before calling a target."
 	if game.rally.mode == "preview":
 		state = "Rally order in progress"
-		instruction = "Place or cancel the rally standard before issuing another command."
-	details = {"title":"Focus fire","binding":"V","state":state,"ready":not disabled,"description":instruction}
-	accessibility_name = caption + " [V]"
+		instruction = "Place or cancel the rally beacon before issuing another command."
+	details = {"title":"Focus fire","binding":binding,"state":state,"ready":not disabled,"description":instruction}
+	accessibility_name = caption + " [%s]" % binding
 	accessibility_description = state + ". " + instruction
 	queue_redraw()
 
@@ -69,7 +70,7 @@ func _draw() -> void:
 	if caption.is_empty(): return
 	var active := not active_target.is_empty()
 	var verb := "Release" if caption == "Release focus" else "Transfer" if caption == "Transfer focus" else "Focus"
-	Stamp.draw(self,heading,body,"V",verb,SILVER if active else BRONZE,active)
+	Stamp.draw(self,heading,body,details.binding,verb,SILVER if active else BRONZE,active)
 	draw_texture_rect(INSIGNIA,Rect2(25,4,21,21),false,PEWTER if disabled else Color.WHITE)
 	if _rail > 0:
 		draw_line(Vector2(4,26),Vector2(4+_rail,26),SILVER,1.5)

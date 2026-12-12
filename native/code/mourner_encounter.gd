@@ -62,7 +62,7 @@ static func resolve(game, h: Dictionary) -> void:
 		return
 	pearl.fracture()
 	game.magic.return_resonance(pearl.global_position, h.e.node.global_position)
-	game.hit(h.e, FRACTURE_DAMAGE)
+	game.hit(h.e, FRACTURE_DAMAGE,false)
 	if h.e.hp <= 0.: return
 	h.e.mourner_stagger_until = game.clock + STAGGER
 	h.e.cast = STAGGER

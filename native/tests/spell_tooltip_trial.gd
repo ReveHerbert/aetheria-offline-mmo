@@ -203,9 +203,9 @@ func inspect_dismissal() -> void:
 	await input.settle()
 	hud.refresh(0.)
 	if not hover(0): return
-	game.chamber = 0
-	game.enter_room()
-	trial.check(is_hidden(), "Changing expedition chambers clears the previous card")
+	var next: int = game.next_expedition()
+	game.join(next)
+	trial.check(game.site == next and game.chamber == 0 and is_hidden(), "Entering the next instance clears the previous card")
 	hud.refresh(0.)
 	if not hover(0): return
 	game.city()
@@ -222,8 +222,8 @@ func run() -> Dictionary:
 	game.profile.focus = 3
 	combat.set_layout({})
 	hud.apply_combat_scale()
-	var vault = preload("res://tests/pearl_gaze_trial.gd").new(trial)
-	var boss: Dictionary = vault.enter_vault()
+	game.world.distance = 16.4
+	var boss: Dictionary = input.enter_glasswater()
 	game.telegraph(boss)
 	trial.step(63)
 	hud.refresh(0.)

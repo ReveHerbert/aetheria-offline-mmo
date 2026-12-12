@@ -84,6 +84,10 @@ func arrange() -> void:
 
 	var y := header_rule + 9
 	y += add_text(str(details.get("description", "")), Vector2(MARGIN, y), INNER_WIDTH, body_font, 17, SILVER)
+	var effects:=str(details.get("effects",""))
+	if not effects.is_empty():
+		y+=6.
+		y+=add_text(effects,Vector2(MARGIN,y),INNER_WIDTH,body_font,16,SEA)
 	chain_center_y = 0.0
 	if details.has("chain_count"):
 		y += 6
@@ -127,7 +131,7 @@ func shatter_reading(card: Dictionary, top: float) -> float:
 	var eligible := int(card.eligible)
 	var marked := int(card.marked)
 	var hits := int(card.hits)
-	var bonus := String.num(float(card.bonus),1).trim_suffix(".0")
+	var bonus := String.num(float(card.bonus),2).trim_suffix(".0")
 	var summary := "%d of %d %s" % [eligible,marked,"mark" if marked == 1 else "marks"]
 	var seconds := "%.1f s" % float(card.remaining)
 	var cue := ""

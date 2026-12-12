@@ -187,15 +187,24 @@ func edit_in_harbor() -> Dictionary:
 	trial.check(hud.page.is_empty() and game.town, "Escape from Settings returns to Lysmer")
 	return saved
 
-func edit_during_encounter(saved: Dictionary) -> void:
+func enter_glasswater() -> Dictionary:
 	game.join(1)
-	game.chamber = game.route().rooms.size() - 1
-	game.enter_room()
 	var boss: Dictionary = game.boss_actor()
+	# All four opponents are live from the first frame. Keep the pack
+	# present but isolate Velis's cast from other sources of damage.
+	trial.check(game.chamber == 0 and game.route().rooms.size() == 1 and game.enemies.size() == 4 and boss.get("velis", false),
+		"Glasswater opens directly on Velis and three creatures")
 	game.player.position = boss.node.position + Vector3(-2.2, 0, 1.8)
 	game.world.follow(game.player.position, 1., false)
-	boss.wait = 120.
+	for enemy in game.enemies: enemy.wait = 120.
 	for ally in game.companions: ally.wait = 120.
+	press_key(KEY_TAB)
+	trial.check(is_same(game.selected_enemy, boss) and not game.auto_attack,
+		"Tab locks Velis without firing while the pointer moves to the belt")
+	return boss
+
+func edit_during_encounter(saved: Dictionary) -> void:
+	var boss := enter_glasswater()
 	game.telegraph(boss)
 	game.hazards_step(1.05)
 	hud.refresh(0.)
@@ -218,7 +227,7 @@ func edit_during_encounter(saved: Dictionary) -> void:
 	trial.check(combat.region_rect("party").position.distance_to(original) > 100. and game.profile.hud_layout == saved,
 		"Restore Defaults previews the factory positions without saving")
 	press_key(KEY_2)
-	click(combat.get_global_transform_with_canvas() * Vector2(8., 8.), MOUSE_BUTTON_RIGHT)
+	click(combat.get_global_transform_with_canvas() * Vector2(8., 8.))
 	if game.is_physics_processing():
 		for tick in 5: await trial.get_tree().physics_frame
 	else:
@@ -255,6 +264,9 @@ func edit_during_encounter(saved: Dictionary) -> void:
 	trial.check(center(spell).distance_to(at) > 60., "The Frostbind button returns to its original position")
 
 func pause_menu(saved: Dictionary) -> void:
+	var stage = game.world.stage
+	var wizard = game.player
+	var boss: Dictionary = game.boss_actor()
 	press_key(KEY_ESCAPE)
 	await settle()
 	if hud.page != "pause":
@@ -275,9 +287,10 @@ func pause_menu(saved: Dictionary) -> void:
 	if hud.page != "pause": return
 	click_control(hud.modal, "ResumeGame")
 	await settle()
-	trial.check(hud.page.is_empty() and not game.town and game.site == 1 and game.chamber == 2,
-		"Clicking Resume returns the Wizard to Velis in the same chamber")
-	report["pause_resume"] = hud.page.is_empty()
+	var resumed: bool = hud.page.is_empty() and not game.town and game.site == 1 and game.chamber == 0 \
+		and is_same(stage, game.world.stage) and is_same(wizard, game.player) and is_same(boss, game.boss_actor())
+	trial.check(resumed, "Resume keeps the same Wizard, Velis and battlefield")
+	report["pause_resume"] = resumed
 
 func launch_persistence(read_back: bool) -> Dictionary:
 	var supplied_capture := false

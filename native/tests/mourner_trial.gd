@@ -15,7 +15,7 @@ func _init(harness, viewport_input) -> void:
 	combat = game.hud.fight_hud
 
 func click_ground(at: Vector3) -> void:
-	input.click(game.world.camera.unproject_position(at), MOUSE_BUTTON_RIGHT)
+	input.click(game.world.camera.unproject_position(at))
 
 func walk_to(at: Vector3) -> void:
 	click_ground(at)
@@ -268,10 +268,10 @@ func pick_mantle() -> void:
 		var pixel := camera.unproject_position(point)
 		if not trial.get_viewport().get_visible_rect().has_point(pixel): continue
 		if warden.first_visible_mesh(boss,pixel) != mantle or not is_same(game.pick_enemy(pixel),boss): continue
-		input.click(pixel)
+		input.click(pixel, MOUSE_BUTTON_RIGHT)
 		report.mantle_pick = is_same(game.selected_enemy,boss)
 		if report.mantle_pick: break
-	trial.check(report.mantle_pick,"Clicking an exposed triangle of the mantle selects the Mourner")
+	trial.check(report.mantle_pick,"Right-clicking an exposed triangle of the mantle selects the Mourner")
 
 func run() -> Dictionary:
 	var physics: bool = game.is_physics_processing()

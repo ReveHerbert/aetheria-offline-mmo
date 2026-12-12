@@ -10,7 +10,12 @@ var caption: Label
 var detail: Label
 var device: Label
 var fullscreen: OptionButton
+var presentation: Label
+var occlusion: Button
+var ao_detail: Label
 var tracing: Button
+var trace_detail: Label
+var boost: Label
 var presets: Array[Button] = []
 
 func setup(owner_hud) -> void:
@@ -18,9 +23,9 @@ func setup(owner_hud) -> void:
 	game = hud.game
 	name = "GraphicsMenu"
 	size_flags_vertical = SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 13)
+	add_theme_constant_override("separation", 12)
 	var banner := PanelContainer.new()
-	banner.custom_minimum_size.y = 91
+	banner.custom_minimum_size.y = 97
 	banner.clip_contents = true
 	banner.add_theme_stylebox_override("panel", hud.style(Color("#142028"), STEEL))
 	add_child(banner)
@@ -50,7 +55,7 @@ func setup(owner_hud) -> void:
 	var heading := VBoxContainer.new()
 	heading.add_theme_constant_override("separation", 0)
 	layers.add_child(heading)
-	heading.position = Vector2(18,9)
+	heading.position = Vector2(18,6)
 	heading.add_child(hud.label("Graphics",34,true,PAPER))
 	device = hud.label("",16,false,PEWTER)
 	heading.add_child(device)
@@ -67,7 +72,8 @@ func setup(owner_hud) -> void:
 		button.toggle_mode = true
 		button.button_group = group
 		button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-		button.custom_minimum_size = Vector2(115,37)
+		button.custom_minimum_size = Vector2(133,37)
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.add_theme_stylebox_override("pressed", hud.style(Color("#283e48"), Color("#b6b29d")))
 		choices.add_child(button)
 		presets.append(button)
@@ -90,13 +96,29 @@ func setup(owner_hud) -> void:
 	fullscreen = picker("DisplayMode",["Windowed","Fullscreen"])
 	fullscreen.item_selected.connect(change_display)
 	display.add_child(fullscreen)
-	var rays := row("Hardware ray tracing")
+	presentation = hud.label("",16,false,PEWTER)
+	display.add_child(presentation)
+	var ambient := row("Ambient occlusion")
+	occlusion = hud.button("",toggle_occlusion)
+	occlusion.name = "AmbientOcclusion"
+	occlusion.disabled = not game.graphics.forward_plus
+	occlusion.custom_minimum_size = Vector2(133,34)
+	occlusion.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ambient.add_child(occlusion)
+	ao_detail = hud.label("",16,false,PEWTER)
+	ambient.add_child(ao_detail)
+	var rays := row("Ray tracing")
 	tracing = hud.button("",toggle_tracing)
 	tracing.name = "TraceMode"
 	tracing.disabled = not game.world.rt_supported
-	tracing.custom_minimum_size = Vector2(115,34)
+	tracing.custom_minimum_size = Vector2(133,34)
+	tracing.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rays.add_child(tracing)
-	if tracing.disabled: rays.add_child(hud.label("Unavailable on this GPU",16,false,PEWTER))
+	trace_detail = hud.label("",16,false,PEWTER)
+	rays.add_child(trace_detail)
+	var latency := row("NVIDIA Reflex")
+	boost = hud.label("",17,false,PEWTER)
+	latency.add_child(boost)
 	rule()
 	var interface_row := row("Combat HUD")
 	var scale_picker := picker("CombatHudSize",["Compact   85%","Standard   100%","Large   115%"])
@@ -106,6 +128,7 @@ func setup(owner_hud) -> void:
 	interface_row.add_child(hud.layout_button())
 	refresh()
 	get_viewport().size_changed.connect(refresh)
+	game.world.raytracing_changed.connect(refresh)
 
 func row(title: String) -> HBoxContainer:
 	var line := HBoxContainer.new()
@@ -138,6 +161,9 @@ func choose(mode: String) -> void:
 
 func toggle_tracing() -> void:
 	game.toggle_rt()
+
+func toggle_occlusion() -> void:
+	game.graphics.toggle_occlusion()
 	refresh()
 
 func change_display(index: int) -> void:
@@ -152,9 +178,27 @@ func refresh() -> void:
 	var chosen: String = game.profile.graphics_mode
 	for i in presets.size(): presets[i].set_pressed_no_signal(game.graphics.MODES[i] == chosen)
 	var level: String = game.graphics.active.capitalize()
-	caption.text = "%s   ·   %d px shadows" % [level, game.graphics.shadow_size]
-	detail.text = ("Screen-space reflections and ambient occlusion." if game.graphics.active == "high"
-			else "Sky reflections and distance fog.")
-	if chosen == "auto": detail.text += " Selected at startup from available system memory."
+	var view := get_viewport()
+	var aa := "FXAA"
+	if view.msaa_3d == Viewport.MSAA_2X: aa = "2× MSAA"
+	if view.msaa_3d == Viewport.MSAA_4X: aa = "4× MSAA"
+	var filtering := 1 << int(view.anisotropic_filtering_level)
+	caption.text = "%s   ·   %d px shadows   ·   %s   ·   %d× anisotropic" % [level, game.graphics.shadow_size, aa, filtering]
+	var env: Environment = game.world.environment_node.environment
+	detail.text = "Screen-space reflections" if env.ssr_enabled else "Sky reflections"
+	if game.world.raytracing_active(): detail.text = "Ray-traced reflections"
+	detail.text += "   ·   Native resolution"
+	if chosen == "auto": detail.text += "   ·   Selected at startup"
 	fullscreen.select(1 if get_window().mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN] else 0)
-	tracing.text = "On" if game.world.raytracing_active() else "Off"
+	presentation.text = "V-Sync on" if DisplayServer.window_get_vsync_mode() == DisplayServer.VSYNC_ENABLED else "V-Sync off"
+	if game.graphics.triple_buffer_requested(): presentation.text += "   ·   Triple buffering requested"
+	occlusion.text = "On" if env.ssao_enabled else "Off"
+	ao_detail.text = "Contact shadows in creases and underfoot"
+	if occlusion.disabled: ao_detail.text = "Requires Forward+ rendering"
+	tracing.text = "Starting…" if game.world.raytracing_requested() else "Off"
+	if game.world.raytracing_active(): tracing.text = "On"
+	trace_detail.text = "Hardware reflections   ·   Experimental"
+	if tracing.disabled: trace_detail.text = "Requires a compatible Vulkan GPU and driver"
+	elif not game.world.rt_error.is_empty(): trace_detail.text = "Reflections reverted to the selected preset"
+	tracing.tooltip_text = game.world.rt_error
+	boost.text = "On + Boost" if game.graphics.boost_active() else "Unavailable in this build or on this device"

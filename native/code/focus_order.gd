@@ -4,7 +4,7 @@ signal changed
 
 const DURATION := 8.0
 const ATTACK_RANGE := 14.0
-const SELECT_HINT := "Select an enemy with Tab or left-click."
+const SELECT_HINT := "Select an enemy with Tab or right-click."
 
 var target: Dictionary = {}
 var remaining := 0.0
@@ -63,7 +63,7 @@ func advance(game, delta: float) -> void:
 func companion_target(game, ally: Dictionary) -> Dictionary:
 	var position: Vector3 = ally.node.position
 	if target.is_empty():
-		return game.nearest(position, game.enemies)
+		return preload("res://code/crew_tactics.gd").select(game,ally)
 	if position.distance_squared_to(target.node.position) < ATTACK_RANGE * ATTACK_RANGE:
 		return target
 	# Work from the current formation when another enemy can already be hit.

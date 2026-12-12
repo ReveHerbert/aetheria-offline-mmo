@@ -56,16 +56,16 @@ func selection_and_strikes() -> void:
 	var wyrm: Dictionary = game.enemies[2]
 	trial.check(game.selected_enemy.is_empty() and order.target.is_empty(),"A fresh pack starts without a target or party order")
 	input.press_key(KEY_V)
-	trial.check(order.target.is_empty() and game.hud.notice_clock > 0. and game.hud.notice_label.text == "Select an enemy with Tab or left-click.",
+	trial.check(order.target.is_empty() and game.hud.notice_clock > 0. and game.hud.notice_label.text == "Select an enemy with Tab or right-click.",
 			"V with no target explains how to issue an order")
 	input.press_key(KEY_TAB)
 	trial.check(is_same(game.selected_enemy,drake),"The first physical Tab selects the Obsidian Drake")
 	game.hud.refresh(0.)
-	trial.check(game.hud.notice_label.text != "Select an enemy with Tab or left-click.","Selecting a creature dismisses only the obsolete target hint")
+	trial.check(game.hud.notice_label.text != "Select an enemy with Tab or right-click.","Selecting a creature dismisses only the obsolete target hint")
 	input.press_key(KEY_V)
 	echo_v()
 	game.hud.refresh(0.)
-	trial.check(game.hud.notice_label.text != "Select an enemy with Tab or left-click.",
+	trial.check(game.hud.notice_label.text != "Select an enemy with Tab or right-click.",
 			"The selection hint disappears once the Wizard has called a valid target")
 	trial.check(is_same(order.target,drake) and is_equal_approx(order.remaining,8.),
 			"A physical V calls the selected drake for eight seconds and ignores repeat")
@@ -176,7 +176,7 @@ func mouse_orders() -> void:
 	input.click(plates.order_face.panel_rect.get_center())
 	plates.refresh()
 	var reselected: bool = is_same(game.selected_enemy,drake) and is_same(order.target,drake) and not plates.order_face.visible \
-			and is_equal_approx(order.remaining,before) and game.bolts.is_empty() and not game.input_mouse \
+			and is_equal_approx(order.remaining,before) and game.bolts.is_empty() and not game.auto_attack \
 			and game.cooldowns[1] == cooldown and game.mana == mana
 	trial.check(reselected,
 			"Clicking the compact plate reselects its creature without recasting, reissuing or consuming a spell")

@@ -1,27 +1,29 @@
 extends Control
+const Enamel=preload("res://code/mariner_ui.gd")
+const Balance=preload("res://code/battle_scale.gd")
 
 const VitalGlobe = preload("res://code/vital_globe.gd")
 const PartyFrames = preload("res://code/party_frames.gd")
+const Schools = preload("res://code/wizard_schools.gd")
 const EncounterStrip = preload("res://code/encounter_strip.gd")
-const WIZARD_ICONS = preload("res://art/wizard_spells.png")
-const UTILITY_ICONS = preload("res://art/grimoire.webp")
-const IVORY = Color("#e5decf")
-const SILVER = Color("#a5b4b8")
+const SpellArt=preload("res://code/spell_art.gd")
+const IVORY = Enamel.IVORY
+const SILVER = Enamel.SILVER
 const PEWTER = Color("#626d6e")
-const BRASS = Color("#a18a62")
-const SHADE = Color("#070c11")
+const BRASS = Enamel.BRASS
+const SHADE = Enamel.INK
 const REGIONS = ["party", "boss", "objective", "belt"]
 const BELT_SIZE = Vector2(666,131)
-const BINDINGS = ["1", "2", "3", "4", "5", "Space", "H"]
+const BINDINGS = ["1", "2", "3", "4", "5", "6", "H"]
 const FOCUS_SLOTS = [0, 3, 2, 1]
 const DESCRIPTIONS = [
-	"Hit one enemy for 31 damage and recover %d mana on impact. Hold 1 to keep casting.",
-	"Hit enemies around your target for 47 damage. Freeze them briefly and mark them for 3.5 s.",
-	"Call down a star for 106 area damage. It consumes Frostbind marks to deal %s damage on impact.",
-	"Strike your target for 76 damage. Lightning then jumps to the nearest unstruck enemy, hitting up to %d targets. Each jump deals 15%% less damage.",
-	"Aurel sweeps a line of frost through your selected enemy, dealing %d damage to each enemy in its path once. With no target, press 5 to aim at the cursor or click this spell to aim at the nearest enemy. Party damage rebuilds charge.",
-	"Dash in your direction of travel. You are immune to damage for 0.52 s.",
-	"Drink a tonic to restore up to 160 health. You start each expedition with two tonics.",
+	"Hit one enemy for %s damage and recover %d mana on impact. Hold 1 to keep casting.",
+	"Hit enemies around your target for %s damage. Freeze them briefly and mark them for 3.5 s.",
+	"Call down a star for %s area damage. It consumes Frostbind marks to deal %s damage on impact.",
+	"Strike your target for %s damage. Lightning then jumps to the nearest unstruck enemy, hitting up to %d targets. Each jump deals 15%% less damage.",
+	"Aurel sweeps a line of frost through your selected enemy, dealing %s damage to each enemy in its path once. With no target, press 5 to aim at the cursor or click this spell to aim at the nearest enemy. Party damage rebuilds charge.",
+	"Space or 6 dashes with 0.52 s of immunity. Press Space again during cooldown to jump.",
+	"Drink a tonic to restore up to 1600 health. You start each expedition with two tonics.",
 ]
 
 var game
@@ -31,6 +33,8 @@ var globes = []
 var spells = []
 var party_frames = PartyFrames.new()
 var belt = Control.new()
+var barrier_notice := Label.new()
+var _barriers := {}
 var layout_positions: Dictionary = {}
 var layout_preview := false
 var boss = {}
@@ -46,8 +50,12 @@ var bell_card: Dictionary = {}
 var rime_card: Dictionary = {}
 var watchfire_card: Dictionary = {}
 var starfall_card: Dictionary = {}
+var burst_targets := 0
 var tooltip_focus = -1
+var tooltip_school := -1
 var spell_facts: Array[Dictionary] = []
+var spell_costs := PackedInt32Array()
+var spell_durations := PackedFloat64Array()
 
 func default_region_rect(id: String) -> Rect2:
 	match id:
@@ -129,6 +137,18 @@ func setup(realm, heading: Font, body: Font):
 		add_to_belt(globe, Rect2(-333 if i == 0 else 207, -131, 126, 126))
 		globe.configure(i == 1)
 		globes.append(globe)
+	barrier_notice.name = "LegendaryAbsorb"
+	barrier_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	barrier_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	barrier_notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	barrier_notice.add_theme_font_override("font",body_font)
+	barrier_notice.add_theme_font_size_override("font_size",15)
+	barrier_notice.add_theme_color_override("font_color",Color("#ffdd9b"))
+	barrier_notice.add_theme_color_override("font_outline_color",SHADE)
+	barrier_notice.add_theme_constant_override("outline_size",3)
+	barrier_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	barrier_notice.hide()
+	add_to_belt(barrier_notice,Rect2(-201,-121,402,24))
 	for i in 7:
 		var cell = SpellKey.new()
 		var primary = i < 5
@@ -139,16 +159,6 @@ func setup(realm, heading: Font, body: Font):
 		cell.figures = body_font
 		cell.binding = BINDINGS[i]
 		cell.primary = primary
-		if primary:
-			# Source rectangles exclude the atlas gutters and black letterbox.
-			cell.art = WIZARD_ICONS
-			cell.region = Rect2(31.+i*426.9,155.,401.,402.)
-		else:
-			var w = UTILITY_ICONS.get_width() / 4.
-			var h = UTILITY_ICONS.get_height() / 2.
-			var id = 4 if i == 5 else 6
-			cell.art = UTILITY_ICONS
-			cell.region = Rect2((id%4)*w, floori(id/4.)*h, w, h)
 		cell.focus_mode = Control.FOCUS_NONE
 		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		cell.pressed.connect(game.cast.bind(i+1,true))
@@ -164,30 +174,111 @@ func set_layout_preview(on: bool) -> void:
 		globe.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_PASS
 	refresh()
 
+func _damage(raw:float,boss_hit:=false)->float:
+	return Balance.personal_damage(raw,game.season.power(),boss_hit)
+
+func _value(number:float)->String:
+	return String.num(number,2).trim_suffix(".0")
+
+func _hit_pair(label:String,raw:float)->String:
+	return "%s   %s    ·    Boss   %s"%[label,_value(_damage(raw)),_value(_damage(raw,true))]
+
+func _mend(raw:float)->String:
+	return _value(game.schools.personal_healing(raw))
+
+func _healing_line(slot:int)->String:
+	var path:int=game.profile.healing_path
+	var base:float=game.schools.paths.PVE_PULSES[slot]
+	var label:="Group heal each" if slot>=3 else "Heal"
+	match path:
+		1:return "%s   %s + 4 × %s"%[label,_mend(base*.55),_mend(base*.149)]
+		2:return "%s   %s    ·    Below half   %s"%[label,_mend(base*.925),_mend(base*1.33)]
+		3:return "%s   %s    ·    Echo   %s"%[label,_mend(base*.87),_mend(base*(.64 if slot>=3 else .46))]
+		4:return "%s   %s    ·    Each bud   %s"%[label,_mend(base*.81),_mend(15.)]
+		5:return "%s   %s    ·    Ebb   %s"%[label,_mend(base*.72),_mend(base*.39)]
+	return "" if slot==4 else label+"   "+_mend(base)
+
+func _spell_numbers(slot:int,aspect:int)->String:
+	if slot>5:return ""
+	var kind:=tooltip_school
+	var arcane:=kind==Schools.ARCANE and aspect==0
+	var raw:float=[0.,31.,47.,game.FallingStar.BASE_DAMAGE,76.,game.AurelFlight.DAMAGE][slot] if arcane else Schools.base_hit(kind,aspect,slot)
+	var lines:=PackedStringArray()
+	if raw>0.:
+		lines.append("Boss damage   "+_value(_damage(raw,true)) if arcane else _hit_pair("Damage",raw))
+		if slot==1 and kind==0:lines.append(_hit_pair("Second hit",5.))
+		if slot==1 and kind==1:lines.append(_hit_pair("Chilled",raw+(16. if aspect==1 else 9.)))
+		if slot==3 and Schools.RESONANCE.has(kind):lines.append(_hit_pair("Marked",raw*game.schools.burst_multiplier()))
+		if slot==5 and aspect==3:lines.append(_hit_pair("Marked",raw*1.65))
+		if slot==2 and aspect==2:lines.append(_hit_pair("4 pulses of",30.))
+		if slot==4 and aspect==3:lines.append("%d targets    ·    10%% less per jump"%game.chain_target_limit())
+	if kind==Schools.HEALER:
+		var line:=_healing_line(slot)
+		if not line.is_empty():lines.append(line)
+	if slot==4 and kind==1:
+		if aspect==1:lines.append("Heal   "+_mend(56. if game.profile.focus==1 else 38.))
+		else:lines.append("%d%% less damage for 3.8 s"%roundi(100.*(1.-Schools.SOLO_WARD)))
+	if slot==4 and aspect==2:lines.append("Heal each   6 × %s    ·    %d m"%[_mend(6.),8 if game.profile.focus==1 else 6])
+	if slot==3 and aspect==2:lines.append("Heal   %s–%s for 1–4 roots"%[_mend(29.),_mend(56.)])
+	if slot==4 and (aspect in [1,2] or kind in [4,Schools.HEALER]) or slot==5 and kind==4:
+		var duration:="3.8" if aspect==1 else "6" if aspect==2 else "3"
+		lines.append("%d%% less party damage for %s s"%[roundi(100.*(1.-Schools.PARTY_WARD)),duration])
+	return "\n".join(lines)
+
 func refresh_tooltips():
 	tooltip_focus = game.profile.focus
+	tooltip_school = game.profile.get("school",Schools.ARCANE)
+	party_frames.school_title = game.schools.title(tooltip_school)
+	party_frames.school_color = Schools.COLORS[tooltip_school]
+	party_frames.direct_heal = game.schools.book(Schools.HEALER)[1].title
 	var attuned_slot: int = FOCUS_SLOTS[tooltip_focus]
+	var damage_scale:=_damage(1.)
+	var aspect:int=game.schools.aspect_for(tooltip_school)
 	spell_facts.clear()
+	spell_costs.clear()
+	spell_durations.clear()
 	for i in spells.size():
+		var title: String = game.SPELLS[i]
 		var description: String = DESCRIPTIONS[i]
-		var cost := "%d mana" % game.SPELL_COSTS[i+1]
-		match i:
-			0: description = description % (5 if i == attuned_slot else 3)
-			2: description = description % ("2.5×" if i == attuned_slot else "double")
-			3: description = description % (5 if i == attuned_slot else 3)
-			4:
-				cost = "100% charge"
-				description = description % game.AurelFlight.DAMAGE
-			6: cost = "1 tonic"
+		var mana: int = game.SPELL_COSTS[i+1]
+		var duration: float = game.SPELL_COOLDOWNS[i+1]
 		var focus := ""
-		if i == attuned_slot:
-			focus = "%s · %s" % [game.FOCI[tooltip_focus], game.FOCUS_EFFECT[tooltip_focus]]
-		var recharge := str(game.SPELL_COOLDOWNS[i+1]).trim_suffix(".0") + " s"
+		var specialized:bool = i < 5 and (tooltip_school != Schools.ARCANE or game.schools.aspect_for(tooltip_school)!=0)
+		if specialized:
+			var spell: Dictionary = game.schools.book(tooltip_school)[i]
+			title = spell.title
+			description = spell.text
+			if i==attuned_slot and game.schools.aspect_for(tooltip_school):
+				focus="%s · %s"%[game.FOCI[tooltip_focus],game.schools.focus_text(tooltip_focus)]
+			if i == 2 and Schools.RESONANCE.has(tooltip_school) and game.schools.aspect_for(tooltip_school)==0:
+				var keys := "1, 2 or 4" if tooltip_school == 5 else "2 or 4"
+				description = "Use %s to mark foes for %.1f s. Consume marks for %s damage." % [keys, Schools.RESONANCE_TIME, game.schools.burst_label()]
+			mana = spell.cost
+			if i!=4:duration = spell.cd
+		else:
+			match i:
+				0,3: description = description % [_value((31. if i==0 else 76.)*damage_scale),5 if i == attuned_slot else 3]
+				1: description = description % _value(47.*damage_scale)
+				2: description = description % [_value(game.FallingStar.BASE_DAMAGE*damage_scale),"2.5×" if i == attuned_slot else "double"]
+				4: description = description % _value(game.AurelFlight.DAMAGE*damage_scale)
+			if i == attuned_slot:
+				focus = "%s · %s" % [game.FOCI[tooltip_focus], game.FOCUS_EFFECT[tooltip_focus]]
+		spell_costs.append(mana)
+		spell_durations.append(duration)
+		spells[i].art=SpellArt.icon(tooltip_school,i+1,game.profile.healing_path,game.schools.aspect_for(tooltip_school))
+		spells[i].region=Rect2(Vector2.ZERO,spells[i].art.get_size())
+		spells[i].set_school_tint(Schools.COLORS[tooltip_school] if specialized else Color.WHITE)
+		spells[i].queue_redraw()
+		var cost := "100% charge" if i == 4 else "1 tonic" if i == 6 else "%d mana" % mana
+		var recharge := str(duration).trim_suffix(".0") + " s"
+		var effects:=_spell_numbers(i+1,aspect)
 		spell_facts.append({
-			"title":game.SPELLS[i], "binding":BINDINGS[i], "description":description,
-			"cost":cost, "recharge":recharge, "focus":focus,
+			"title":title, "binding":BINDINGS[i], "description":description,
+			"cost":cost, "recharge":recharge, "focus":focus,"effects":effects,
 		})
-		var details := PackedStringArray(["%s  [%s]" % [game.SPELLS[i], BINDINGS[i]], description, cost])
+		var details := PackedStringArray(["%s  [%s]" % [title, BINDINGS[i]], description])
+		if not effects.is_empty():details.append(effects)
+		details.append(cost)
 		if not focus.is_empty():
 			details.append(focus)
 		spells[i].tooltip_text = "\n".join(details)
@@ -197,7 +288,7 @@ func refresh_tooltips():
 func spell_detail(slot: int) -> Dictionary:
 	if slot < 0 or slot >= spells.size():
 		return {}
-	if tooltip_focus != game.profile.focus:
+	if tooltip_focus != game.profile.focus or tooltip_school != game.profile.get("school",Schools.ARCANE):
 		refresh_tooltips()
 	var detail := spell_facts[slot].duplicate()
 	var blocker := cast_blocker(slot)
@@ -208,25 +299,36 @@ func spell_detail(slot: int) -> Dictionary:
 	if slot == 6 and blocker != "No tonics left":
 		state += " · %d %s left" % [game.potions, "tonic" if game.potions == 1 else "tonics"]
 	detail.state = state
+	if slot == 3 and tooltip_school == Schools.ARCANE and not rime_card.is_empty():
+		match rime_card.state:
+			"breath":
+				if active_tell.get("rime_eligible", false):
+					detail.description += " Leaving the breath lane before impact exposes Vaelora’s Rimeheart."
+			"open":
+				detail.description += " Hitting Vaelora’s exposed Rimeheart deals %d extra damage and grants %d %s charge." % [_rime_bonus(), game.RIME_CHARGE, spell_facts[4].title]
+	if slot == 0 and not watchfire_card.is_empty():
+		if watchfire_card.state == "charged":
+			if blocker.is_empty():detail.state = "Cinderbolt ready"
+			detail.description += " Cast within %.1f s to empower the hit." % (ceilf(watchfire_card.seconds*10.)/10.)
+			detail.effects+="\n"+_hit_pair("Bonus",game.watchfire.BONUS_DAMAGE)
+		else:
+			detail.description += " Shelter at the lit watchfire when Whiteout lands to empower %s."%detail.title
+	if (tooltip_school != Schools.ARCANE or game.schools.aspect_for(tooltip_school)!=0):
+		if slot == 2 and burst_targets > 0 and Schools.RESONANCE.has(tooltip_school):
+			detail.state += " · %d marked in range" % burst_targets
+		return detail
 	if slot == 2 and not starfall_card.is_empty():
 		# Quantize the card timer so the tooltip only reshapes when a displayed
 		# value changes. Round a casting window down and an arrival time up.
 		var tenths := maxf(0.,float(starfall_card.remaining))*10.
 		detail.starfall = {"state":starfall_card.state,"eligible":starfall_card.eligible,
-			"marked":starfall_card.marked,"hits":starfall_card.hits,"bonus":starfall_card.bonus,
+			"marked":starfall_card.marked,"hits":starfall_card.hits,"bonus":_damage(starfall_card.bonus),
 			"descent":game.FALLING_STAR_FLIGHT,
 			"remaining":(ceilf(tenths) if starfall_card.state == "flight" else floorf(tenths))/10.,
 			"reason":starfall_card.get("reason","")}
 	if slot == 3 and not game.town:
 		detail.chain_limit = game.chain_target_limit()
 		detail.chain_count = game.chain_target_count(game.selected_enemy)
-	if slot == 0 and not watchfire_card.is_empty():
-		if watchfire_card.state == "charged":
-			if blocker.is_empty():
-				detail.state = "Cinderbolt ready"
-			detail.description += " Cast within %.1f s to deal %d extra damage on impact." % [ceilf(watchfire_card.seconds*10.)/10., game.watchfire.BONUS_DAMAGE]
-		else:
-			detail.description += " Shelter at the lit watchfire when Whiteout lands to empower Starbolt."
 	if boss.get("velis", false):
 		if slot == 1 and active_tell.get("kind", "") == "pearl_gaze":
 			if active_tell.open:
@@ -235,26 +337,39 @@ func spell_detail(slot: int) -> Dictionary:
 				detail.description += " Wait for the iris to open to interrupt Pearl Gaze."
 		if slot == 2 and boss.get("exposed_until", 0.) > game.clock and boss.get("mark", 0.) > 0.:
 			detail.description += " Shattering the mark on the exposed iris deals 50% more damage."
-	if slot == 3 and not rime_card.is_empty():
-		match rime_card.state:
-			"breath":
-				if active_tell.get("rime_eligible", false):
-					detail.description += " Leaving the breath lane before impact exposes Vaelora’s Rimeheart."
-			"open":
-				detail.description += " Hitting Vaelora’s exposed Rimeheart deals %d extra damage and grants %d Dragonsong charge." % [game.RIME_DAMAGE, game.RIME_CHARGE]
 	return detail
 
 func cast_blocker(slot: int, preview_layout := false) -> String:
 	return game.spell_blocker(slot+1,preview_layout)
 
+func refresh_barriers() -> void:
+	# Keep party bars and their healing predictions clear. Only show
+	# remaining absorption while a legendary barrier is actually present.
+	var amounts := {}
+	var powers = game.get("powers")
+	if powers!=null and not game.town and not layout_preview:
+		for slot in range(-1,game.companions.size()):
+			var amount := ceili(powers.barrier(slot))
+			if amount>0: amounts[slot] = amount
+	if amounts==_barriers: return
+	_barriers = amounts
+	barrier_notice.visible = not amounts.is_empty()
+	var names := PackedStringArray()
+	for slot in amounts:
+		var target: String = "You" if slot<0 else game.companions[slot].tag
+		names.append("%s %d" % [target,amounts[slot]])
+	barrier_notice.text = "Absorb     "+"   ·   ".join(names) if not names.is_empty() else ""
+
 func refresh():
+	if tooltip_focus != game.profile.focus or tooltip_school != game.profile.get("school",Schools.ARCANE):
+		refresh_tooltips()
 	party_frames.refresh()
-	if tooltip_focus!=game.profile.focus:refresh_tooltips()
+	refresh_barriers()
 	var harbor_sample: bool = layout_preview and game.town
-	globes[0].set_value(256. if harbor_sample else game.hp, 320.)
+	globes[0].set_value(game.armour*.8 if harbor_sample else game.hp, game.armour)
 	globes[1].set_value(74. if harbor_sample else game.mana, 100.)
 	for i in spells.size():
-		var locked = game.mana < game.SPELL_COSTS[i+1]
+		var locked = game.mana < spell_costs[i]
 		var cooldown: float = game.cooldowns[i+1]
 		var charge = -1
 		var count = -1
@@ -263,13 +378,13 @@ func refresh():
 			locked = charge < 100
 		if i == 6:
 			count = game.potions
-			locked = count <= 0 or game.hp >= 320.
+			locked = count <= 0 or game.hp >= game.armour
 		if harbor_sample:
 			cooldown = 1.6 if i == 3 else 0.
 			charge = 71 if i == 4 else -1
 			count = 2 if i == 6 else -1
 			locked = i == 4
-		spells[i].update_state(cooldown, game.SPELL_COOLDOWNS[i+1], locked, charge, count)
+		spells[i].update_state(cooldown, spell_durations[i], locked, charge, count)
 	boss = game.boss_actor()
 	active_tell = {}
 	if not boss.is_empty() and boss.cast > 0.:
@@ -278,14 +393,16 @@ func refresh():
 				active_tell = hazard
 				break
 	if layout_preview and boss.is_empty():
-		boss = {"tag":game.routes[1].rooms.back().name,"hp":708.,"max_hp":935.,"phase":0,"velis":true}
+		boss = {"tag":game.routes[1].rooms.back().name,"hp":708.*Balance.ARMOUR,"max_hp":935.*Balance.ARMOUR,"phase":0,"velis":true}
 		active_tell = {"kind":"pearl_gaze","open":true,"left":1.2}
 	var open_eye: bool = active_tell.get("kind","")=="pearl_gaze" and active_tell.get("open",false)
-	var can_break: bool = open_eye and (harbor_sample or (game.cooldowns[2]<=0. and game.mana>=game.SPELL_COSTS[2]))
+	var can_break: bool = open_eye and tooltip_school != Schools.HEALER and (harbor_sample or (game.cooldowns[2]<=0. and game.mana>=spell_costs[1]))
 	bell_card = bell_cue()
 	spells[1].set_opportunity(can_break or bell_card.get("spell",0)==2)
-	starfall_card = game.starfall_reading()
-	spells[2].set_opportunity(bell_card.get("spell",0)==3 or starfall_card.get("state","")=="ready")
+	starfall_card = game.starfall_reading() if tooltip_school == Schools.ARCANE and game.schools.aspect_for(tooltip_school)==0 else {}
+	burst_targets = game.schools.burst_count()
+	var burst_ready: bool = burst_targets > 0 and game.spell_blocker(3).is_empty()
+	spells[2].set_opportunity(burst_ready or bell_card.get("spell",0)==3 or starfall_card.get("state","")=="ready")
 	spells[2].set_starfall(starfall_card.get("state",&""),starfall_card.get("eligible",0))
 	rime_card = rime_cue()
 	spells[3].set_opportunity(rime_card.get("actionable", false))
@@ -332,20 +449,47 @@ func watchfire_cue() -> Dictionary:
 				"seconds":fire.remaining, "progress":clampf(1. - fire.remaining/fire.CAST_TIME, 0., 1.), "actionable":false}
 	if fire.charge_left > 0.:
 		var blocker := cast_blocker(0, layout_preview)
-		return {"state":"charged", "title":"Cinderbolt", "hint":"[1] Cast Starbolt" if blocker.is_empty() else blocker,
+		return {"state":"charged", "title":"Cinderbolt", "hint":"[1] Cast "+spell_facts[0].title if blocker.is_empty() else blocker,
 				"seconds":fire.charge_left, "progress":clampf(fire.charge_left/fire.CHARGE_TIME, 0., 1.), "actionable":blocker.is_empty()}
 	return {}
+
+func _rime_bonus() -> int:
+	return roundi(_damage(game.RIME_DAMAGE,true))
+
+func _rime_blocker(seconds: float, instant: bool) -> String:
+	var reason := cast_blocker(3, layout_preview)
+	if not reason.is_empty(): return reason
+	# Both spells start on the regular target. Only Chain Lightning
+	# waits for a physics tick between hits. Reassess as the pack moves.
+	var foe: Dictionary = game.spell_target(4, game.selected_enemy)
+	var seen := []
+	var limit: int = game.chain_target_limit()
+	var hz := float(Engine.physics_ticks_per_second)
+	while not foe.is_empty():
+		if is_same(foe, boss): return ""
+		seen.append(foe.node)
+		if seen.size() >= limit: break
+		if not instant and ceilf(seen.size() * game.CHAIN_JUMP_DELAY * hz) / hz >= seconds: break
+		foe = game.nearest(foe.node.position, game.enemies, game.CHAIN_REACH, seen)
+	return "Target Vaelora"
 
 func rime_cue() -> Dictionary:
 	if not boss.get("vaelora", false):
 		return {}
 	var seconds: float = boss.get("rime_grounded_until", 0.) - game.clock
 	if seconds > 0.:
-		return {"state":"grounded", "title":"Rimeheart grounded", "hint":"+%d lightning damage" % game.RIME_DAMAGE,
+		return {"state":"grounded", "title":"Rimeheart grounded", "hint":"+%d %s damage" % [_rime_bonus(), "astral" if game.schools.aspect_for(tooltip_school)==3 else "lightning"] if tooltip_school == Schools.ARCANE else "Rimeheart struck",
 				"seconds":seconds, "progress":1.0, "actionable":false}
 	seconds = boss.get("rime_open_until", 0.) - game.clock
 	if seconds > 0.:
-		var blocker := cast_blocker(3, layout_preview)
+		if game.schools.aspect_for(tooltip_school)==3:
+			var ready:=_rime_blocker(seconds,true)
+			return {"state":"open","title":"Rimeheart exposed","hint":"[4] Astral Conjunction" if ready.is_empty() else ready,
+					"seconds":seconds,"progress":clampf(seconds/game.RIME_OPEN_TIME,0.,1.),"actionable":ready.is_empty()}
+		if tooltip_school != Schools.ARCANE:
+			return {"state":"open", "title":"Rimeheart exposed", "hint":"Breath has passed",
+					"seconds":seconds, "progress":clampf(seconds/game.RIME_OPEN_TIME, 0., 1.), "actionable":false}
+		var blocker := _rime_blocker(seconds,false)
 		return {"state":"open", "title":"Rimeheart exposed", "hint":"[4] Chain Lightning" if blocker.is_empty() else blocker,
 				"seconds":seconds, "progress":clampf(seconds/game.RIME_OPEN_TIME, 0., 1.), "actionable":blocker.is_empty()}
 	if active_tell.get("kind", "") == "breath":
@@ -360,7 +504,7 @@ func bell_cue() -> Dictionary:
 	if exposure > 0.:
 		var hint := "Shell exposed"
 		var spell := 0
-		if exposure > game.FALLING_STAR_FLIGHT:
+		if tooltip_school == Schools.ARCANE and game.schools.aspect_for(tooltip_school)==0 and exposure > game.FALLING_STAR_FLIGHT:
 			if boss.mark > game.FALLING_STAR_FLIGHT and cast_blocker(2).is_empty():
 				hint = "[3] Shatter the exposed shell"
 				spell = 3
@@ -382,7 +526,7 @@ func bell_cue() -> Dictionary:
 			"hint":hint, "seconds":active_tell.left, "progress":1.-active_tell.left/active_tell.max, "actionable":false}
 
 func lettering(font: Font, pos: Vector2, width: float, caption: String, height: int, color: Color, align=HORIZONTAL_ALIGNMENT_LEFT):
-	draw_string_outline(font, pos, caption, align, width, height, 3, Color("#080d11e8"))
+	draw_string_outline(font, pos, caption, align, width, height, 2, Color("#070d12eb"))
 	draw_string(font, pos, caption, align, width, height, color)
 
 func rhomb(center: Vector2, half_width: float, half_height: float, tint: Color):
@@ -395,57 +539,195 @@ func _draw():
 	draw_location()
 	if not boss.is_empty():
 		draw_boss()
+	elif not layout_preview and game.voyage.active and game.voyage.leg<2:
+		draw_voyage()
+
+func draw_voyage():
+	var path=game.voyage
+	var frame:=region_rect("boss")
+	draw_set_transform(frame.position+Vector2(frame.size.x*.5,0.))
+	var heading:String=game.room().title
+	var width:=minf(frame.size.x*.5,195.)
+	var sea:=Color("#7fe2c9")
+	var sub:="Defeat the patrol"
+	if path.crossing:
+		var next:Dictionary=game.route().rooms[path.leg+1]
+		heading=next.get("title",next.name)
+		var meters:=ceili(path.center()+33.43-game.player.position.x)
+		sub="Follow the lanterns east    ·    %d m"%maxi(meters,1)
+	Enamel.wash(self,Rect2(-width,0.,width*2.,61.),true)
+	lettering(title_font,Vector2(-width,23.),width*2.,heading,19,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
+	lettering(body_font,Vector2(-width,44.),width*2.,sub,15,sea if path.crossing else SILVER,HORIZONTAL_ALIGNMENT_CENTER)
+	draw_line(Vector2(-54,56),Vector2(54,56),BRASS,1.)
+	for i in 3:
+		var p:=Vector2((i-1)*54,56)
+		Enamel.gem(self,p,5. if i==path.leg+int(path.crossing) else 3.5,sea if i<=path.leg else BRASS)
+	draw_set_transform(Vector2.ZERO)
 
 func draw_belt():
 	var center = belt.position + Vector2(BELT_SIZE.x*.5,BELT_SIZE.y)
 	draw_set_transform(center)
-	var outer = PackedVector2Array([Vector2(-259,-14),Vector2(-217,-57),Vector2(-156,-57),Vector2(-151,-78),Vector2(151,-78),Vector2(156,-57),Vector2(217,-57),Vector2(259,-14),Vector2(210,-9),Vector2(156,-11),Vector2(144,-5),Vector2(-144,-5),Vector2(-156,-11),Vector2(-210,-9)])
-	draw_colored_polygon(outer, Color("#101519"))
-	draw_polyline(outer + PackedVector2Array([outer[0]]), Color("#5c5b52"), 1.5, true)
-	draw_line(Vector2(-152,-12), Vector2(152,-12), Color("#4b4d48"), 2.)
-	draw_line(Vector2(-143,-8), Vector2(143,-8), Color("#797262"), 1.)
-	for sign_x in [-1,1]:
-		var offset = Vector2(sign_x*209.,0)
-		draw_line(offset+Vector2(-5,-45),offset+Vector2(1,-19),Color("#81765e"),1.,true)
-		rhomb(offset+Vector2(0,-16),2.,3.,BRASS)
+	# The central rail follows the edited belt position, below barrier callouts.
+	Enamel.plate(self,Rect2(-223,-79,446,72),Enamel.PETROL,Enamel.INK,BRASS,11.)
+	Enamel.plate(self,Rect2(-156,-91,312,84),Color("#153539"),Enamel.NIGHT,Enamel.ETCH,7.)
+	Enamel.gem(self,Vector2(0,-91),4.6)
+	for side:float in [-1.,1.]:
+		var orb:=Vector2(270.*side,-68.)
+		draw_arc(orb,61.,0.,TAU,88,Color("#846d47"),1.3,true)
+		draw_arc(orb,62.,-2.27,-.87,22,Enamel.LIGHT,1.,true)
+		var pin:=Vector2(180.*side,-78.)
+		draw_polyline(PackedVector2Array([pin+Vector2(-20,-1),pin+Vector2(0,-6),pin+Vector2(20,-1)]),BRASS,1.,true)
+		draw_circle(pin,7.,SHADE,true,-1,true)
+		Enamel.gem(self,pin,5.,Enamel.LIGHT)
+		for j in 2:
+			var at:=Vector2((30.5+61.*j)*side,-19.)
+			Enamel.gem(self,at,2.4,BRASS)
 	draw_set_transform(Vector2.ZERO)
 
 func draw_location():
 	var rect := region_rect("objective")
+	# The seal clock pauses with combat. Keep a single description for
+	# the whole call so the changing tenths don't repeat the announcement.
+	var incoming := 0
+	# Living allies can still be fighting while the player watches.
+	if not layout_preview and not game.town and not game.run_finished and boss.has("summons") and is_same(boss, game.boss_actor()):
+		incoming = boss.summons.incoming_count()
+	var cue := "%d reinforcements are arriving at the seals." % incoming if incoming else ""
+	if accessibility_description != cue: accessibility_description = cue
+	if not game.town and game.endless.active:
+		draw_endless(rect)
+		return
 	draw_set_transform(rect.position - Vector2(0.,10.))
-	var right := rect.size.x-2.
+	Enamel.wash(self,Rect2(0,10,rect.size.x,53),true)
+	var right := rect.size.x-8.
 	var harbor_sample: bool = layout_preview and game.town
 	var route: Dictionary = game.routes[1] if harbor_sample else game.route()
-	lettering(title_font,Vector2(right-295.,34.),295.,route.name,19,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
-	var chamber="Chamber %d of %d" % [route.rooms.size() if harbor_sample else game.chamber+1,route.rooms.size()]
-	lettering(body_font,Vector2(right-250.,55.),250.,("High Tide   ·   " if game.high_tide else "")+chamber,15,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
-	draw_line(Vector2(right-97.,65.),Vector2(right,65.),Color("#9d907378"),1.)
+	lettering(title_font,Vector2(right-295.,34.),295.,route.name,18,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
+	var count: int=4 if harbor_sample else game.enemies.reduce(func(n, foe):return n+int(foe.hp>0.),0)
+	var foes := "%d %s" % [count, "enemy" if count==1 else "enemies"]
+	var remaining := ("High Tide   ·   " if game.high_tide else "") + foes + " left"
+	var tint := SILVER
+	if not layout_preview and game.voyage.active and not game.run_finished:
+		if game.hp<=0.:
+			remaining="Down   ·   Party fighting"
+			if game.crew.helper>=0 and game.crew.patient==-1:
+				remaining="Reviving   ·   %.1f s"%game.crew.remaining
+		elif not game.voyage.crossing and game.voyage.leg>0 and game.player.position.x<game.voyage.center()-19.:
+			remaining="Follow the lanterns east   ·   %d m"%ceili(game.voyage.center()-game.player.position.x-8.)
+	if incoming:
+		var seconds := ceilf(boss.summons.remaining * 10.) / 10.
+		remaining = ("High Tide · " if game.high_tide else "") + "%s · %d arrive in %.1f s" % [foes, incoming, seconds]
+		tint = Color("#a7e5d6")
+	lettering(body_font,Vector2(right-250.,55.),250.,remaining,15,tint,HORIZONTAL_ALIGNMENT_RIGHT)
 	if game.high_tide and game.tide_wave.phase==&"warning":
 		lettering(body_font,Vector2(right-250.,87.),250.,"Incoming surge   %.1f s" % game.tide_wave.remaining,17,Color("#c6e5e9"),HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_set_transform(Vector2.ZERO)
+
+func endless_reading() -> Dictionary:
+	var tide = game.endless
+	var waiting: bool = tide.rest>0.
+	var wave: int = tide.wave+int(waiting)
+	var elite: bool = wave%3==0 if waiting else tide.elite
+	var foes := 0
+	for enemy in game.enemies:
+		if enemy.hp>0.: foes+=1
+	var remaining := "%d %s left" % [foes,"enemy" if foes==1 else "enemies"]
+	var status := "%d XP earned" % tide.earned
+	if waiting:
+		remaining = "In %.1f s" % (ceilf(tide.rest*10.)/10.)
+	elif game.hp<=0.:
+		status = "You revive if your allies win"
+	return {
+		"elite":elite,
+		"wave":("Elite wave %d" if elite else "Wave %d") % wave,
+		"name":tide.incoming() if waiting else tide.title(),
+		"remaining":remaining,
+		"status":status,
+		"reward":"+%d XP" % tide.next_xp()
+	}
+
+func draw_endless(rect: Rect2) -> void:
+	# Keep the entire readout in the movable objective region. On narrow
+	# screens leave the central elite health bar room for its end caps.
+	var width := rect.size.x
+	var center := region_rect("boss")
+	if not boss.is_empty() and rect.intersects(center) and rect.end.x>center.end.x:
+		width = clampf(rect.end.x-center.end.x-3.,224.,width)
+	draw_set_transform(Vector2(rect.end.x-width,rect.position.y))
+	var card := endless_reading()
+	var tint := Color("#f0c98e") if card.elite else Color("#a7e5d6")
+	var right := width-9.
+	var left := 10.
+	Enamel.plate(self,Rect2(0,0,width,80),Color("#103139ef"),Color("#05161de8"),Enamel.ETCH,7.)
+	draw_line(Vector2(0,0),Vector2(width,0),Color(tint,.52),1.)
+	draw_line(Vector2(left,28),Vector2(right,28),Color(tint,.28),1.)
+	rhomb(Vector2(width-2,15),2.,6.,tint)
+	var sizes := [16,16,15]
+	var captions := ["Endless Tide",card.name,card.status]
+	var figures := [card.wave,card.remaining,card.reward]
+	for row in 3:
+		var number_size := 16 if row==0 else 15
+		var number_width := ceilf(body_font.get_string_size(figures[row],HORIZONTAL_ALIGNMENT_LEFT,-1,number_size).x)+2.
+		var available := right-left-number_width-6.
+		var font := title_font if row==0 else body_font
+		var px: int = sizes[row]
+		while px>12 and font.get_string_size(captions[row],HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>available:
+			px-=1
+		var y := 20.+row*25.
+		lettering(font,Vector2(left,y),available,captions[row],px,IVORY if row==0 else SILVER if row==2 and game.hp>0 else tint)
+		lettering(body_font,Vector2(right-number_width,y),number_width,figures[row],number_size,IVORY if row==1 else tint,HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_set_transform(Vector2.ZERO)
+
+func boss_at(screen:Vector2) -> Dictionary:
+	# Only the lettering and health rail are targets. Leave the attack
+	# forecast and the space around the name clear for world clicks.
+	if not is_visible_in_tree() or layout_preview or game.hud.page!="" or game.rally.mode=="preview":return {}
+	if boss.is_empty() or not game.current_score_boss(boss):return {}
+	var rect:=region_rect("boss")
+	var local:=get_global_transform_with_canvas().affine_inverse()*screen-rect.position
+	var x:=absf(local.x-rect.size.x*.5)
+	if local.y>=36. and local.y<54. and x<=boss_half_width():return boss
+	if local.y>=4. and local.y<36.:
+		var title:=title_font.get_string_size(boss.tag,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x
+		if x<=minf(rect.size.x*.5,title*.5+7.):return boss
+	return {}
 
 func draw_boss():
 	var half = boss_half_width()
 	var w = 2.*half
 	var rect := region_rect("boss")
 	draw_set_transform(rect.position+Vector2(rect.size.x*.5,-8.))
-	lettering(title_font,Vector2(-half-35.,37.),w+70.,boss.tag,25,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
-	var outer = PackedVector2Array([Vector2(-half-9.,52.),Vector2(-half,46.),Vector2(half,46.),Vector2(half+9.,52.),Vector2(half,58.),Vector2(-half,58.)])
-	draw_colored_polygon(outer,Color("#211f20"))
-	draw_polyline(outer+PackedVector2Array([outer[0]]),Color("#847e6f"),1.4,true)
+	var hover:=not boss_at(get_viewport().get_mouse_position()).is_empty() and get_viewport().gui_get_hovered_control()==null
+	var engaged:bool=not layout_preview and game.auto_attack and is_same(boss,game.selected_enemy)
+	var pearl:=Color("#afe4da")
+	lettering(title_font,Vector2(-half-35.,37.),w+70.,boss.tag,23,pearl if hover else IVORY,HORIZONTAL_ALIGNMENT_CENTER)
 	var rail = Rect2(-half+2.,48.,w-4.,8.)
-	draw_rect(rail,Color("#170f15"))
+	Enamel.plate(self,rail.grow(3.),Enamel.PETROL,SHADE,BRASS,4.)
+	for side:float in [-1.,1.]:
+		Enamel.gem(self,Vector2(half*side,52.),7.,Enamel.FOAM if hover or engaged else Enamel.LIGHT)
+	draw_rect(rail.grow(1.),Color("#a8bdbe94"),false,1.)
+	draw_rect(rail,Color("#0c1a21"))
 	var fraction = clampf(boss.hp/boss.max_hp,0.,1.)
 	var fill = Rect2(rail.position,Vector2(rail.size.x*fraction,rail.size.y))
-	draw_rect(fill,Color("#753b43"))
-	draw_rect(Rect2(fill.position, Vector2(fill.size.x,2.)),Color("#b77571"))
-	draw_rect(Rect2(fill.position+Vector2(0,5), Vector2(fill.size.x,3.)),Color("#512831"))
+	draw_rect(fill,Color("#277d78"))
+	draw_rect(Rect2(fill.position, Vector2(fill.size.x,1.5)),Color("#a8ebce"))
+	draw_rect(Rect2(fill.position+Vector2(0,6), Vector2(fill.size.x,2.)),Color("#274752"))
+	if hover or engaged:
+		for side in [-1.,1.]:
+			var tip:=Vector2((half+5.)*side,52.)
+			draw_polyline(PackedVector2Array([tip+Vector2(5.*side,-4.),tip,tip+Vector2(5.*side,4.)]),pearl,1.5,true)
+		if hover and encounter_panel==&"":
+			lettering(body_font,Vector2(-80.,76.),160.,"Auto attack" if engaged else "Right-click to attack",15,pearl,HORIZONTAL_ALIGNMENT_CENTER)
 	for threshold in game.boss_phase_thresholds():
 		var at = rail.position.x+rail.size.x*threshold
 		draw_line(Vector2(at,48.),Vector2(at,56.),Color("#211b1b"),2.)
 		rhomb(Vector2(at,47.),2.3,1.7,BRASS)
-	rhomb(Vector2(-half-5.,52.),3.8,3.5,BRASS)
-	rhomb(Vector2(half+5.,52.),3.8,3.5,BRASS)
+	if boss.has("summons"):
+		for i in range(boss.summons.wave,game.BossSummons.LEVELS.size()):
+			var pip:=Vector2(rail.position.x+rail.size.x*game.BossSummons.LEVELS[i],56.)
+			rhomb(pip,5.,5.,SHADE)
+			rhomb(pip,3.8,3.8,game.BossSummons.EMBER)
+			rhomb(pip,1.6,1.6,game.BossSummons.WICK)
 	# Keep Phase III and the percentage outside the card at compact widths.
 	var flank: float = maxf(half,190.) if encounter_panel != &"" else half
 	lettering(body_font,Vector2(-flank+1.,76.),90.,"Phase "+["I","II","III"][boss.phase],15,SILVER)
@@ -463,6 +745,10 @@ func draw_boss():
 func pearl_followup(exposed_left: float) -> String:
 	if boss.get("iris_shatter_until", 0.) > game.clock:
 		return "Iris shattered"
+	if game.schools.aspect_for(tooltip_school) and game.schools.resonance_left(boss)>0. and cast_blocker(2).is_empty():
+		return "[3] Shatter the iris"
+	if (tooltip_school != Schools.ARCANE or game.schools.aspect_for(tooltip_school)!=0):
+		return "Gaze interrupted"
 	for star in game.meteors:
 		if star.left < minf(exposed_left,boss.mark) and boss.node.position.distance_to(star.pos) < game.FALLING_STAR_RADIUS:
 			return "Star in flight"
@@ -568,7 +854,7 @@ func draw_pearl_cast(exposed_left: float):
 	if exposed:
 		hint = pearl_followup(exposed_left)
 	elif opened:
-		hint = "[2] Frostbind to interrupt" if spells[1].opportunity else "Leave the circle"
+		hint = "[2] Interrupt" if spells[1].opportunity else "Leave the circle"
 	lettering(body_font,Vector2(-109,119),220.,hint,15,sea if opened else SILVER,HORIZONTAL_ALIGNMENT_CENTER)
 
 class SpellKey extends BaseButton:
@@ -584,6 +870,7 @@ class SpellKey extends BaseButton:
 	var charge = -1
 	var count = -1
 	var opportunity := false
+	var school_tint := Color.WHITE
 	var starfall_state: StringName = &""
 	var starfall_count := 0
 
@@ -594,6 +881,11 @@ class SpellKey extends BaseButton:
 	func set_opportunity(on: bool):
 		if opportunity != on:
 			opportunity = on
+			queue_redraw()
+
+	func set_school_tint(tint: Color) -> void:
+		if tint != school_tint:
+			school_tint = tint
 			queue_redraw()
 
 	func set_starfall(next_state: StringName, eligible: int) -> void:
@@ -609,8 +901,8 @@ class SpellKey extends BaseButton:
 		button_up.connect(queue_redraw)
 
 	func update_state(left: float, duration: float, locked: bool, energy: int, charges: int):
-		var next = clampf(left/duration,0.,1.)
-		if seconds != left or unavailable != locked or charge != energy or count != charges:
+		var next = clampf(left/duration,0.,1.) if duration > 0. else 0.
+		if seconds != left or fraction != next or unavailable != locked or charge != energy or count != charges:
 			seconds = left
 			fraction = next
 			unavailable = locked
@@ -619,7 +911,7 @@ class SpellKey extends BaseButton:
 			queue_redraw()
 
 	func centered(font: Font, y: float, caption: String, font_size: int, tint: Color):
-		draw_string_outline(font,Vector2(0,y),caption,HORIZONTAL_ALIGNMENT_CENTER,size.x,font_size,3,SHADE)
+		draw_string_outline(font,Vector2(0,y),caption,HORIZONTAL_ALIGNMENT_CENTER,size.x,font_size,2,SHADE)
 		draw_string(font,Vector2(0,y),caption,HORIZONTAL_ALIGNMENT_CENTER,size.x,font_size,tint)
 
 	func shade_wedge(box: Rect2):
@@ -679,16 +971,15 @@ class SpellKey extends BaseButton:
 	func _draw():
 		if lettering == null or art == null:return
 		var w = size.x
-		var edge = Color("#b9e8e4") if opportunity else Color("#bfa071") if is_hovered() or button_pressed else Color("#817e70") if primary else Color("#656664")
-		var outer = PackedVector2Array([Vector2(3,0),Vector2(w-3,0),Vector2(w,3),Vector2(w,w-3),Vector2(w-3,w),Vector2(3,w),Vector2(0,w-3),Vector2(0,3)])
-		draw_colored_polygon(outer,Color("#111519"))
-		if opportunity:
-			draw_polyline(outer+PackedVector2Array([outer[0]]),Color("#8fcac4"),4.,true)
-		draw_polyline(outer+PackedVector2Array([outer[0]]),edge,1.35,true)
+		var over := is_hovered() or button_pressed
+		var edge := Enamel.FOAM if opportunity or over else Color("#556b68") if unavailable else BRASS
 		var image_rect = Rect2(3,3,w-6,w-6)
-		draw_texture_rect_region(art,image_rect,region,Color("#8a9297") if unavailable else Color.WHITE)
-		draw_rect(image_rect,Color("#121a20"),false,1.)
-		draw_line(Vector2(4,2),Vector2(w-4,2),Color("#b1a58b96"),1.)
+		draw_rect(image_rect.grow(2.),Color("#071219ea"))
+		draw_texture_rect_region(art,image_rect,region,Color("#829198") if unavailable else Color.WHITE)
+		Enamel.socket(self,image_rect.grow(1.),edge)
+		if opportunity or over:draw_rect(image_rect.grow(2.),edge,false,1.)
+		if opportunity:
+			draw_line(Vector2(8,0),Vector2(w-8,0),edge,2.)
 		if seconds > .01:
 			shade_wedge(image_rect)
 			centered(figures,w*.5+7., "%.1f" % (ceilf(seconds*10.)/10.),19 if primary else 16,IVORY)
@@ -702,10 +993,6 @@ class SpellKey extends BaseButton:
 			draw_rect(Rect2(w-17,w-18,14,15),Color("#0c1016d9"))
 			draw_string(figures,Vector2(w-17,w-5),str(count),HORIZONTAL_ALIGNMENT_CENTER,14.,14,IVORY)
 		if not starfall_state.is_empty(): draw_starfall()
-		var plaque_w = 24. if primary else 37.
-		var left = (w-plaque_w)*.5
-		var y = w+1.
-		var tab = PackedVector2Array([Vector2(left,y),Vector2(w-left,y),Vector2(w-left,y+11),Vector2(w*.5,y+16),Vector2(left,y+11)])
-		draw_colored_polygon(tab,Color("#171a1d"))
-		draw_polyline(tab+PackedVector2Array([tab[0]]),Color("#696553"),1.,true)
-		centered(lettering if primary else figures,y+12.5,binding,17 if primary else 13,IVORY)
+		var cap_width:=maxf(w*.52,figures.get_string_size(binding,HORIZONTAL_ALIGNMENT_CENTER,-1,16 if primary else 13).x+7.)
+		Enamel.plate(self,Rect2((w-cap_width)*.5,w-2.,cap_width,19. if primary else 17.),Enamel.PETROL if not over else Enamel.JADE,SHADE,edge,4.)
+		centered(figures,w+13.,binding,16 if primary else 13,edge if over or opportunity else IVORY if school_tint == Color.WHITE else school_tint)

@@ -78,7 +78,7 @@ func place(point: Vector3) -> bool:
 	var accepted: bool = game.rally.mode == "held" and game.rally.center.distance_to(point) < .02
 	trial.check(accepted, "A world left-click plants the order at the clicked floor point")
 	trial.check(is_same(old_target, game.selected_enemy) and game.cooldowns == cooldowns and game.mana == mana
-			and game.bolts.size() == prior_bolts and not game.input_mouse, "Placement preserves target lock, resources and all spell inputs")
+			and game.bolts.size() == prior_bolts and not game.auto_attack, "Placement preserves target lock, resources and all spell inputs")
 	if accepted:
 		var standard = game.rally.standard
 		trial.check(is_instance_valid(standard) and standard.is_visible_in_tree()
@@ -108,9 +108,10 @@ func check_flank(boss: Dictionary, label: String) -> void:
 
 func dragon_and_controls() -> void:
 	var boss := enter_boss(17)
+	trial.check(game.companions.size()==19,"Vaelora faces the full twenty-member raid")
 	await ready_view()
 	input.press_key(KEY_TAB)
-	trial.step(180)
+	trial.step(330)
 	check_flank(boss, "before_order")
 	var aim := Vector3(-.25, 0., 2.75)
 	input.press_key(KEY_G)
@@ -127,30 +128,30 @@ func dragon_and_controls() -> void:
 	# A visible patch of scenery behind the chamber is a genuine ground intersection outside its walkable limits.
 	var off_floor := Vector3(-1., 0., -7.)
 	world_click(off_floor)
-	trial.check(game.rally.mode == "preview" and not game.input_mouse and game.cooldowns[1] == 0.,
+	trial.check(game.rally.mode == "preview" and not game.auto_attack and game.cooldowns[1] == 0.,
 			"A click beyond the walkable boundary leaves the standard unplaced and the spell ready")
 	if not place(aim): return
-	trial.step(185)
-	confirm_formation(4)
+	trial.step(310)
+	confirm_formation(19)
 	var pair_distance := min_pair_distance()
 	report["rally_nearest_pair_m"] = pair_distance
-	trial.check(pair_distance >= 1.6, "All four roles hold distinct positions around the standard")
+	trial.check(pair_distance >= 1.6, "All nineteen escorts hold distinct positions around the standard")
 	var old_anchor: Vector3 = game.rally.center
-	world_click(game.player.position + Vector3(-.85, 0., -1.3), MOUSE_BUTTON_RIGHT)
+	world_click(game.player.position + Vector3(-.85, 0., -1.3))
 	trial.step(60)
 	trial.check(old_anchor.distance_to(game.rally.center) < .001 and max_slot_error() < .18,
-			"Walking the Wizard leaves the standard and its four slots anchored")
+			"Walking the Wizard leaves the standard and its nineteen slots anchored")
 	game.companions[2].wait = 0.
 	var hp_before: float = boss.hp
 	trial.step(1)
-	trial.check(is_equal_approx(hp_before - boss.hp, 24.), "The Evoker attacks from its rally slot")
+	trial.check(is_equal_approx(hp_before - boss.hp, 24.*.165), "The Evoker attacks from its rally slot with raid scaling")
 	game.companions[2].wait = 120.
 	game.hud.refresh(0.)
 	await trial.snap("Rally-Standard")
 	check_circular_warnings(boss)
 	input.press_key(KEY_G)
 	trial.check(game.rally.mode == "", "Physical G recalls the planted standard")
-	trial.step(185)
+	trial.step(310)
 	check_flank(boss, "after_recall")
 	# Move the player across the dragon and then bring both to opposite ends of the sloping court.
 	for id in 3:
@@ -159,15 +160,15 @@ func dragon_and_controls() -> void:
 		boss.node.position = positions[id]
 		game.player.position = starts[id]
 		game.face(boss.node, game.player.position - boss.node.position)
-		trial.step(620 if id == 2 else 360)
+		trial.step(830 if id == 2 else 525)
 		check_flank(boss, ["across_dragon", "north_east_corner", "south_west_corner"][id])
 	# Plant at the actual edge and let the actors walk to the adjusted slots.
 	var edge := Vector3(-14.35, 0., 6.52)
 	input.press_key(KEY_G)
 	if place(edge):
-		trial.step(190)
-		confirm_formation(4)
-		trial.check(min_pair_distance() >= 1.6, "The chamber wall leaves four distinct bounded rally slots")
+		trial.step(360)
+		confirm_formation(19)
+		trial.check(min_pair_distance() >= 1.6, "The chamber wall leaves nineteen distinct bounded rally slots")
 		input.press_key(KEY_G)
 
 func check_circular_warnings(boss: Dictionary) -> void:
@@ -182,6 +183,9 @@ func check_circular_warnings(boss: Dictionary) -> void:
 		game.telegraph(boss)
 		trial.check(game.hazards.size()==(5 if kind=="choir" else 1) and game.hazards[0].kind==kind,
 				"Vaelora starts the planted-party " + kind + " warning")
+		if kind=="choir" and game.hazards.size()==5:
+			for i in 4:
+				trial.check(game.hazards[i+1].pos.is_equal_approx(game.companions[i].node.position),"Falling Choir marks the first group in slot order")
 		boss.cast = 120.
 		boss.wait = 120.
 		# The final three ticks include the old rally-slot re-entry on alternating ticks.
@@ -196,7 +200,7 @@ func check_circular_warnings(boss: Dictionary) -> void:
 		trial.check(game.hazards.is_empty() and game.companions.all(func(ally):return ally.hp==ally.max_hp),
 				"The planted party survives " + kind + " without damage")
 		trial.step(100)
-		confirm_formation(4)
+		confirm_formation(19)
 	game.player.position = original_hero
 	boss.node.position = original_dragon
 
@@ -336,21 +340,23 @@ func film() -> void:
 	var boss := enter_boss(17)
 	await ready_view()
 	input.press_key(KEY_TAB)
-	trial.step(180)
+	trial.step(330)
 	var animators: Array = game.allies_root.find_children("*", "AnimationPlayer", true, false)
 	for animator: AnimationPlayer in animators:
 		animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	# Stagger only the first cast. The four companions then travel, cast and recharge on their real timers.
-	for ally in game.companions: ally.wait = .18 + ally.slot * .65
+	# Stagger the four groups' first casts. All later casts use live cooldowns.
+	for ally in game.companions: ally.wait = .18 + ally.slot * .11
 	var start_hp: float = boss.hp
 	var aim := Vector3(-.25, 0., 2.75)
 	var cursor_start := aim + Vector3(-1.75, 0., -1.15)
 	var initial := PackedVector3Array()
-	var casts := [false, false, false, false]
+	var casts := []
+	casts.resize(19)
+	casts.fill(false)
 	var longest_trip := 0.
 	var arrival := -1
 	var plant_frame := 39
-	const FRAMES := 174
+	const FRAMES := 284
 	for frame in FRAMES:
 		if frame == 13:
 			input.press_key(KEY_G)
@@ -368,14 +374,14 @@ func film() -> void:
 			for ally in game.companions:
 				longest_trip = maxf(longest_trip, ally.node.position.distance_to(initial[ally.slot]))
 				if ally.cast > 0.: casts[ally.slot] = true
-			if game.rally.arrived_count(game) == 4 and arrival < 0: arrival = frame
+			if game.rally.arrived_count(game) == 19 and arrival < 0: arrival = frame
 		game.target_plate.refresh()
 		game.hud.refresh(0.)
 		await trial.snap("Rally-Frame-%03d" % frame)
 	trial.check(arrival >= plant_frame + 12 and arrival <= FRAMES - 5 and longest_trip >= 3.
 			and casts.all(func(did_cast): return did_cast) and start_hp > boss.hp,
-			"The filmed formation moves at least three meters with all four casting and visibly settles before the final frame")
-	confirm_formation(4)
+			"The filmed formation moves at least three meters with all nineteen casting and visibly settles before the final frame")
+	confirm_formation(19)
 	report["film_frames"] = FRAMES
 	report["film_fps"] = 30
 	report["plant_frame"] = plant_frame

@@ -9,8 +9,8 @@ const PERIOD = 9.8
 const GAP_HALF = 1.65
 const DAMAGE = 38.0
 const CREST_HALF = 0.34
-const NORTH = -6.55
-const SOUTH = 8.25
+const NORTH = -11.45
+const SOUTH = 11.45
 
 var phase: StringName = &"idle"
 var remaining := FIRST_WARNING
@@ -57,19 +57,24 @@ func reset(continuing:bool=false) -> void:
 
 func _begin_warning(game) -> void:
 	if _warning == null:
-		_warning = _make_surface(Vector2(30.2,SOUTH-NORTH),0,0,true)
+		_warning = _make_surface(Vector2(37.,SOUTH-NORTH),0,0,true)
 		_warning.position = Vector3(0,.085,(NORTH+SOUTH)*.5)
-		_crest = _make_surface(Vector2(30.2,3.8),150,23,false)
+		_crest = _make_surface(Vector2(37.,3.8),150,23,false)
+	var origin:float=game.voyage.center()
+	_warning.position.x=origin
 	_crest.hide()
 	wave_index += 1
 	direction = 1 if wave_index % 2 == 1 else -1
 	wave_z = NORTH if direction == 1 else SOUTH
 	var player_x: float = game.player.position.x
+	if game.hp<=0. or absf(player_x-origin)>17.65:
+		player_x=game.threat.frontline(game,game.enemies[0]).x
 	var shift := 3.35 if (wave_index+int(game.chamber)+int(game.site)) % 2 == 0 else -3.35
 	# Near a quay wall the break turns back toward the court.
-	if absf(player_x+shift)>12.5:shift = -shift
-	gap_x = clampf(player_x+shift,-12.5,12.5)
+	if absf(player_x+shift-origin)>12.5:shift = -shift
+	gap_x = clampf(player_x+shift,origin-12.5,origin+12.5)
 	for surface in [_warning,_crest]:
+		surface.material_override.set_shader_parameter("island",origin)
 		surface.material_override.set_shader_parameter("gap_x",gap_x)
 		surface.material_override.set_shader_parameter("wave_dir",float(direction))
 		surface.material_override.set_shader_parameter("age",0.)
@@ -86,10 +91,19 @@ func _begin_crossing(game) -> void:
 	_previous[game.player.get_instance_id()] = game.player.position
 	for ally in game.companions:
 		_previous[ally.node.get_instance_id()] = ally.node.position
-	_crest.position = Vector3(0,.042,wave_z)
+	_crest.position = Vector3(_warning.position.x,.042,wave_z)
 	_crest.show()
 	_warning.hide()
 	game.sound("surge_break")
+
+# Intersect a time interval with the part of a stride inside two parallel
+# banks. Reversed intervals are empty, including a stride along a dry edge.
+static func _clip(t:Vector2, start:float, finish:float, extent:float) -> Vector2:
+	var d:=finish-start
+	if absf(d)<.000001:return t if absf(start)<extent else Vector2(1.,0.)
+	var a:=(-extent-start)/d
+	var b:=(extent-start)/d
+	return Vector2(maxf(t.x,minf(a,b)),minf(t.y,maxf(a,b)))
 
 # Intersect the moving actor and the moving crest over the same tick. This
 # also covers a fast Mist Step and prevents large steps skipping the wave.
@@ -111,8 +125,23 @@ func _touches(actor:Node3D, old_z:float) -> bool:
 		first = maxf(0.,minf(a,b))
 		last = minf(1.,maxf(a,b))
 		if first>last:return false
-	var enter_x := lerpf(previous.x,current.x,first)
-	var exit_x := lerpf(previous.x,current.x,last)
+	# high_tide.gdshader cuts each island out of the plane, including its
+	# diagonal corners. Clip the same part of the stride that met the crest
+	# so it can never hit a party member back on the bridge or another deck.
+	var origin:=_crest.position.x if _crest!=null else 0.
+	var court:=absf(origin)<.01
+	var x0:=previous.x-origin
+	var x1:=current.x-origin
+	var t:=_clip(Vector2(first,last),x0,x1,18.4 if court else 16.)
+	t=_clip(t,previous.z,current.z,11.45 if court else 9.7)
+	if t.x>t.y:return false
+	var slope:=1. if court else 1.13
+	var corner:=26. if court else 21.
+	t=_clip(t,x0*slope+previous.z,x1*slope+current.z,corner)
+	t=_clip(t,x0*slope-previous.z,x1*slope-current.z,corner)
+	if t.x>t.y:return false
+	var enter_x := lerpf(previous.x,current.x,t.x)
+	var exit_x := lerpf(previous.x,current.x,t.y)
 	if maxf(absf(enter_x-gap_x),absf(exit_x-gap_x))<=GAP_HALF:return false
 	_struck[id] = true
 	return true
@@ -130,7 +159,7 @@ func _cross(game) -> void:
 			game.damage_companion(ally, DAMAGE*.78)
 
 func step(game, dt:float) -> void:
-	if game.hp<=0 or not game.enemies.any(func(enemy):return enemy.hp>0):
+	if not game.enemies.any(func(enemy):return enemy.hp>0):
 		if phase!=&"idle":reset(true)
 		return
 	var unused := dt

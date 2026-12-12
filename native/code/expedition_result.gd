@@ -1,15 +1,12 @@
 extends VBoxContainer
 
 const Journal = preload("res://code/expedition_journal.gd")
+const Horizons = preload("res://code/horizon_art.gd")
 const IVORY = Color("#e8e7dc")
 const SILVER = Color("#cbd8db")
 const PEWTER = Color("#9cabb2")
 const BRASS = Color("#d9c49b")
-const FADED = Color("#8d9aa2")
-const WARM = Color("#d7ad99")
 const RULE = Color("#405059")
-const STATE_WIDTH = 106
-const TIME_WIDTH = 126
 
 class MetalCorners extends Node2D:
 	# Hammered L plates sit inside the panel's original border.
@@ -34,7 +31,6 @@ var _hud
 var _panel: PanelContainer
 var _plate := Control.new()
 var _crop := AtlasTexture.new()
-var _chambers := 0
 
 func setup(hud) -> void:
 	_hud = hud
@@ -44,8 +40,7 @@ func setup(hud) -> void:
 	add_theme_constant_override("separation",13)
 	var game = hud.game
 	var victory: bool = game.hp > 0
-	var report: Dictionary = game.passage_report()
-	_chambers = report.rows.size()
+	var endless: bool = game.endless.active
 	var trim := MetalCorners.new()
 	_panel.add_child(trim)
 	_panel.move_child(trim,0)
@@ -61,10 +56,27 @@ func setup(hud) -> void:
 	details.add_theme_constant_override("separation",10)
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(details)
-	_build_metrics(details,game,report,victory)
-	_rule(details)
-	_build_ledger(details,report.rows)
-	if not game.reward_note.is_empty() and game.reward_note != "New personal best":
+	if endless:
+		_build_endless_metrics(details,game)
+	else:
+		var report:Dictionary=game.passage_report()
+		_build_metrics(details,game,report,victory)
+		if report.rows.size()==3:
+			var legs:=HBoxContainer.new()
+			legs.name="VoyageSplits"
+			legs.add_theme_constant_override("separation",10)
+			details.add_child(legs)
+			for row:Dictionary in report.rows:
+				var i:int=row.index
+				var stamp:=Journal.format_clear_time(row.duration_ms) if row.duration_ms>0 else "—"
+				var field:=_metric(legs,["I","II","III"][i]+"   "+String(row.name),stamp,"VoyageLeg%d"%i,BRASS if i==2 else SILVER)
+				field.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+				var caption:=field.get_child(0) as Label
+				caption.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+				caption.tooltip_text=String(row.name)
+				field.tooltip_text=String(row.name)
+	_text(details,game.meter.summary(),17,Color("#9de0ce"),false,"ResultDamage")
+	if not endless and not game.reward_note.is_empty() and game.reward_note != "New personal best":
 		var reward := _text(details,game.reward_note,17,BRASS,false,"ResultReward")
 		reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_rule(self)
@@ -91,22 +103,29 @@ func _build_plate(game, victory: bool) -> void:
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_plate)
 	var painting := TextureRect.new()
-	_crop.atlas = load("res://art/passage_lysmer.webp")
-	_crop.filter_clip = true
-	painting.texture = _crop
+	painting.name="ResultPainting"
+	var panorama:=Horizons.painting(game.site)
 	painting.modulate = Color.WHITE if victory else Color("#b7c8d4")
 	painting.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	painting.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_plate.add_child(painting)
 	painting.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_plate.resized.connect(_crop_plate)
-	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0,0.31,0.53,1.0])
-	gradient.colors = PackedColorArray([Color("#08121a00"),Color("#08121a00"),Color("#08121ac5"),Color("#08121aef")])
-	var wash := GradientTexture2D.new()
-	wash.gradient = gradient
-	wash.fill_from = Vector2(0,.5)
-	wash.fill_to = Vector2(1,.5)
+	var wash:GradientTexture2D
+	if panorama:
+		Horizons.mount(painting,panorama,.317)
+		wash=Horizons.wash(.317)
+	else:
+		_crop.atlas=load("res://art/passage_lysmer.webp")
+		_crop.filter_clip=true
+		painting.texture=_crop
+		_plate.resized.connect(_crop_plate)
+		var gradient:=Gradient.new()
+		gradient.offsets=PackedFloat32Array([0.,.31,.53,1.])
+		gradient.colors=PackedColorArray([Color("#08121a00"),Color("#08121a00"),Color("#08121ac5"),Color("#08121aef")])
+		wash=GradientTexture2D.new()
+		wash.gradient=gradient
+		wash.fill_from=Vector2(0,.5)
+		wash.fill_to=Vector2(1,.5)
 	var shade := TextureRect.new()
 	shade.texture = wash
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -116,28 +135,45 @@ func _build_plate(game, victory: bool) -> void:
 	var inscription := VBoxContainer.new()
 	_plate.add_child(inscription)
 	inscription.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	inscription.anchor_left = .51
-	inscription.offset_right = -20
+	if panorama:
+		inscription.set_anchor(SIDE_RIGHT,.498,true)
+		inscription.offset_left=20
+	else:
+		inscription.set_anchor(SIDE_LEFT,.51,true)
+		inscription.offset_right=-20
 	inscription.alignment = BoxContainer.ALIGNMENT_CENTER
 	inscription.add_theme_constant_override("separation",3)
+	if game.endless.active:
+		var tide = game.endless
+		var group := _text(inscription,"%d WIZARDS    /    SURVIVAL" % tide.group_size,16,BRASS)
+		group.name = "EndlessGroup"
+		_text(inscription,"Endless Tide",34,Color("#c5ebe0"),true,"ResultDestination")
+		_text(inscription,"The party fell on wave %d" % tide.wave,20,SILVER,false,"ResultOutcome")
+		_text(inscription,tide.title(),17,BRASS,false,"EndlessLastWave")
+		return
 	var kind := "RAID" if game.site>=10 else "DUNGEON"
 	_text(inscription,kind+"    /    "+("HIGH TIDE" if game.high_tide else "STANDARD"),16,BRASS)
 	var title := _text(inscription,game.route().name,34,IVORY,true,"ResultDestination")
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var outcome := "Expedition complete" if victory else "The party has fallen"
 	if game.high_tide and victory: outcome = "High Tide cleared"
-	_text(inscription,outcome,20,SILVER if victory else WARM,false,"ResultOutcome")
+	_text(inscription,outcome,20,SILVER,false,"ResultOutcome")
+	if game.payout_granted:
+		var info:String="+%d seasonal XP    ·    %d total"%[game.season.last_gain,game.season.xp]
+		if not game.season.saved:info+="    ·    Save failed"
+		elif game.free_flight:info+="    ·    Session only"
+		elif game.season.last_chest>=0:info+="    ·    New chest!"
+		_text(inscription,info,17,Color("#a1e2cf"),false,"ResultSeasonXP")
 
 func _fit_window() -> void:
 	if not is_instance_valid(_panel) or _panel.is_queued_for_deletion(): return
 	var canvas: Vector2 = _hud.base.size
-	var height := 530 if _chambers==1 else 605+(_chambers-1)*34
-	var extent := Vector2(minf(985,canvas.x-44),minf(height,canvas.y-40))
+	var extent := Vector2(minf(900,canvas.x-44),minf(461,canvas.y-40))
 	_panel.offset_left = -extent.x*.5
 	_panel.offset_right = extent.x*.5
 	_panel.offset_top = -extent.y*.5
 	_panel.offset_bottom = extent.y*.5
-	_plate.custom_minimum_size.y = minf(198 if _chambers==1 else 220,extent.y*.38)
+	_plate.custom_minimum_size.y = minf(187,extent.y*.44)
 
 func _crop_plate() -> void:
 	if _plate.size.x <= 0 or _plate.size.y <= 0: return
@@ -147,30 +183,45 @@ func _crop_plate() -> void:
 	# Keep the dragon's eye in the same position as the plate resizes.
 	_crop.region = Rect2((source-visible_source)*Vector2(.2,.25),visible_source)
 
+func _build_endless_metrics(parent: Control, game) -> void:
+	var tide = game.endless
+	var best := int(game.profile.get("endless_best20" if tide.group_size==20 else "endless_best",0))
+	var metrics := HBoxContainer.new()
+	metrics.add_theme_constant_override("separation",20)
+	parent.add_child(metrics)
+	_metric(metrics,"Waves cleared",str(tide.cleared),"ResultClears",IVORY)
+	_metric(metrics,"Personal best",str(best),"ResultBest",BRASS)
+	_metric(metrics,"Time survived",Journal.format_clear_time(roundi(game.run_clock*1000.)),"ResultRunTime",SILVER)
+	var xp := "+%d seasonal XP this run    ·    %d total" % [tide.earned,game.season.xp]
+	if game.free_flight: xp += "    ·    Session only"
+	elif not game.season.saved: xp += "    ·    Save failed"
+	_text(parent,xp,18,Color("#b7e9d8"),false,"ResultSeasonXP")
+
 func _build_metrics(parent: Control, game, report: Dictionary, victory: bool) -> void:
 	var metrics := HBoxContainer.new()
 	metrics.add_theme_constant_override("separation",20)
 	parent.add_child(metrics)
 	var best := int(report.best_ms)
 	var previous := int(report.previous_best_ms)
-	var legacy: bool = report.legacy_reference
 	var clock_caption := "Clear time" if victory else "Attempt time"
 	if report.new_best:
-		clock_caption += "   ·   New personal best" if previous>0 else "   ·   First personal best"
+		clock_caption += "   ·   New best" if previous>0 else "   ·   First record"
 	_metric(metrics,clock_caption,Journal.format_clear_time(report.elapsed_ms),"ResultRunTime",BRASS if report.new_best else IVORY)
-	var best_field := _metric(metrics,"Best with transitions" if legacy else "Personal best",Journal.format_clear_time(best) if best>0 else "—","ResultBest",BRASS)
+	var best_field := _metric(metrics,"Personal best",Journal.format_clear_time(best) if best>0 else "—","ResultBest",BRASS)
 	best_field.visible = not report.new_best
 	if report.new_best and previous>0:
-		_metric(metrics,"Previous best with transitions" if legacy else "Previous best",Journal.format_clear_time(previous),"ResultPriorBest",SILVER)
+		_metric(metrics,"Previous best",Journal.format_clear_time(previous),"ResultPriorBest",SILVER)
 	if victory and previous>0:
-		var delta := int(report.comparison_ms)-previous
+		var delta := int(report.elapsed_ms)-previous
 		var difference := "Matched"
 		if delta!=0:
 			var margin := Journal.format_clear_time(absi(delta)) if absi(delta)>=10 else "<0.01 s"
 			difference = margin+(" faster" if delta<0 else " slower")
-		_metric(metrics,"Difference with transitions" if legacy else "Against previous best",difference,"ResultComparison",SILVER)
+		_metric(metrics,"Against previous best",difference,"ResultComparison",SILVER)
 	if game.high_tide:
 		_metric(metrics,"High Tide clears",str(int(game.tide_record(game.site).clears)),"ResultClears",SILVER)
+	else:
+		_metric(metrics,"Standard clears",str(int(game.profile.clears.get(str(game.site),0))),"ResultClears",SILVER)
 
 func _metric(parent: Control, caption: String, value: String, id: String, tint: Color) -> VBoxContainer:
 	var field := VBoxContainer.new()
@@ -181,71 +232,40 @@ func _metric(parent: Control, caption: String, value: String, id: String, tint: 
 	_text(field,value,24,tint,true,id)
 	return field
 
-func _build_ledger(parent: Control, rows: Array) -> void:
-	var ledger := VBoxContainer.new()
-	ledger.add_theme_constant_override("separation",3)
-	parent.add_child(ledger)
-	var headings := _ledger_line(ledger)
-	var chamber := _text(headings,"Chamber",16,PEWTER)
-	chamber.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_cell(headings,"Outcome",16,PEWTER,STATE_WIDTH,false)
-	var current_heading := _cell(headings,"Chamber time",16,PEWTER,TIME_WIDTH,true)
-	current_heading.mouse_filter = Control.MOUSE_FILTER_PASS
-	current_heading.tooltip_text = "Time spent fighting in this chamber. Travel between chambers is excluded."
-	var best_heading := _cell(headings,"Prior best run",16,PEWTER,TIME_WIDTH,true)
-	best_heading.mouse_filter = Control.MOUSE_FILTER_PASS
-	best_heading.tooltip_text = "Time spent in each chamber during your fastest previous clear on this difficulty."
-	for room: Dictionary in rows:
-		_rule(ledger)
-		var row := _ledger_line(ledger)
-		row.name = "ResultSplit%d" % (room.index+1)
-		row.custom_minimum_size.y = 32
-		var cleared: bool = room.state=="cleared"
-		var fallen: bool = room.state=="fallen"
-		var tint := SILVER if cleared else (WARM if fallen else FADED)
-		var ordinal := _text(row,"%02d" % (room.index+1),16,BRASS)
-		ordinal.custom_minimum_size.x = 24
-		var title := _text(row,room["name"],18,tint,false,"RoomName")
-		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_cell(row,"Cleared" if cleared else ("Fallen" if fallen else "Unreached"),17,tint,STATE_WIDTH,false,"RoomState")
-		var current := Journal.format_clear_time(room.duration_ms) if cleared or fallen else "—"
-		_cell(row,current,18,tint,TIME_WIDTH,true,"RoomTime")
-		var previous := int(room.previous_duration_ms)
-		_cell(row,Journal.format_clear_time(previous) if previous>0 else "—",18,PEWTER,TIME_WIDTH,true,"RoomBest")
-
-func _ledger_line(ledger: VBoxContainer) -> HBoxContainer:
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation",13)
-	ledger.add_child(line)
-	return line
-
-func _cell(row: HBoxContainer, value: String, pixels: int, tint: Color, width: int, numeric: bool, id := "") -> Label:
-	var label := _text(row,value,pixels,tint,false,id)
-	label.custom_minimum_size.x = width
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if numeric else HORIZONTAL_ALIGNMENT_LEFT
-	return label
-
 func _build_actions(game, victory: bool) -> void:
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation",10)
 	add_child(actions)
-	var leave := _action(actions,"ReturnToLysmer","Return to Lysmer",game.city)
+	var leave := _action(actions,"ReturnToLysmer","College    Esc",game.city)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	actions.add_child(spacer)
-	var journal := _action(actions,"ResultJournal","Expedition Journal    J",_hud.open_result_journal)
-	journal.tooltip_text = "Choose your next expedition. Closing the journal returns to this result."
-	var caption := "Enter again" if victory else "Retry expedition"
-	if game.high_tide: caption = "Enter High Tide again" if victory else "Retry High Tide"
-	var retry := _action(actions,"RetryExpedition",caption,game.join.bind(game.site,game.high_tide))
+	if game.endless.active:
+		var again := _action(actions,"RetryExpedition","Retry    R",game.endless.start.bind(game,game.endless.group_size))
+		again.tooltip_text = "Start a new Endless Tide run with %d wizards." % game.endless.group_size
+		again.add_theme_stylebox_override("normal",_hud.style(Color("#173a43"),Color("#7dbeb4")))
+		_connect_actions([leave,again])
+		return
+	var journal := _action(actions,"ResultJournal","Instances    J",_hud.open_result_journal)
+	journal.tooltip_text = "Choose a dungeon or raid. Press Esc to return to this result."
+	var caption := "Play again" if victory else "Retry"
+	var retry := _action(actions,"RetryExpedition",caption+"    R",game.join.bind(game.site,game.high_tide))
 	retry.add_theme_stylebox_override("normal",_hud.style(Color("#25343c"),Color("#9a907a")))
 	var stops := [leave,journal,retry]
+	var next_id: int = game.next_expedition()
+	if victory and next_id>=0:
+		var next := _action(actions,"NextExpedition","Next raid    N" if game.site>=10 else "Next dungeon    N",game.chain_expedition)
+		next.tooltip_text = game.routes[next_id].name + ("   ·   High Tide" if game.high_tide else "")
+		next.add_theme_stylebox_override("normal",_hud.style(Color("#173a43"),Color("#7dbeb4")))
+		stops.append(next)
+	_connect_actions(stops)
+
+func _connect_actions(stops: Array) -> void:
 	for i in stops.size():
 		stops[i].focus_next = stops[i].get_path_to(stops[(i+1)%stops.size()])
 		stops[i].focus_previous = stops[i].get_path_to(stops[posmod(i-1,stops.size())])
-	_focus_initial.call_deferred(leave)
+	_focus_initial.call_deferred(stops[0])
 
 func _action(parent: Control, id: String, caption: String, callback: Callable) -> Button:
 	var button: Button = _hud.button(caption,callback)

@@ -20,7 +20,9 @@ func enter_sanctum() -> Dictionary:
 	var positions := [Vector3(.1, 0., -.55), Vector3(-4.6, 0., -.1),
 			Vector3(-4.1, 0., 2.85), Vector3(-1.3, 0., 2.85)]
 	for ally in game.companions:
-		ally.node.position = positions[ally.slot]
+		# Only pose the four companions closest to the breath lane. The
+		# remaining three groups approach from their authored raid spawn.
+		if ally.slot<positions.size():ally.node.position = positions[ally.slot]
 		ally.wait = 120.
 		game.face(ally.node, boss.node.position - ally.node.position)
 	game.face(boss.node, game.player.position - boss.node.position)
@@ -66,7 +68,7 @@ func dodge_across(cast: Dictionary) -> void:
 	var cross := Vector3(cast.aim.z, 0., -cast.aim.x)
 	var dodge_direction: Vector3 = (-cross * .98 - cast.aim * .18).normalized()
 	var destination: Vector3 = game.bound(game.player.position + dodge_direction * 3.8)
-	input.click(game.world.camera.unproject_position(destination), MOUSE_BUTTON_RIGHT)
+	input.click(game.world.camera.unproject_position(destination))
 	trial.check(game.walk_target != null and game.walk_target.distance_to(destination) < .02,
 			"The raid viewport accepts a lateral movement target")
 	input.press_key(KEY_SPACE)
@@ -79,8 +81,8 @@ func counter() -> void:
 	var zoom: float = game.world.distance
 	await input.settle()
 	input.press_key(KEY_TAB)
-	trial.check(is_same(game.selected_enemy, boss) and game.companions.size() == 4,
-			"Viewport Tab locks Vaelora in the five-member raid")
+	trial.check(is_same(game.selected_enemy, boss) and game.companions.size() == 19,
+			"Viewport Tab locks Vaelora in the twenty-member raid")
 	var cast := next_breath(boss, 0)
 	if cast.is_empty(): return
 	var voice = game.rime_voice

@@ -6,9 +6,9 @@ if ([string]::IsNullOrWhiteSpace($Godot)) {
     if (Test-Path -LiteralPath $localEditor) { $Godot = $localEditor }
     else { $Godot = (Get-Command godot -ErrorAction Stop).Source }
 }
-$buildFolder = New-Item -ItemType Directory -Force -Path (Join-Path $projectRoot 'Windows')
+$buildFolder = New-Item -ItemType Directory -Force -Path (Join-Path $projectRoot 'Nocturne')
 & $Godot --headless --editor --path $PSScriptRoot --import
 if ($LASTEXITCODE -ne 0) { throw 'Godot resource import failed.' }
-& $Godot --headless --path $PSScriptRoot --export-release 'Windows Desktop' (Join-Path $buildFolder.FullName 'Aetheria.exe')
+& $Godot --headless --path $PSScriptRoot --export-release 'Windows Desktop' (Join-Path $buildFolder.FullName 'Stillwater-6.0.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Windows export failed.' }
 

@@ -6,8 +6,10 @@ static var plane: PlaneMesh
 var span: float
 var marks: Array[MeshInstance3D] = []
 var gap_guides: MeshInstance3D
+var occupied := false
+var neighbors := PackedVector2Array()
 
-func setup(at: Vector3, aim: Vector3, kind: String, radius: float, duration: float, back: float, reach: float) -> void:
+func setup(at: Vector3, aim: Vector3, kind: String, radius: float, duration: float, back: float, reach: float, island:=0.) -> void:
 	position = at + Vector3.UP * .062
 	span = duration
 	if plane == null:
@@ -21,13 +23,33 @@ func setup(at: Vector3, aim: Vector3, kind: String, radius: float, duration: flo
 		add_mark(1., Vector2(radius, (reach-back)*.5), 0., Vector3.BACK*(reach+back)*.5)
 	elif kind == "tide":
 		# The crest crosses the whole arena. Leave its navigable channel open.
-		var extent := radius + 31.
-		add_mark(2., Vector2(extent, .70), radius, Vector3.ZERO)
-		gap_guides = add_mark(3., Vector2(radius+.4, 7.2), radius, Vector3.BACK*7.2)
+		var extent := 18.4+absf(at.x-island)
+		var wave:=add_mark(2., Vector2(extent, .70), radius, Vector3.ZERO)
+		wave.set_instance_shader_parameter("island",island)
+		gap_guides = add_mark(3., Vector2(radius+.4, 11.4), radius, Vector3.BACK*11.4)
+		gap_guides.set_instance_shader_parameter("island",island)
 	else:
 		# Extend the surface past the hit radius to antialias the outer rim.
 		add_mark(0., Vector2.ONE*radius*1.03, MOTIFS[kind], Vector3.ZERO)
 	set_cast(span)
+
+# One Choir places up to five disks. Only disks in this cast share a
+# boundary. A later strike at the same spot keeps its own timing marks.
+func join_disks(centers: Array, radius: float) -> void:
+	var here := Vector2(position.x,position.z)
+	for center: Vector3 in centers:
+		var other := Vector2(center.x,center.z)
+		if here.is_equal_approx(other) or here.distance_squared_to(other)>=4.*radius*radius:continue
+		if not neighbors.has(other):neighbors.append(other)
+	if neighbors.is_empty():return
+	# Repeat a valid coordinate in unused pairs. Zero is a playable position.
+	var a := neighbors[0]
+	var b := neighbors[mini(1,neighbors.size()-1)]
+	var c := neighbors[mini(2,neighbors.size()-1)]
+	var d := neighbors[mini(3,neighbors.size()-1)]
+	marks[0].set_instance_shader_parameter("joined_ab",Vector4(a.x,a.y,b.x,b.y))
+	marks[0].set_instance_shader_parameter("joined_cd",Vector4(c.x,c.y,d.x,d.y))
+	marks[0].set_instance_shader_parameter("joined_radius",radius)
 
 func add_mark(shape: float, extent: Vector2, motif: float, offset: Vector3) -> MeshInstance3D:
 	var mark := MeshInstance3D.new()
@@ -40,9 +62,12 @@ func add_mark(shape: float, extent: Vector2, motif: float, offset: Vector3) -> M
 	marks.append(mark)
 	return mark
 
-func set_cast(seconds_left: float) -> void:
+func set_cast(seconds_left: float, inside := false) -> void:
 	var closure := clampf(1.-seconds_left/span, 0., 1.)
 	for mark in marks:
 		mark.set_instance_shader_parameter("closure", closure)
+		if occupied!=inside:
+			mark.set_instance_shader_parameter("exposure",1. if inside else 0.)
+	occupied=inside
 	if gap_guides != null:
 		gap_guides.visible = seconds_left > 0.

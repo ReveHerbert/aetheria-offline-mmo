@@ -126,7 +126,7 @@ func healing_request() -> void:
 	await read_tooltip(button,game.companions[2].tag,"Request available")
 	input.click(input.center(button))
 	refresh()
-	trial.check(game.mending.requested_slot==2 and button.requested and not game.input_mouse
+	trial.check(game.mending.requested_slot==2 and button.requested and not game.auto_attack
 			and is_same(target,game.selected_enemy) and bolts==game.bolts.size() and game.cooldowns==cooldowns,
 			"The wounded Evoker's portrait queues a heal without casting a spell or changing targets")
 	await read_tooltip(button,game.companions[2].tag,"Next heal requested","Party-Heal-Request")
@@ -197,6 +197,67 @@ func orders_and_rescue() -> void:
 	refresh()
 	trial.check(game.rally.mode=="" and game.focus_order.target.is_empty(),"The separate rally button releases the standard")
 
+func raid_groups() -> void:
+	var school:int=game.profile.school
+	game.join(10)
+	refresh()
+	await input.settle()
+	if game.companions.size()!=19:
+		trial.check(false,"Raid frames require all nineteen companions")
+		return
+	var viewport:Rect2=trial.get_viewport().get_visible_rect()
+	var regions:Array[Rect2]=[]
+	var medics:=[]
+	for slot in range(-1,19):
+		var hit:BaseButton=frames.mend_button(slot)
+		var rect:=bounds(hit)
+		trial.check(hit.is_visible_in_tree() and rect.has_area() and viewport.encloses(rect)
+				and not rect.intersects(bounds(frames.rally_button)) and not rect.intersects(bounds(frames.focus_button)),
+				"Raid portrait %d is visible and clear of both commands"%slot)
+		for earlier in regions:
+			trial.check(not rect.intersects(earlier),"Raid portrait %d owns a separate hit target"%slot)
+		if slot>=0:
+			if game.companions[slot].role=="Mender":medics.append(slot)
+			var previous:=regions.back() as Rect2
+			if (slot+1)%5==0:
+				trial.check(rect.position.x>=previous.end.x and is_equal_approx(rect.position.y,regions[0].position.y),"A new group begins in the next column")
+			else:
+				trial.check(rect.position.y>=previous.end.y and is_equal_approx(rect.position.x,previous.position.x),"Group members keep their own row")
+		regions.append(rect)
+	trial.check(medics==[1,6,11,16],"Arcane brings one Mender per group")
+	var patient:Dictionary=game.companions[18]
+	game.damage_companion(patient,112.)
+	game.damage_companion(game.companions[4],150.)
+	refresh()
+	var final_cell:BaseButton=frames.mend_button(18)
+	input.click(input.center(final_cell))
+	refresh()
+	trial.check(game.mending.requested_slot==18 and game.walk_target==null and not game.auto_attack,
+			"The last group can request healing without sending a ground command")
+	await capture("Raid-Groups")
+	game.schools.choose(game.Schools.HEALER)
+	refresh()
+	medics.clear()
+	for ally in game.companions:
+		if ally.role=="Mender":medics.append(ally.slot)
+	trial.check(medics==[6,11,16] and game.companions[1].role=="Seer" and game.mending.requested_slot==game.mending.NONE,
+			"The player takes the first healer position without displacing other groups")
+	var before:float=patient.hp
+	var other:float=game.companions[4].hp
+	input.click(input.center(final_cell))
+	refresh()
+	trial.check(is_equal_approx(patient.hp-before,84.) and game.companions[4].hp==other and game.cooldowns[2]>0.
+			and game.walk_target==null and not game.auto_attack,"Direct healing reaches the clicked fourth group member ahead of a more wounded ally")
+	report["raid_portraits"]=regions.size()
+	report["support_menders"]=medics
+	game.schools.choose(school)
+	game.join(1)
+	refresh()
+	await input.settle()
+	for slot in range(4,19):
+		trial.check(not frames.mend_button(slot).is_visible_in_tree(),"Dungeon hides raid-only portrait %d"%slot)
+	check_controls()
+
 func run() -> Dictionary:
 	var physics: bool = game.is_physics_processing()
 	game.set_physics_process(false)
@@ -241,5 +302,6 @@ func run() -> Dictionary:
 		if game.cooldowns[slot]>0.: report.bindings.append(slot)
 	trial.check(not game.dragon_pass.is_empty() and not game.held_basic and game.cast_time>0.,
 			"The fifth spell starts the dragon flight and releasing 1 leaves primary fire idle")
+	await raid_groups()
 	game.set_physics_process(physics)
 	return report

@@ -96,9 +96,9 @@ func filmed_counter(record: bool) -> void:
 	const FRAMES := 156
 	for frame in FRAMES:
 		if first_warning >= 0 and frame == first_warning + 27:
-			input.click(game.world.camera.unproject_position(approach),MOUSE_BUTTON_RIGHT)
+			input.click(game.world.camera.unproject_position(approach))
 			trial.check(game.walk_target != null and game.walk_target.distance_to(approach) < .05,
-					"A right click sends the Wizard to the lit physical watchfire")
+					"A left click sends the Wizard to the lit physical watchfire")
 		if impact >= 0 and frame == impact + 7:
 			var mana_before: float = game.mana
 			input.press_key(KEY_1)

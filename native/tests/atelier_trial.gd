@@ -48,11 +48,11 @@ func verify_rig(figure: Node3D, id: int) -> void:
 		return
 	var reference: Node3D = load(path).instantiate()
 	preload("res://code/churchwarden.gd").fit(reference,id,true)
-	var socket := "Joint0/Joint1/Joint2/Joint3/Joint4" if id == 5 else "Joint0/Joint1/Joint2/Joint10"
+	var socket := "Joint0/Joint1/Joint2/Joint10" if id in [0,4] else "Joint0/Joint1/Joint2/Joint3/Joint4"
 	var pipe := figure.get_node_or_null(socket + "/Churchwarden") as MeshInstance3D
 	var equipped := game.player.get_node_or_null("Figure/" + socket + "/Churchwarden") as MeshInstance3D
 	trial.check(pipe != null and equipped != null and pipe.mesh != null and pipe.mesh == equipped.mesh
-			and pipe.has_node("Smoke") == (id != 5), "The field and studio share the correct churchwarden fitting for look %d" % id)
+			and pipe.has_node("Smoke") == (id in [0,4]), "The field and studio share the correct churchwarden fitting for look %d" % id)
 	reference.hide()
 	figure.get_parent().add_child(reference)
 	var expected: AnimationPlayer = reference.get_node("Animator")
@@ -144,7 +144,7 @@ func field_cast() -> void:
 	for i in 12:input.click(center,MOUSE_BUTTON_WHEEL_UP)
 	trial.check(is_equal_approx(game.world.distance,12.8),"The gameplay shot uses the near limit of the ordinary camera")
 	var destination := Vector3(-1.6,0.,.85)
-	input.click(game.world.camera.unproject_position(destination),MOUSE_BUTTON_RIGHT)
+	input.click(game.world.camera.unproject_position(destination))
 	trial.check(game.walk_target!=null,"The expedition accepts a ground movement click")
 	for i in 47:
 		if game.is_physics_processing():await trial.get_tree().physics_frame

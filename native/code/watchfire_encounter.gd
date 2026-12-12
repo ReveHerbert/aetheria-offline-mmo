@@ -63,7 +63,7 @@ func reset() -> void:
 	beacons.clear()
 
 func begin(game, boss: Dictionary) -> void:
-	if mode == "warning" or not is_same(_boss,boss) or boss.hp <= 0. or game.hp <= 0.:
+	if mode == "warning" or not is_same(_boss,boss) or boss.hp <= 0.:
 		return
 	if active_index >= 0:beacons[active_index].set_state("cold",0.)
 	active_index = _next_index
@@ -74,7 +74,7 @@ func begin(game, boss: Dictionary) -> void:
 	boss.cast = CAST_TIME
 	boss.wait = CAST_TIME + 2.
 	boss.sounding = true
-	game.face(boss.node,game.player.position - boss.node.position)
+	game.face(boss.node,game.threat.frontline(game,boss) - boss.node.position)
 	_animator.play("breath",0.)
 	_animator.pause()
 	_animator.seek(0.,true)
@@ -112,11 +112,11 @@ func _pulse(game) -> void:
 	game.sound("watchfire_break",true)
 	if _inside(game.player.position,center):charge_left = CHARGE_TIME
 	# Keep the sampled refuge even when this blow kills the Wizard and clears the encounter.
-	game.hurt(center,DAMAGE,func(point: Vector3):return not _inside(point,center))
+	game.hurt(center,DAMAGE,func(point: Vector3):return absf(point.x)<18.4 and not _inside(point,center))
 
 func advance(game, dt: float) -> void:
 	if _boss.is_empty():return
-	if _boss.hp <= 0. or game.hp <= 0. or game.run_finished:
+	if _boss.hp <= 0. or game.run_finished:
 		cancel()
 		return
 	if mode == "warning":

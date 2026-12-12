@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Enamel=preload("res://code/mariner_ui.gd")
 const CombatHud = preload("res://code/combat_hud.gd")
 const HarborDock = preload("res://code/harbor_dock.gd")
 const SpellTooltip = preload("res://code/spell_tooltip.gd")
@@ -18,21 +19,20 @@ var layout_return_page := ""
 var notice_label
 var letters=preload("res://art/cinzel.ttf")
 var words=preload("res://art/sourcesans3.ttf")
-var silver=Color("#d4dfe8")
-var gold=Color("#c1ab79")
+var silver=Enamel.IVORY
+var gold=Enamel.LIGHT
 var notice_clock=0.
 var page=""
 var category=0
 var selection=0
 var previous_focus
-func label(text:String,size=17,heading=false,color=Color("#d4dfe8")):
+func label(text:String,size=17,heading=false,color=Enamel.IVORY):
 	var l=Label.new();l.text=text;l.add_theme_font_override("font",letters if heading else words);l.add_theme_font_size_override("font_size",size);l.add_theme_color_override("font_color",color);l.add_theme_color_override("font_shadow_color",Color("#07101c"));l.add_theme_constant_override("shadow_offset_y",2);l.mouse_filter=Control.MOUSE_FILTER_IGNORE;return l
 func style(bg:Color,edge:Color):
-	var s=StyleBoxFlat.new();s.bg_color=bg;s.border_color=edge;s.set_border_width_all(1);s.set_content_margin_all(9);return s
+	return Enamel.style(bg,edge)
 func button(caption:String,callback):
 	var b=Button.new();b.text=caption;b.add_theme_font_override("font",words);b.add_theme_font_size_override("font_size",18);b.alignment=HORIZONTAL_ALIGNMENT_LEFT
-	b.add_theme_stylebox_override("normal",style(Color("#101924eb"),Color("#42515c")))
-	b.add_theme_stylebox_override("hover",style(Color("#233644"),gold));b.add_theme_stylebox_override("pressed",style(Color("#334353"),gold));b.pressed.connect(callback);return b
+	Enamel.skin(b);b.pressed.connect(callback);return b
 func anchor(c:Control,x:float,y:float,l:float,t:float,r:float,b:float):
 	base.add_child(c);c.anchor_left=x;c.anchor_right=x;c.anchor_top=y;c.anchor_bottom=y;c.offset_left=l;c.offset_top=t;c.offset_right=r;c.offset_bottom=b
 func atlas(texture:Texture2D,index:int,cols:int,rows:int):
@@ -53,6 +53,14 @@ func setup(owner_game):
 	fight_hud.set_layout(game.profile.hud_layout)
 	fight_hud.visible=false
 	notice_label=label("",17);notice_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;anchor(notice_label,.5,1,-580,-157,580,-123)
+	notice_label.add_theme_color_override("font_outline_color",Color("#07101c"))
+	notice_label.add_theme_constant_override("outline_size",3)
+	notice_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	# Label draw signals run after the text. Paint the plaque with its normal style.
+	var plaque:=Enamel.style(Color("#071e24e0"),Color("#ad976981"),0.)
+	plaque.set_corner_radius_all(8)
+	notice_label.add_theme_stylebox_override("normal",plaque)
+	notice_label.hide()
 	harbor_dock=HarborDock.new()
 	base.add_child(harbor_dock)
 	harbor_dock.setup(game,letters,words,open)
@@ -92,14 +100,15 @@ func refresh_spell_tip(dt:float):
 	var corner:=Vector2(key_rect.get_center().x-card_size.x*.5,top)
 	spell_tip.position=corner.clamp(Vector2(6.,6.),(base.size-card_size-Vector2(6.,6.)).max(Vector2(6.,6.))).round()
 func toast(text:String,seconds=3.0):
-	notice_label.text=text;notice_clock=seconds
+	notice_label.text=text;notice_clock=seconds;notice_label.visible=page==""
 	position_notice()
 
 func position_notice():
 	if not is_instance_valid(notice_label):return
 	var center_x: float = base.size.x*.5
-	var top: float = base.size.y-157.
-	if not game.town and game.profile.hud_layout.has("belt"):
+	# Leave the MMO steering hints and the movable globe caps uncovered.
+	var top: float = base.size.y-169.
+	if not game.town:
 		var belt_box: Rect2 = fight_hud.get_transform() * fight_hud.region_rect("belt")
 		center_x=belt_box.get_center().x
 		top=belt_box.position.y-36. if belt_box.position.y>=36. else belt_box.end.y+2.
@@ -124,7 +133,7 @@ func refresh(dt):
 	fight_hud.visible=(not game.town and page=="") or page=="layout"
 	harbor_dock.visible=game.town and page==""
 	harbor_dock.refresh()
-	notice_label.visible=page==""
+	notice_label.visible=page=="" and notice_clock>0.
 	if fight_hud.visible and page!="layout":
 		fight_hud.refresh()
 		refresh_spell_tip(dt)
@@ -178,9 +187,14 @@ func finish_layout():
 		if entry:entry.grab_focus()
 
 func save_layout(draft: Dictionary):
+	var previous=game.profile.hud_layout
 	game.profile.hud_layout=CombatHud.sanitize_layout(draft)
-	game.save()
+	var error=game.save()
+	if error is int and error!=OK:
+		game.profile.hud_layout=previous
+		return false
 	finish_layout()
+	return true
 
 func layout_button():
 	var entry=button("Edit HUD Layout",func():open("layout"))
@@ -190,6 +204,8 @@ func layout_button():
 func paragraph(parent,text,size=18):
 	var l=label(text,size);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;parent.add_child(l);return l
 func open(which:String):
+	game.leap.release(true)
+	game.meter.hide()
 	var previous: String = page
 	var result:PanelContainer
 	if previous=="result" and which=="finder":
@@ -199,13 +215,13 @@ func open(which:String):
 		selection=game.site
 	if game.rally.mode=="preview" or which=="result":game.rally.clear()
 	close();page=which;game.walk_target=null
+	game.auto_attack=false
 	journal_result=result
 	if which=="layout":
 		layout_return_page=previous if previous in ["settings","pause"] else ""
 		game.set_revive_held(false)
 		game.primary_keys.clear()
 		game.held_basic=false
-		game.input_mouse=false
 		fight_hud.set_layout_preview(true)
 		refresh(0.)
 		layout_editor=load("res://code/hud_layout_editor.gd").new()
@@ -214,25 +230,48 @@ func open(which:String):
 		return
 	refresh(0)
 	modal=PanelContainer.new();anchor(modal,.5,.5,-415,-264,415,264)
-	modal.add_theme_stylebox_override("panel",style(Color("#0c141ff5"),Color("#7d7a69")))
+	var panel:=style(Enamel.NIGHT,Enamel.BRASS) as StyleBoxFlat
+	panel.shadow_color=Color("#02090cbd")
+	panel.shadow_size=20
+	panel.shadow_offset=Vector2(0,6)
+	modal.add_theme_stylebox_override("panel",panel)
+	modal.draw.connect(Enamel.frame.bind(modal))
 	var margin=MarginContainer.new();modal.add_child(margin)
 	for side in ["top","left","bottom","right"]:margin.add_theme_constant_override("margin_"+side,17)
 	var content=VBoxContainer.new();content.add_theme_constant_override("separation",8);margin.add_child(content)
 	match which:
+		"portals","time_guide","library","orrery":
+			preload("res://code/college_codex.gd").build(self,content,which)
+			return
 		"finder":
 			finder(content)
 			return
-		"wizard":
+		"wizard","transmog","mount_style":
 			modal.offset_left=-515.
 			modal.offset_right=515.
 			modal.offset_top=-307.
 			modal.offset_bottom=307.
 			var atelier=load("res://code/wizard_atelier.gd").new()
 			content.add_child(atelier)
-			atelier.setup(self)
+			atelier.setup(self,which)
 			return
-		"equipment","stable":character_menu(content,which)
+		"equipment":
+			modal.offset_left=-514.
+			modal.offset_right=514.
+			modal.offset_top=-348.
+			modal.offset_bottom=348.
+			var sheet=preload("res://code/moonwake_sheet.gd").new()
+			content.add_child(sheet)
+			sheet.setup(self)
+			return
+		"focuses":
+			character_menu(content,"equipment")
+			content.add_child(button("Back to equipment",func():open("equipment")))
+			return
+		"stable":character_menu(content,which)
 		"settings":
+			modal.offset_top=-312.
+			modal.offset_bottom=312.
 			var graphics_menu = load("res://code/graphics_menu.gd").new()
 			content.add_child(graphics_menu)
 			graphics_menu.setup(self)
@@ -242,8 +281,15 @@ func open(which:String):
 			debrief.setup(self)
 			return
 		"inspect":
-			var a=game.inspected;content.add_child(label(a.tag,31,true));paragraph(content,"Level 80 Wizard");paragraph(content,game.MOUNTS[a.mount] if a.mount>=0 else "Traveling on foot")
+			var table=load("res://code/usual_table.gd").new()
+			content.add_child(table)
+			table.setup(self)
+			return
 		"pause":
+			modal.offset_left=-447.
+			modal.offset_right=447.
+			modal.offset_top=-327.
+			modal.offset_bottom=327.
 			var pause_menu=load("res://code/pause_menu.gd").new()
 			content.add_child(pause_menu)
 			pause_menu.setup(self)
@@ -259,15 +305,10 @@ func character_menu(content,which):
 		content.add_child(reliquary)
 		reliquary.setup(self)
 		return
-	content.add_child(label("Stables",29,true))
-	var row=HBoxContainer.new();row.size_flags_vertical=Control.SIZE_EXPAND_FILL;row.add_theme_constant_override("separation",20);content.add_child(row)
-	var art=TextureRect.new();var list=game.MOUNTS
-	var selected=game.profile.mount
-	art.texture=atlas(load(HarborDock.MOUNTS),selected,3,2)
-	art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.custom_minimum_size=Vector2(236,245);row.add_child(art)
-	var choices=VBoxContainer.new();choices.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(choices)
-	for j in list.size():
-		var id=j;var owned=game.owns("stable",j)
-		var b=button(("◆  " if selected==j else "")+list[j],func():game.equip(which,id);open(which))
-		b.disabled=not owned;choices.add_child(b)
-	choices.add_child(button("Dismount" if game.riding else "Ride",func():game.toggle_mount();close()))
+	modal.offset_left=-525.
+	modal.offset_right=525.
+	modal.offset_top=-328.
+	modal.offset_bottom=328.
+	var stable=preload("res://code/tide_stables.gd").new()
+	content.add_child(stable)
+	stable.setup(self)

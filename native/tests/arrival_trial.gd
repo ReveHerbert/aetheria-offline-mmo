@@ -24,9 +24,10 @@ static func capture(window: Window, args: PackedStringArray) -> bool:
 		var frame := window.get_texture().get_image()
 		if frame == null or frame.get_size() != requested:
 			continue
-		var harbor := frame.get_pixelv(Vector2i(Vector2(requested) * Vector2(0.42, 0.45)))
-		var sky := frame.get_pixelv(Vector2i(Vector2(requested) * Vector2(0.42, 0.08)))
-		if harbor.get_luminance() - sky.get_luminance() < 0.05:
+		# The portrait places the Wizard in shadow against a bright seaward sky.
+		var cloak := frame.get_pixelv(Vector2i(Vector2(requested) * Vector2(0.28, 0.68)))
+		var sky := frame.get_pixelv(Vector2i(Vector2(requested) * Vector2(0.83, 0.18)))
+		if sky.get_luminance() - cloak.get_luminance() < 0.12:
 			continue
 		if frame.save_png(capture_dir.path_join("Winterglass-Arrival.png")) != OK:
 			return false

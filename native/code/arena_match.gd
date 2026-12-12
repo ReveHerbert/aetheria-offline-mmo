@@ -1,0 +1,944 @@
+extends CanvasLayer
+const Balance=preload("res://code/battle_scale.gd")
+
+const Schools = preload("res://code/wizard_schools.gd")
+const Effects = preload("res://code/school_effects.gd")
+const Courts = preload("res://code/arena_courts.gd")
+const Triad = preload("res://code/arena_triad.gd")
+const Isle = preload("res://code/arena_isle.gd")
+var _isle:Isle
+const Ladder = preload("res://code/arena_ladder.gd")
+var receipt:Dictionary={}
+var map_id := 0
+var _next_map := 0
+var PILLARS: Array = Courts.LAYOUTS[0]
+var ROCK: float = Courts.RADII[0]
+const ROUND := 90.
+const RANGE := 9.8
+const BOT_SPEED := 3.2
+const BOT_INTERVAL := .84
+const VITALITY := Balance.DUELIST
+const TITLES := ["","Aven","Senn","Idris","Lyr","Enne"]
+var game
+var view
+var state := ""
+var choosing := false
+var preview := Schools.ARCANE
+var preview_path := -1
+var preview_aspect := 0
+const CLASS_SCHOOL := Schools.ASPECT_SCHOOLS
+const CLASS_ROLE := ["","Ice and protection","Living sentinels","Gravity and starlight"]
+var size_mode := 2
+const FORMATS:=[2,3,222]
+const TEAM_NAMES:=["Tide","Ember","Moon"]
+const HEADINGS:=[Vector3.RIGHT,Vector3(-.5,0,Triad.COS_30),Vector3(-.5,0,-Triad.COS_30)]
+var team_count:=2
+var spectator:=0
+
+# size_mode always counts teammates including the player. Healing paths,
+# portraits and the damage meter deliberately use only the first group.
+func format_id()->int:
+	return 222 if team_count==3 else size_mode
+
+func format_label()->String:
+	return "2v2v2" if team_count==3 else "%dv%d"%[size_mode,size_mode]
+
+func set_format(id:int)->void:
+	if id not in FORMATS or state not in ["","lobby"]:return
+	team_count=3 if id==222 else 2
+	size_mode=3 if id==3 else 2
+	if is_instance_valid(view):view.queue_redraw()
+
+var units: Array[Dictionary] = []
+var target := -1
+var heal_target := -1
+var auto := false
+var time_left := ROUND
+var duel_seconds := 0.
+var dash_cd := 0.
+var winner := -1
+var notice := ""
+var _notice_end := 0.
+var _keys := {}
+var _resume := ""
+var _walk
+var _zoom:=21.3
+var _pointer := Vector2.INF
+
+func setup(g):
+	game=g
+	game.profile.arena_ladder=Ladder.clean(game.profile.get("arena_ladder"))
+	layer=15
+	view=preload("res://code/arena_view.gd").new()
+	add_child(view)
+	view.setup(self)
+
+func map_name() -> String:
+	return Courts.NAMES[map_id]
+
+func open():
+	if not game.town and state=="":return
+	# Only a new entry from the hub advances the rotation. Revisiting
+	# the lobby and replaying a round keep the same sight lines.
+	if game.town and state=="":
+		map_id=_next_map
+		_next_map=(_next_map+1)%Courts.LAYOUTS.size()
+		PILLARS=Courts.LAYOUTS[map_id]
+		ROCK=Courts.RADII[map_id]
+	release_keys()
+	units.clear()
+	spectator=0
+	target=-1
+	heal_target=-1
+	choosing=false
+	_preview()
+	notice=""
+	state="lobby"
+	game.town=false
+	game.high_tide=false
+	game.riding=false
+	game.run_finished=false
+	game.hp=game.armour
+	var models:=PackedStringArray()
+	for i in game.LOOKS.size():models.append("wizard%d"%i)
+	game.reset_stage("stars",models)
+	game.hud.page="arena"
+	game.hud.hide()
+	game.world.stage.get_node("Joint0").hide()
+	_isle=Isle.new()
+	game.world.stage.add_child(_isle)
+	_isle.build(game,PILLARS,ROCK,map_id)
+	game.player.position=Vector3(0,0,2.1 if map_id==0 else 4.55)
+	game.player.rotation.y=-.28
+	var point:Vector3=game.player.position
+	var camera:Camera3D=game.world.camera
+	camera.global_position=point+Vector3(-1.,1.61,5.25)
+	camera.look_at(point+Vector3(-1.06,1.36,0),Vector3.UP)
+	game.world.sky_light.global_position=point+Vector3(.4,2.6,1.4)
+	view.queue_redraw()
+
+func leave():
+	_isle=null
+	heal_target=-1
+	release_keys()
+	choosing=false
+	state=""
+	units.clear()
+	game.hud.show()
+	game.city()
+	view.queue_redraw()
+
+func respec(id:int):
+	heal_target=-1
+	_preview()
+	if state=="lobby":
+		game.magic.clear()
+		Effects.cast(game,id,4,game.player.position,game.player.position+Vector3(.92,0,.4))
+		game.animate(game.player.get_node("Figure"),"cast")
+	elif not units.is_empty():
+		units[0].school=id
+		units[0].aspect=game.schools.aspect_for(id)
+		units[0].erase("sapling")
+		units[0].erase("oak")
+		# The support slot can change hands without refreshing any resources.
+		if size_mode==3:
+			units[2].school=1 if id==Schools.HEALER else Schools.HEALER
+			units[2].following=-1
+			Schools.Regalia.dress(units[2].node,units[2].school)
+
+func start():
+	if state not in ["lobby","result"]:return
+	game.leap.reset()
+	game.schools.paths.reset()
+	# Rematches keep the same island, lighting and six or four dressed actors.
+	# Each receives a new combat record so nothing from a previous round leaks.
+	var rematch:=state=="result"
+	var pool:=units.duplicate() if rematch else []
+	units.clear()
+	release_keys()
+	game.magic.clear()
+	dash_cd=0.
+	time_left=ROUND
+	duel_seconds=0.
+	winner=-1
+	spectator=0
+	receipt.clear()
+	state="battle"
+	notice=""
+	target=size_mode
+	heal_target=-1
+	var allies:=[game.profile.school,2 if game.profile.school!=2 else 4,1 if game.profile.school==6 else 6]
+	var foes:=[5,0 if size_mode==3 else 1,6]
+	var teams:=[allies,foes,[0,4]]
+	for i in size_mode*team_count:
+		var team:=floori(float(i)/size_mode)
+		var offset:=i%size_mode
+		var school:int=teams[team][offset]
+		var side:=1. if team else -1.
+		var pos:=Vector3(6.4*side,0.,(offset-(size_mode-1)*.5)*2.65)
+		if team_count==3:pos=Triad.spawn(map_id,i)
+		var u:Dictionary
+		if rematch:
+			u={"node":pool[i].node,"figure":pool[i].figure,"tag":pool[i].tag}
+			u.node.position=pos
+			u.node.rotation=Vector3.ZERO
+		elif i==0:
+			u={"node":game.player,"figure":game.player.get_node("Figure"),"tag":game.profile.hero_name}
+			game.player.position=pos
+		else:
+			u=game.actor("wizard%d"%(i%game.LOOKS.size()),pos,TITLES[i])
+		u.merge({"team":team,"school":school,"aspect":game.schools.aspect_for(school) if i==0 else 0,
+			"armour":VITALITY,"max_hp":VITALITY,"hp":VITALITY,
+			"cd":[0.,0.,0.,0.,0.,7.],"shield":0.,"damage":0.,"healing":0.,"kills":0,
+			"stun":0.,"rooted":0.,"immune":0.,"mark":-1,"mark_time":0.,
+			"bloom":0.,"choice":-1,"rethink":0.,"pause":.32+.14*(offset if team_count==3 else i),
+			"barrier":0.,"cast":0.,"lane":pos.z},true)
+		units.append(u)
+		Schools.Regalia.dress(u.node,school)
+		game.face(u.node,HEADINGS[team] if team_count==3 else Vector3.LEFT*side)
+		game.animate(u.figure,"idle")
+	game.meter.begin(true)
+	# The allied group always starts on the west side. Keep a rematch
+	# independent of any camera changes while spectating.
+	if team_count==3:
+		target=_best_enemy(0)
+		_isle._wizard=game.player
+	game.world.face_view(Vector3.RIGHT)
+	_camera()
+	view.queue_redraw()
+
+func _camera(dt:=0.):
+	var subject:Node3D=game.player
+	if team_count==3 and not units.is_empty() and units[0].hp<=0.:
+		var choice:=1 if units[1].hp>0. else target
+		if not _enemy(0,choice) and choice!=1:choice=_best_enemy(0)
+		if choice>=1 and units[choice].hp>0.:
+			if choice!=spectator:
+				spectator=choice
+				if choice>=size_mode:target=choice
+				_isle._wizard=units[choice].node
+				var opponent:=_best_enemy(choice)
+				if opponent>=0:
+					game.world.face_view(units[opponent].node.position-units[choice].node.position)
+			subject=units[choice].node
+	if game.world.mmo:
+		game.world.follow(subject.position,dt,false)
+		return
+	var aim:=Vector3(0,.45,.2)
+	if not units.is_empty():aim+=subject.position*clampf((22.-_zoom)*.062,.04,.48)
+	var camera:Camera3D=game.world.camera
+	camera.global_position=aim+Vector3(.06,.68,.73).normalized()*_zoom
+	camera.look_at(aim,Vector3.UP)
+	game.world.sky_light.global_position=subject.position+Vector3(-1.,2.8,.85)
+
+func release_keys():
+	if game and game.world:game.world.view.release()
+	if game:game.leap.release(true)
+	_keys.clear()
+	_walk=null
+	auto=false
+
+func _choose(on:bool):
+	release_keys()
+	choosing=on
+	_preview()
+	if state=="":
+		game.hud.page="schools" if on else ""
+		game.walk_target=null
+		game.primary_keys.clear()
+		game.held_basic=false
+		game.auto_attack=false
+		game.set_revive_held(false)
+		game.hud.clear_spell_tip()
+		game.hud.refresh(0.)
+	view.queue_redraw()
+
+func _preview(hit:="")->void:
+	preview=game.profile.school
+	preview_aspect=game.schools.aspect_for(preview)
+	preview_path=-1
+	if hit.begins_with("class"):
+		preview_aspect=hit.right(1).to_int()
+		preview=CLASS_SCHOOL[preview_aspect]
+	elif hit.begins_with("path"):
+		preview_aspect=0
+		preview=Schools.HEALER
+		preview_path=hit.right(1).to_int()
+	elif hit.begins_with("school"):
+		preview_aspect=0
+		preview=hit.right(1).to_int()
+
+func _apply(id:int,aspect:=0):
+	if aspect>0:game.schools.choose_class(aspect)
+	else:game.schools.choose(id)
+	_preview()
+	if choosing:_choose(false)
+	if state=="":
+		var role:String=CLASS_ROLE[preview_aspect] if preview_aspect else Schools.ROLES[preview]
+		game.hud.toast(game.schools.title(preview)+"   ·   "+role,1.2)
+	view.queue_redraw()
+
+func _apply_path(path:int) -> void:
+	game.schools.select_path(path)
+	_apply(Schools.HEALER)
+
+func _pause():
+	release_keys()
+	if state=="paused":state=_resume
+	else:
+		_resume=state
+		state="paused"
+
+func handle(event:InputEvent) -> bool:
+	if not is_instance_valid(view):return false
+	# Keep the latest pointer even before K. A dash on the first frame
+	# can precede the first mouse event in the new arena.
+	if event is InputEventMouse:_pointer=event.position
+	var key:=0
+	var down:=false
+	var num:=0
+	if event is InputEventKey and not event.echo:
+		key=event.physical_keycode if event.physical_keycode else event.keycode
+		down=event.pressed
+		if down and key in [KEY_T,KEY_K] and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+			return false
+		if key>=KEY_1 and key<=KEY_9:num=key-KEY_1+1
+		if key>=KEY_KP_1 and key<=KEY_KP_9:num=key-KEY_KP_1+1
+		if not down:_keys.erase(key)
+	if not choosing and state=="":
+		if down and key==KEY_T and game.hud.page=="":
+			_choose(true)
+			return true
+		return false
+	var click:=""
+	var hit:=""
+	if event is InputEventMouse:
+		if event is InputEventMouseMotion and (choosing or state=="lobby"):
+			hit=view.pick(event.position)
+			_preview(hit)
+			view.queue_redraw()
+		elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			hit=view.pick(event.position)
+			if event.button_index==MOUSE_BUTTON_LEFT:click=hit
+	if choosing or state=="lobby":
+		if (down and key==KEY_ESCAPE) or click=="close" or (choosing and down and key==KEY_T):
+			if choosing:_choose(false)
+			else:leave()
+		elif down and key>=KEY_F1 and key<=KEY_F6 and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
+			_apply_path(key-KEY_F1)
+		elif click.begins_with("path"):_apply_path(click.trim_prefix("path").to_int())
+		elif down and key in [KEY_0,KEY_KP_0]:_apply(CLASS_SCHOOL[3],3)
+		elif down and num>=8:_apply(CLASS_SCHOOL[num-7],num-7)
+		elif click.begins_with("class"):
+			var aspect:=click.right(1).to_int()
+			_apply(CLASS_SCHOOL[aspect],aspect)
+		elif down and num:_apply(num-1)
+		elif click.begins_with("school"):_apply(click.trim_prefix("school").to_int())
+		elif not choosing:
+			if down and key==KEY_TAB:
+				var step:=-1 if event.shift_pressed else 1
+				set_format(FORMATS[posmod(FORMATS.find(format_id())+step,FORMATS.size())])
+			if click in ["mode2","mode3","mode222"]:set_format(click.trim_prefix("mode").to_int())
+			if (down and key in [KEY_ENTER,KEY_KP_ENTER]) or click=="start":start()
+		return true
+	if down and key==KEY_T:
+		_choose(true)
+		return true
+	if state in ["result","paused"]:
+		if click=="close" or (down and key==KEY_ESCAPE and state=="result"):leave()
+		elif click=="lobby" or (down and key==KEY_K):open()
+		elif state=="paused" and click=="camera":
+			game.set_camera_view(not game.world.mmo)
+			view.queue_redraw()
+		elif state=="paused" and (click=="resume" or down and key==KEY_ESCAPE):_pause()
+		elif state=="result" and (click=="again" or down and key==KEY_R):start()
+		return true
+	if down and key==KEY_ESCAPE:
+		_pause()
+		return true
+	if down and key==KEY_TAB:
+		for n in units.size():
+			var next:=(target+n+1)%units.size()
+			if _enemy(0,next):
+				target=next
+				break
+		return true
+	if state!="battle" or units[0].hp<=0.:return true
+	if down:
+		_keys[key]=true
+		if num>=1 and num<=5:_cast(0,num,target)
+		if key==KEY_SPACE:
+			if dash_cd>0.:game.leap.press(dash_cd)
+			else:_dash()
+		if key in [KEY_6,KEY_KP_6]:_dash()
+	elif click.begins_with("spell"):_cast(0,click.right(1).to_int(),target)
+	elif click.begins_with("unit"):
+		var index:=click.trim_prefix("unit").to_int()
+		if _enemy(0,index):target=index
+		else:_toggle_mend(index)
+	elif event is InputEventMouseButton and event.pressed:
+		if not game.world.mmo and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			_zoom=clampf(_zoom+(-1. if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.),15.,24.)
+		elif event.button_index==MOUSE_BUTTON_LEFT:
+			if not hit.is_empty():return true
+			# Body hits stay out of view.pick(). Shoulder view delivers a tap
+			# here only after release, and consumes an orbit without a tap.
+			if units[0].school==Schools.HEALER and _toggle_mend(_pick_body(event.position,true)):return true
+			if game.world.mmo:return true
+			auto=false
+			var point=game.world.ground_point(event.position)
+			if point!=null:_walk=_floor(point)
+		elif event.button_index==MOUSE_BUTTON_RIGHT:
+			var id:=_pick_enemy(event.position,hit)
+			if id<0 and not hit.is_empty():return true
+			auto=id>=0
+			if auto:
+				target=id
+				_walk=null
+				_cast(0,1,target)
+	return true
+
+func _toggle_mend(index:int)->bool:
+	if index<0 or index>=size_mode or units[0].school!=Schools.HEALER or units[index].hp<=0.:return false
+	heal_target=-1 if heal_target==index else index
+	_say("Automatic healing" if heal_target<0 else "Heal %s    ·    2"%units[index].tag)
+	return true
+
+func _pick_enemy(pos:Vector2,hit:String) -> int:
+	if hit.begins_with("unit"):
+		var id:=hit.trim_prefix("unit").to_int()
+		if _enemy(0,id):return id
+	# Don't reach through friendly labels or the spell bar to a rival.
+	if not hit.is_empty():return -1
+	return _pick_body(pos,false)
+
+func _pick_body(pos:Vector2,include_allies:bool)->int:
+	# In a shoulder view a nearby robe can fill much of the screen.
+	# Resolve front to back so a rival can shield a teammate from the mouse.
+	var camera:Camera3D=game.world.camera
+	var origin:=camera.project_ray_origin(pos)
+	var end:=origin+camera.project_ray_normal(pos)*camera.far
+	var best:=-1
+	var nearest:=INF
+	const RADIUS:=.41
+	for i in range(0 if include_allies else size_mode,units.size()):
+		if units[i].hp<=0.:continue
+		var figure:Node3D=units[i].figure if include_allies else units[i].node
+		if not figure.is_visible_in_tree():continue
+		var foot:=figure.global_position
+		if camera.is_position_behind(foot+Vector3.UP):continue
+		var pair:=Geometry3D.get_closest_points_between_segments(origin,end,foot+Vector3.UP*.32,foot+Vector3.UP*1.73)
+		var gap2:=pair[0].distance_squared_to(pair[1])
+		if gap2>RADIUS*RADIUS:continue
+		var depth:=origin.distance_to(pair[0])-sqrt(RADIUS*RADIUS-gap2)
+		if depth<nearest:
+			best=i
+			nearest=depth
+	if include_allies and best>=0 and best<size_mode and is_instance_valid(_isle):
+		var impact:=origin+camera.project_ray_normal(pos)*nearest
+		# Use the actual spire silhouette. High camera angles see over the
+		# same stone that stops a cast, and the player's near cover fades.
+		for rock in _isle._columns:
+			if not rock.is_visible_in_tree():continue
+			var start:=rock.to_local(origin)
+			var stop:=rock.to_local(impact)
+			if rock.get_aabb().intersects_segment(start,stop)==null:continue
+			if _isle._sight(rock.global_position,game.player.global_position,origin)<.5:continue
+			var tree:=rock.mesh.generate_triangle_mesh()
+			if tree and not tree.intersect_segment(start,stop).is_empty():return -1
+	return best
+
+func _enemy(i:int,j:int) -> bool:
+	return j>=0 and j<units.size() and units[i].team!=units[j].team and units[j].hp>0.
+
+func _floor(point:Vector3) -> Vector3:
+	point.y=0.
+	var edge:=Vector2(point.x/11.,point.z/6.3).length()
+	if edge>1.:point/=edge
+	for p in PILLARS:
+		var offset:Vector3=point-p
+		if offset.length()<ROCK+.28:
+			point=p+(offset.normalized() if offset.length()>.001 else Vector3.RIGHT)*(ROCK+.28)
+	return point
+
+func _blocked(a:Vector3,b:Vector3,margin:=0.) -> bool:
+	# Even at the top of a jump the rock still covers a wizard.
+	a.y=0.
+	b.y=0.
+	if a.distance_squared_to(b)<.00001:return false
+	for p in PILLARS:
+		if Geometry3D.get_closest_point_to_segment(p,a,b).distance_to(p)<ROCK+margin:return true
+	return false
+
+func _path(a:Vector3,b:Vector3) -> Vector3:
+	a.y=0.
+	b.y=0.
+	# Resolve the first obstruction on the actual movement segment. Choosing
+	# by scene order can push a wizard into the near pillar forever.
+	var dir:=a.direction_to(b)
+	var nearest:=INF
+	var waypoint:=b
+	for p in PILLARS:
+		var foot:=Geometry3D.get_closest_point_to_segment(p,a,b)
+		var along:=a.distance_squared_to(foot)
+		if along>=nearest or foot.distance_to(p)>=ROCK+.26:continue
+		nearest=along
+		var across:=Vector3(-dir.z,0,dir.x)
+		if across.dot(foot-p)<0.:across=-across
+		waypoint=p+across*(ROCK+.64)
+	return a.direction_to(waypoint)
+
+func _direction() -> Vector3:
+	var d:=Vector3(int(_keys.has(KEY_D) or _keys.has(KEY_RIGHT))-int(_keys.has(KEY_A) or _keys.has(KEY_LEFT)),0,
+		int(_keys.has(KEY_S) or _keys.has(KEY_DOWN))-int(_keys.has(KEY_W) or _keys.has(KEY_UP)))
+	if game.world.mmo and game.world.view.strafing():
+		d.x=game.world.view.strafe_axis()
+		_walk=null
+	if d!=Vector3.ZERO:_walk=null
+	return game.world.view_direction(d.normalized()) if d!=Vector3.ZERO else Vector3.ZERO
+
+func _dash():
+	var hero:=units[0]
+	if dash_cd>0. or hero.stun>0.:return
+	var pos:Vector3=hero.node.position
+	var dir:=_direction()
+	if dir==Vector3.ZERO:
+		var point=game.world.ground_point(_pointer) if _pointer.is_finite() else null
+		dir=pos.direction_to(point) if point!=null and pos.distance_to(point)>.1 else (game.world.view_direction(Vector3.FORWARD) if game.world.mmo else hero.node.basis.z)
+	for step in 13:
+		var dest:=_floor(pos+dir*.26)
+		if _blocked(pos,dest,.25):break
+		pos=dest
+	game.magic.arc(hero.node.position+Vector3.UP,pos+Vector3.UP,Color("#a3d8e6"),.032)
+	game.sound("step",true)
+	hero.node.position=pos
+	hero.immune=.32
+	hero.rooted=0.
+	dash_cd=4.
+	_walk=null
+
+func _best_enemy(id:int) -> int:
+	var u:=units[id]
+	var score:=INF
+	var best:=-1
+	var available:=-1
+	var open_score:=INF
+	for j in units.size():
+		if not _enemy(id,j):continue
+		var candidate:=units[j]
+		var dist:float=u.node.position.distance_to(candidate.node.position)
+		var weight:float=dist+3.*candidate.hp/VITALITY
+		var covered:=_blocked(u.node.position,candidate.node.position)
+		if covered:weight+=4.
+		if candidate.school==6:weight-=.8
+		# Estimate pressure from the visible third duo, without consulting
+		# another wizard's private target or the player's selection.
+		if team_count==3 and id!=0:
+			for attacker in units:
+				if attacker.hp<=0. or attacker.team in [u.team,candidate.team]:continue
+				var pos:Vector3=attacker.node.position
+				if pos.distance_to(candidate.node.position)<minf(dist,5.25) and not _blocked(pos,candidate.node.position):
+					weight+=1.65
+		if weight<score:
+			score=weight
+			best=j
+		# Bots can engage now instead of chasing a low-health opponent
+		# behind stone. Keep the usual pursuit if no legal shot exists.
+		if id!=0 and not covered and dist<=RANGE and candidate.immune<=0. and weight<open_score:
+			open_score=weight
+			available=j
+	return available if available>=0 else best
+
+func _lowest(id:int) -> int:
+	var result:=id
+	for i in units.size():
+		var ally:=units[i]
+		if ally.team!=units[id].team or ally.hp<=0. or ally.hp>=units[result].hp:continue
+		if ally.node.position.distance_to(units[id].node.position)>RANGE:continue
+		if not _blocked(ally.node.position,units[id].node.position):result=i
+	return result
+
+func recovery_scale() -> float:
+	# After six seconds of single combat, gradually reduce both teams'
+	# incoming recovery. Switching schools cannot restart this clock.
+	var ordinary:=lerpf(1.,.1,smoothstep(24.,60.,ROUND-time_left))
+	return minf(ordinary,lerpf(1.,.1,smoothstep(6.,22.,duel_seconds)))
+
+func _heal(u:Dictionary,ally:Dictionary,amount:float):
+	if ally.hp<=0.:return
+	var actual:=minf(VITALITY-ally.hp,amount*Balance.RESTORE*recovery_scale())
+	ally.hp+=actual
+	u.healing+=actual
+
+func _hurt(u:Dictionary,foe:Dictionary,power:float):
+	if foe.immune>0. or foe.hp<=0.:return
+	power*=Balance.DAMAGE*1.35
+	var absorbed:=minf(power,foe.shield)
+	foe.shield-=absorbed
+	var actual:=minf(foe.hp,power-absorbed)
+	foe.hp-=actual
+	u.damage+=actual
+	if u.team==0:game.meter.record(units.find(u),foe,actual)
+	if foe.hp<=0.:
+		if heal_target>=0 and (is_same(foe,units[heal_target]) or is_same(foe,units[0])):heal_target=-1
+		u.kills+=1
+		foe.node.rotation.z=PI*.5
+		foe.node.position.y=.28
+		game.animate(foe.figure,"idle")
+		if is_same(foe,units[0]):
+			# School choices while watching the team apply to the next round.
+			foe.fallen_path=game.profile.healing_path
+			game.leap.reset()
+			release_keys()
+		if target>=0 and is_same(foe,units[target]):auto=false
+
+func _say(text:String):
+	notice=text
+	_notice_end=game.clock+1.
+
+func _grove_watch(owner:Dictionary,key:String,dt:float)->void:
+	# Each tree holds its ground for four pulses. Cover and distance
+	# are measured from that trunk on each pulse, never from the wizard.
+	var tree:Dictionary=owner[key]
+	tree.age+=dt
+	var trunk:Vector3=tree.at
+	var duration:=6. if key=="oak" else 4.5
+	while tree.next<=tree.age and tree.next<duration:
+		tree.next+=duration*.25
+		if key=="oak":
+			for j in size_mode:
+				var ally:=units[j]
+				if ally.hp<=0. or ally.hp>=VITALITY:continue
+				var spot:Vector3=ally.node.position
+				if spot.distance_to(trunk)>4.6 or _blocked(trunk,spot):continue
+				_heal(owner,ally,6.)
+				game.magic.arc(trunk+Vector3.UP*2.,spot+Vector3.UP,Color("#a3e6ba"),.021)
+			continue
+		var closest:=-1
+		var radius:=4.6
+		for j in range(size_mode,units.size()):
+			if not _enemy(0,j) or units[j].immune>0.:continue
+			var point:Vector3=units[j].node.position
+			var gap:=point.distance_to(trunk)
+			if gap>radius or _blocked(trunk,point):continue
+			closest=j
+			radius=gap
+		if closest>=0:
+			var rival:=units[closest]
+			game.magic.arc(trunk+Vector3.UP*2.15,rival.node.position+Vector3.UP*.92,Color("#9ae093"),.027)
+			_hurt(owner,rival,7.)
+	if tree.age>=duration:owner.erase(key)
+
+func _cast(i:int,slot:int,j:int) -> bool:
+	var u:=units[i]
+	if u.hp<=0. or u.cd[slot]>0. or u.stun>0. or (u.cast>.21 and slot==1):return false
+	var kind:int=u.school
+	var aspect:int=u.get("aspect",0) if i==0 else 0
+	var origin:Vector3=u.node.position
+	var heal:=kind==6 and slot in [2,3,5]
+	var ward:=slot==4 and kind in [1,4,6]
+	var self_cast:=ward or (slot==4 and kind==0)
+	if heal:
+		if slot==2 and i==0 and heal_target>=0:
+			if heal_target<size_mode and units[heal_target].hp>0.:j=heal_target
+			else:heal_target=-1
+		if slot!=2 or j<0 or j>=units.size() or units[j].team!=u.team:j=_lowest(i)
+		if units[j].hp<=0. or units[j].hp>=VITALITY:return false
+	elif self_cast:j=i
+	elif not _enemy(i,j):
+		j=_best_enemy(i)
+		if j<0:return false
+		if i==0:target=j
+	var dest:Vector3=units[j].node.position
+	if origin.distance_to(dest)>RANGE or _blocked(origin,dest):
+		if i==0 and (slot!=1 or not auto):_say("Move closer" if origin.distance_to(dest)>RANGE else "Stone blocks the cast")
+		return false
+	u.cd[slot]=Schools.BOOK[kind][slot-1].cd
+	u.cast=.35
+	game.face(u.node,dest-origin)
+	game.animate(u.figure,"cast")
+	var launch:Vector3=origin+Vector3.UP*(game.leap.height if i==0 else .0)
+	if aspect!=3:Effects.cast(game,kind,slot,launch,dest,i == 0)
+	if aspect:
+		# The oak model is offset from the caster. Keep its roots inside the
+		# island edge and on this side of a pillar even when cast in a jump.
+		var visual_origin:=launch
+		if aspect==2 and slot==2:
+			u.sapling={"at":dest,"age":0.,"next":.55}
+		if aspect==2 and slot==4:
+			var trunk:=_floor(origin+Vector3.FORWARD*.75)
+			if _blocked(origin,trunk):trunk=origin
+			u.oak={"at":trunk,"age":0.,"next":.75}
+			visual_origin=trunk-Vector3.FORWARD*.75
+		game.schools.aspect_effect(aspect,slot,visual_origin,dest)
+		if (aspect==1 and slot==4) or (aspect==2 and slot==3):
+			var patient:=units[_lowest(i)]
+			if patient.hp<VITALITY:
+				_heal(u,patient,28. if aspect==1 else 16.)
+				game.magic.mend_land(patient.node)
+	if i==0:game.spell_voice(kind,slot,aspect,game.profile.healing_path)
+	elif slot>=3 and (duel_seconds>0. or i==1):game.spell_sound(kind,slot,true)
+	var specialized:bool=i==0 and kind==6 and game.profile.healing_path>0
+	if specialized:game.schools.paths.cast(game,slot,j,true)
+	elif kind==6 and slot==1:_heal(u,units[_lowest(i)],8.)
+	# Read the central mark before shattering it, independent of unit order.
+	var chain:bool=aspect==1 and slot==3 and units[j].mark==1 and units[j].mark_time>0.
+	for n in units.size():
+		var a:=units[n]
+		if a.hp<=0. or a.node.position.distance_to(origin)>RANGE+.01 or _blocked(origin,a.node.position):continue
+		if a.team==u.team:
+			if not specialized and heal and (slot!=2 or n==j):_heal(u,a,64. if slot==2 else 41. if slot==3 else 103.)
+			if aspect in [1,2] and slot==4:
+				var cover:=56. if aspect==1 and i==n else 39.
+				a.shield=maxf(a.shield,cover*Balance.ARMOUR*recovery_scale())
+				a.barrier=6. if aspect==2 else 3.
+				if n!=i:game.magic.arc(origin+Vector3.UP,a.node.position+Vector3.UP,Schools.COLORS[kind],.023)
+			elif (ward and (kind!=1 or i==n)) or (kind==4 and slot==5):
+				a.shield=maxf(a.shield,(64. if kind==1 else 42.)*Balance.ARMOUR*recovery_scale())
+				a.barrier=3.
+			continue
+		if heal or (ward and kind!=1) or a.immune>0.:continue
+		var splash:float=[0.,0.,2.55,2.1,4.6,RANGE*2][slot]
+		if chain:splash=4.1
+		if aspect==3:splash=[0.,0.,3.2,3.2,6.35,RANGE*2][slot]
+		if kind==2 and slot==4:splash=6.
+		if n!=j and a.node.position.distance_to(dest)>splash:continue
+		if aspect and n!=j and slot in [2,3,4] and _blocked(dest,a.node.position):continue
+		if aspect==3 and slot==4 and n!=j:
+			game.magic.arc(dest+Vector3.UP,a.node.position+Vector3.UP,Schools.COLORS[3],.043)
+		if chain and n!=j:
+			game.magic.arc(dest+Vector3.UP,a.node.position+Vector3.UP,Schools.COLORS[1],.037)
+			a.rooted=maxf(a.rooted,.55)
+		var power:float=[0.,[15.,14.,12.,14.,16.,17.,13.][kind],21.,49.,36.,78.][slot]
+		if aspect in [1,2] and slot==4:power=18.
+		if aspect==3:power=[0.,14.,19.,53.,39. if n==j else 31.,86.][slot]
+		if kind==2 and slot==3:power=71.
+		if slot==2 or slot==4 and kind in [0,1]:
+			a.rooted=1.55 if kind in [0,1,3] else .72
+			a.stun=.85 if kind==2 else .5 if aspect==3 else .28
+		if slot==1 and kind==4:a.rooted=maxf(.12,a.rooted)
+		if slot==1 and kind==0:a.bloom=.19
+		if slot==5 and kind==1:a.rooted=1.5
+		if aspect in [1,2] and slot==5:
+			a.rooted=maxf(a.rooted,1.1)
+			a.mark=kind
+			a.mark_time=3.5
+		if aspect==3 and slot in [1,4]:
+			a.mark=kind
+			a.mark_time=3.5
+		if (slot==2 or kind==5 and slot in [1,4] or slot==4 and kind in [0,1]) and kind in [0,1,3,5]:
+			a.mark=kind
+			a.mark_time=3.5
+		if a.mark==kind and a.mark_time>0.:
+			if slot==3 or (aspect==3 and slot==5):
+				power*=1.8 if slot==3 else 1.24
+				a.mark=-1
+				game.magic.star_impact(a.node.position,.85)
+			elif slot==1 and kind==1:power+=4.
+		if slot==1 and kind==0:a.seed_owner=i
+		_hurt(u,a,power)
+	return true
+
+func _rescue_lane(id:int,reachable:=-1) -> int:
+	# A hurt teammate behind stone cannot be found by _lowest, which only
+	# considers legal casts. Move for a sightline without delaying an
+	# immediately available rescue for someone in worse condition.
+	var healer:=units[id]
+	if reachable<0:reachable=_lowest(id)
+	var lowest:float=minf(VITALITY*.71,units[reachable].hp)
+	var chosen:=-1
+	for j in units.size():
+		var ally:=units[j]
+		if ally.team!=healer.team or ally.hp<=0. or ally.hp>=lowest:continue
+		lowest=ally.hp
+		chosen=j
+	return chosen
+
+func _bot(id:int,dt:float) -> Vector3:
+	var u:=units[id]
+	u.rethink-=dt
+	u.pause-=dt
+	# Reacquire on this wizard's own cast window if sight was broken
+	# between regular decisions. Healing still chooses its own patient.
+	if u.rethink>0. and u.pause<=0. and u.stun<=0. and _enemy(id,u.choice):
+		var rival:=units[u.choice]
+		if rival.immune>0. or u.node.position.distance_to(rival.node.position)>RANGE or _blocked(u.node.position,rival.node.position):
+			u.rethink=0.
+	if u.rethink<=0. or not _enemy(id,u.choice):
+		u.choice=_best_enemy(id)
+		u.rethink=.75
+	if u.choice<0:return Vector3.ZERO
+	var pos:Vector3=u.node.position
+	var foe:Vector3=units[u.choice].node.position
+	var dir:=Vector3.ZERO
+	var reachable:=_lowest(id) if u.school==Schools.HEALER else id
+	var aid:=_rescue_lane(id,reachable) if u.school==Schools.HEALER and duel_seconds==0. else -1
+	# Aim the detour toward the side the ally is running to. A new
+	# patient or a dash starts a fresh track. Casts use real positions.
+	var tracked:bool=aid>=0 and u.get("following",-1)==aid
+	if u.school==Schools.HEALER:u.following=aid
+	if aid>=0:
+		var lead:Vector3=units[aid].node.position
+		if tracked and dt>0.:
+			var drift:Vector3=lead-u.last_seen
+			if drift.length()<=4.9*dt:lead+=drift*(.32/dt)
+		u.last_seen=units[aid].node.position
+		dir=_path(pos,lead)
+	elif _blocked(pos,foe) or pos.distance_to(foe)>7.55:
+		dir=_path(pos,foe)
+	elif pos.distance_to(foe)<3.:
+		dir=foe.direction_to(pos)
+	else:
+		dir=Vector3(0,0,clampf((u.lane+1.6*sin(time_left*.74+id)-pos.z)*1.3,-.48,.48))
+	# Keep individual silhouettes visible in projection, particularly near the cover.
+	for other in units:
+		if is_same(other,u) or other.hp<=0.:continue
+		var offset:Vector3=pos-other.node.position
+		var gap:=Vector2(offset.x,.69*offset.z).length()
+		if gap<1.52:dir+=offset.normalized()*(1.52-gap)*1.14
+	dir=dir.limit_length(1.)
+	# Don't spend the next cast on a ward that cannot reach the injured
+	# wizard. Keep the opening until an existing cast delay expires.
+	var patient:=aid if aid>=0 else reachable
+	if patient!=id and units[patient].hp<VITALITY*.5 and recovery_scale()>=.31:
+		var goal:Vector3=units[patient].node.position
+		var ready:float=minf(u.cd[2],minf(u.cd[3],u.cd[5]))
+		# Silver Current is worth eight Dawn Ray heals. Keep an imminent
+		# heal when the party shield is unavailable and the angle is safe.
+		var soon:bool=ready>0. and ready<=BOT_INTERVAL+minf(0.,u.pause) and u.cd[4]>ready
+		if aid<0 and (soon or (u.pause>0. and ready<=u.pause)):
+			var step:=_floor(pos+dir*dt*BOT_SPEED)
+			if step.distance_to(goal)>RANGE or _blocked(step,goal):return Vector3.ZERO
+			return dir
+		# Once ready, pause counts below zero. Give the approach at most
+		# one cast interval, even if a teammate keeps circling the pillar.
+		if aid>=0 and u.pause<=0. and ready<=BOT_INTERVAL+u.pause and u.rooted<=0.:
+			if pos.distance_to(goal)<=RANGE and VITALITY-units[reachable].hp<=47.*Balance.ARMOUR:
+				return dir
+	if u.pause<=0.:
+		var plan:=[5,2,3,4,1]
+		if u.school==6:
+			var hurt:float=(VITALITY-units[reachable].hp)/Balance.ARMOUR
+			plan=[2,3,4,1] if hurt>47. else [4,1]
+			if hurt>97.:plan.push_front(5)
+			if recovery_scale()<.31 or (duel_seconds>0. and hurt<82.):plan=[1,4,2]
+		elif u.school==0 and pos.distance_to(foe)>4.4:plan.erase(4)
+		for slot in plan:
+			if _cast(id,slot,u.choice):
+				u.pause=BOT_INTERVAL+.26*absf(sin(time_left+id))
+				if duel_seconds>0. and u.school==Schools.HEALER and slot==1:u.pause=.54
+				break
+		if u.pause<=0.:u.pause=.15
+	return dir
+
+func _manual() -> Vector3:
+	var pos:Vector3=units[0].node.position
+	var dir:=_direction()
+	if _walk!=null:
+		if pos.distance_to(_walk)<.13:_walk=null
+		else:dir=_path(pos,_walk)
+	if not _enemy(0,target):
+		target=_best_enemy(0)
+		auto=false
+	if auto and target>=0 and dir==Vector3.ZERO:
+		var foe:Vector3=units[target].node.position
+		if _blocked(pos,foe) or pos.distance_to(foe)>RANGE-.4:dir=_path(pos,foe)
+	if auto or _keys.has(KEY_1) or _keys.has(KEY_KP_1):_cast(0,1,target)
+	return dir
+
+func _bot_stride(u:Dictionary,step:Vector3,dt:float):
+	# At the edge of spell range, the next step can alternate between
+	# approaching and sidestepping. Face the actual travel over a short
+	# interval while keeping movement, spell aim and player input immediate.
+	if u.cast>0. or u.stun>0. or u.rooted>0.:
+		u.stride=Vector3.ZERO
+		u.walking=false
+		u.step_hold=0.
+		return
+	var velocity:Vector3=step/maxf(dt,.00001)
+	var stride:Vector3=u.get("stride",Vector3.ZERO)
+	stride=stride.lerp(velocity,1.-exp(-12.*dt))
+	u.stride=stride
+	# Finish the locomotion blend before starting its opposite.
+	u.step_hold=maxf(0.,u.get("step_hold",0.)-dt)
+	var walking:bool=u.get("walking",false)
+	var speed:=stride.length()
+	var should_walk:=speed>(.25 if walking else .55)
+	if u.step_hold<=0. and walking!=should_walk:
+		walking=should_walk
+		u.walking=walking
+		u.step_hold=.14
+	if walking and speed>.22:
+		var angle:=atan2(stride.x,stride.z)
+		u.node.rotation.y=rotate_toward(u.node.rotation.y,angle,8.*dt)
+
+func _advance(i:int,dt:float):
+	var u:=units[i]
+	if u.hp<=0.:return
+	if i==0:
+		if u.has("sapling"):_grove_watch(u,"sapling",dt)
+		if u.has("oak"):_grove_watch(u,"oak",dt)
+	for slot in range(1,6):u.cd[slot]=maxf(0.,u.cd[slot]-dt)
+	for prop in ["stun","rooted","immune","mark_time","cast","barrier"]:u[prop]=maxf(0.,u[prop]-dt)
+	if u.barrier<=0.:u.shield=0.
+	if u.bloom>0.:
+		u.bloom-=dt
+		if u.bloom<=0.:
+			_hurt(units[u.seed_owner],u,4.)
+			if u.hp<=0.:return
+	var dir:=_manual() if i==0 else _bot(i,dt)
+	if u.stun>0. or u.rooted>0.:dir=Vector3.ZERO
+	var previous:Vector3=u.node.position
+	if dir.length()>.02:
+		var speed:=4.85 if i==0 else BOT_SPEED
+		u.node.position=_floor(u.node.position+dir*dt*speed)
+		if i==0 and u.cast<=0. and not (game.world.mmo and game.world.view.strafing()):game.face(u.node,dir)
+	if i!=0:_bot_stride(u,u.node.position-previous,dt)
+	if u.cast<=0.:game.Stride.track(u.figure,u.node.position-previous,dt)
+
+func _resolve(dt:float):
+	if state!="battle":return
+	var lives:=[0,0,0]
+	var life:=[0.,0.,0.]
+	var survivors:=0
+	var groups:=0
+	for u in units:
+		if u.hp>0.:
+			if lives[u.team]==0:groups+=1
+			lives[u.team]+=1
+			life[u.team]+=u.hp
+			survivors+=1
+	if groups>1 and time_left>0.:
+		if survivors==2:duel_seconds+=dt
+		return
+	# A knockout removes just that duo. At the time limit compare only
+	# living teams, keeping a draw if the two leaders have the same HP.
+	var peak:float=life.max()
+	winner=-1
+	for team in team_count:
+		if lives[team]==0 or not is_equal_approx(life[team],peak):continue
+		if winner>=0:
+			winner=-1
+			break
+		winner=team
+	state="result"
+	receipt=Ladder.finish(game.profile.arena_ladder[str(format_id())],units,winner)
+	game.season.award(game.season.VICTORY_XP if winner==0 else game.season.FINISH_XP)
+	game.leap.reset()
+	release_keys()
+	game.sound("chime",true)
+
+func tick(dt:float):
+	view.queue_redraw()
+	if choosing or state in ["paused","result"]:return
+	game.clock+=dt
+	game.magic.advance(dt)
+	if state=="lobby":return
+	if _notice_end<game.clock:notice=""
+	time_left=maxf(0.,time_left-dt)
+	dash_cd=maxf(0.,dash_cd-dt)
+	game.schools.paths.tick(game,true)
+	for i in units.size():_advance(i,dt)
+	if units[0].hp>0.:game.leap.tick(game.player,dt,units[0].stun<=0. and units[0].rooted<=0.)
+	_camera(dt)
+	_resolve(dt)
