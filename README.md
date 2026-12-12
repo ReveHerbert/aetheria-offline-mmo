@@ -96,7 +96,11 @@ Select **Glasswater Vault** in the Expedition Journal. The last chamber opens on
 
 If Frostbind is on cooldown, cross the copper rim before the cast finishes or use **Mist Step (Space)** through the impact. The four companions also try to clear the circle.
 
-![Velis opening its pearl iris in Glasswater Vault](Previews/Native-Pearl-Gaze-Open.png)
+Velis carries two rows of fluted shell plates above eight hanging folds of tissue. During Pearl Gaze, a pale current climbs between the plates toward the eye. When Frostbind interrupts the gaze, a silver collar gathers around the exposed pupil and fades as the opening closes.
+
+![Velis opening its pearl eye beneath the nacre crown](Previews/Native-Crown-Gaze.png)
+
+[See the resting crown](Previews/Native-Crown-Repose.png) · [See the exposed iris](Previews/Native-Crown-Exposed.png) · [Compare the two native renders](Previews/Native-Crown-Comparison.jpg)
 
 During the cast, an eye appears beside the health of each companion still inside the circle. If several allies are exposed, a well-timed **Frostbind (2)** can protect the group. [See the warning on two party frames](Previews/Native-Pearl-Gaze-Party.png).
 

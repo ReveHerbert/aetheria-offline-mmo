@@ -135,6 +135,11 @@ func velis_surface(role: String) -> Material:
 		glass.shader = preload("res://code/velis_glass.gdshader")
 		glass.set_shader_parameter("membrane",load("res://art/velis_bell.png"))
 		velis_surfaces[role] = glass
+	elif role == "velis_scute":
+		var plate := ShaderMaterial.new()
+		plate.shader = preload("res://code/velis_scute.gdshader")
+		plate.set_shader_parameter("mother_of_pearl",load("res://art/velis_nacre.webp"))
+		velis_surfaces[role] = plate
 	elif role in ["velis_mesoglea","velis_flesh","velis_frill"]:
 		var organ := ShaderMaterial.new()
 		organ.shader = preload("res://code/velis_tissue.gdshader")

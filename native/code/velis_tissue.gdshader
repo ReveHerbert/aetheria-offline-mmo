@@ -16,8 +16,9 @@ void fragment() {
 		float rim = (1.0 - smoothstep(0.01,0.23,y)) * (0.32 + paint.a*0.68);
 		float longitudinal = 0.5+0.5*sin(atan(p.x,p.z)*18.0 + 1.8*sin(y*5.0));
 		float plume = clamp((paint.a-0.09)*3.2,0.0,1.0);
-		vec3 ink = mix(vec3(0.003,0.005,0.009), vec3(0.033,0.037,0.049), plume*longitudinal);
-		ALBEDO = ink + min(paint.rgb*0.26,vec3(0.052)) + rim*vec3(0.036,0.032,0.029);
+		vec3 ink = mix(vec3(0.008,0.017,0.027),vec3(0.058,0.096,0.108),plume*(0.30+0.70*longitudinal));
+		ALBEDO = ink + min(paint.rgb*0.29,vec3(0.068)) + rim*vec3(0.050,0.064,0.059);
+		EMISSION = vec3(0.037,0.094,0.118)*canal_light(p);
 		ROUGHNESS = 0.60 - paint.a*0.15;
 		SPECULAR = 0.20;
 	} else {
@@ -27,8 +28,8 @@ void fragment() {
 		float edge = pow(1.0-max(0.0,dot(normalize(NORMAL),normalize(VIEW))),2.1);
 		ALBEDO = COLOR.rgb*(0.34 + fibers*0.85) + marbling*0.035;
 		if (tissue_kind == 2) {
-			ALBEDO += edge*vec3(0.050,0.040,0.034);
-			EMISSION = vec3(0.007,0.010,0.012)*edge;
+			ALBEDO += edge*vec3(0.061,0.086,0.093);
+			EMISSION = vec3(0.012,0.021,0.025)*edge;
 		}
 		ROUGHNESS = 0.62 - 0.13*fibers - 0.06*edge;
 		SPECULAR = tissue_kind == 2 ? 0.28 : 0.16;

@@ -19,12 +19,16 @@ function sculptVelis(T) {
   const parts=joints.get(node);
   if(!parts.has(role))parts.set(role,{xyz:[],normal:[],color:[],index:[]});
   const b=parts.get(role),p=geo.attributes.position,n=geo.attributes.normal;
+  const pigment=geo.attributes.color,uv=role==='velis_scute'?geo.attributes.uv:null;
+  if(uv&&!b.uv)b.uv=[];
   const first=b.xyz.length/3, base=new T.Color(tint);
   for(let i=0;i<p.count;i++){
    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
    const grain=1+.037*Math.sin(13*x+5*y)*Math.sin(11*z-4.1*x);
    b.xyz.push(x,y,z);b.normal.push(n.getX(i),n.getY(i),n.getZ(i));
-   b.color.push(base.r*grain,base.g*grain,base.b*grain);
+   b.color.push(base.r*grain*(pigment?pigment.getX(i):1),
+    base.g*grain*(pigment?pigment.getY(i):1),base.b*grain*(pigment?pigment.getZ(i):1));
+   if(uv)b.uv.push(uv.getX(i),uv.getY(i));
   }
   const indices=geo.index;
   for(let i=0;i<(indices?indices.count:p.count);i++)b.index.push(first+(indices?indices.getX(i):i));
@@ -37,6 +41,7 @@ function sculptVelis(T) {
     g.setAttribute('position',new T.Float32BufferAttribute(b.xyz,3));
     g.setAttribute('normal',new T.Float32BufferAttribute(b.normal,3));
     g.setAttribute('color',new T.Float32BufferAttribute(b.color,3));
+    if(b.uv&&b.uv.length===b.xyz.length*2/3)g.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));
     g.setIndex(b.index);
     if(!materials.has(role)){
      const mat=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true});
@@ -64,7 +69,9 @@ function sculptVelis(T) {
  }
  function tubule(node,points,radii,role,tint,sides=7) {
   const path=new T.CatmullRomCurve3(points);
-  const rows=Math.max(8,points.length*3);
+  // Fine feeding filaments are subpixel in play. Reserve sampling density
+  // for the load-bearing arms and the broad surfaces that silhouette the bell.
+  const rows=Math.max(6,Math.ceil(points.length*(Math.max(...radii)<.017?1.5:3)));
   const frames=path.computeFrenetFrames(rows,false);
   add(node,ringSurface(rows,sides,(t,a)=>{
    const row=Math.round(t*rows),f=t*(radii.length-1),k=Math.floor(f);
@@ -135,6 +142,82 @@ function sculptVelis(T) {
    'velis_nacre',0xa1937c);
  }
 
+ // Imbricated mineral fans grow out of the mesoglea in two offset whorls.
+ // Their ends lift off the bell like a scallop valve. The gaps expose the
+ // dark canals and keep the opening above the coronal groove uninterrupted.
+ function shellFan(sector,lower){
+  const rows=14,sides=24,phase=sector*2.39996;
+  const az=(sector+(lower?.5:0))*turn/8+.028*Math.sin(phase);
+  const rootT=lower?.57+.035*Math.sin(phase):.79+.026*Math.cos(phase);
+  const edgeT=lower?.12:.29+.020*Math.sin(phase);
+  const colors=[],coords=[];
+  const cold=new T.Color(lower?0x425969:0x506273);
+  const shell=new T.Color(sector%3===0?0xc1bba8:0xa3bec3);
+  const color=new T.Color();
+  const g=ringSurface(rows,sides,(t,angle)=>{
+   const x=Math.cos(angle),face=Math.sin(angle),width=Math.abs(x);
+   const dorsal=Math.max(0,face);
+   const yaw=.047*Math.sin(phase+2.6*t)+.055*t*(lower?-1:1);
+   const spread=(lower?.245:.205)*(.38+.81*Math.sin(t*2.04))*(1+.07*Math.sin(phase));
+   const a=az+yaw+x*spread;
+   // The distal corners round back while the narrow, uneven center cleft
+   // divides two raised palisades on each plate.
+   const s=t*(1-.18*width**3-.12*Math.exp(-32*x*x)*t*t);
+   const raised=Math.sin(Math.PI*s);
+   const localT=rootT+(edgeT-rootT)*s;
+   const flutes=.5+.5*Math.cos((width*3.5+.13*s)*Math.PI*2);
+   const rise=-.048*(1-smooth(t/.16))+.007+.016*raised+(lower?.23:.12)*s*s+
+    dorsal*(.022+.049*flutes+.023*raised)*(1-.68*width);
+   const p=skin(localT,a);
+   p.add(radial(a,rise+(lower?.070:.030)*s*s,.75*rise-.035*width*s));
+   if(lower)p.y-=.14*s*s;
+   // Dark socket, chipped silver lip and silken striae remain in the
+   // vertex pigment underneath the charted mother-of-pearl finish.
+   const lip=smooth((t-.75)/.25),keel=dorsal*(.25+.75*flutes);
+   color.copy(cold).lerp(shell,.16+.35*keel+.28*lip+.12*t);
+   colors.push(color.r,color.g,color.b);
+   coords.push(.5+.5*x,1-t);
+   return p;
+  });
+  // Stitch the two faces along the scalloped free edge so each valve has
+  // a solid lip even at oblique angles. Its proximal end sinks into skin.
+  const index=Array.from(g.index.array),last=rows*sides;
+  for(let j=0;j<sides/2;j++){
+   const top=last+j,next=top+1,back=last+(sides-j)%sides,backNext=last+sides-j-1;
+   if(j>0)index.push(top,next,back);
+   if(j+1<sides/2)index.push(next,backNext,back);
+  }
+  g.setIndex(index);
+  g.computeVertexNormals();
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(coords,2));
+  add(mantle,g,'velis_scute',0xffffff);
+ }
+ for(let i=0;i<8;i++){
+  shellFan(i,false);
+  shellFan(i,true);
+ }
+
+ // Eight suspended septa run beneath the coronal furrow. Each folded vane
+ // enlarges toward the outer bell, where its last pale filament is visible
+ // through the gap between adjacent lappets.
+ for(let i=0;i<8;i++){
+  const az=(i+.94)*turn/8,phase=i*2.39996;
+  function lamella(t,a){
+   const sinT=Math.sin(Math.PI*t),lobe=1-.5*t;
+   const radius=.56+.89*t+.025*Math.cos(2.4*t+phase);
+   const turnAt=az-.17*(1-t)+.099*Math.sin(Math.PI*1.3*t+phase);
+   const leafDepth=(.055+.235*sinT)*lobe;
+   const side=Math.sin(a)*(.020+.049*sinT)+.036*Math.sin(10.*t+phase)*sinT*Math.cos(a);
+   const p=radial(turnAt,radius,-.064-.105*t-.115*sinT+leafDepth*Math.cos(a));
+   p.addScaledVector(radial(turnAt+Math.PI/2,1,0),side);
+   return p;
+  }
+  add(mantle,ringSurface(13,12,lamella),'velis_flesh',i%3===0?0x787284:0x4f7080);
+  const seam=Array.from({length:8},(_,j)=>lamella(j/7,Math.PI));
+  tubule(mantle,seam,[.003,.009,.012,.008,.003],'velis_nacre',0x91aaab,5);
+ }
+
  // The lens faces upward and slightly forward. Its fibrous iris and black
  // elongated pupil stay legible from either side of the overhead camera.
  const socket=joint(mantle,0,.855,.234);
@@ -170,8 +253,36 @@ function sculptVelis(T) {
   tubule(iris,path,[.003,.004,.003,.002,.0015,.0008],'velis_nacre',
    i%4===0?0x998e73:i%3===0?0x576568:0x6e7979,5);
  }
- oval(iris,vec(0,.158,0),[.127,.047,.107],'velis_pupil',0x070c10);
- oval(iris,vec(-.044,.201,.015),[.019,.005,.011],'velis_nacre',0xb4bfbd);
+ // A shallow, transverse aperture follows the actual corneal curvature.
+ // Its gently scalloped centerline bends at the two ends of the slit.
+ const corneaY=(x,z)=>.181*Math.sqrt(1-(x/.443)**2-(z/.367)**2);
+ function cornealPatch(rows,sides,point,role,tint) {
+  const p=point(0,0),xyz=[p.x,p.y,p.z],index=[];
+  for(let row=1;row<=rows;row++){
+   for(let i=0;i<sides;i++){
+    const at=point(row/rows,i*turn/sides);
+    xyz.push(at.x,at.y,at.z);
+    const edge=1+(row-1)*sides+i,next=1+(row-1)*sides+(i+1)%sides;
+    if(row===1)index.push(0,next,edge);
+    else index.push(edge-sides,next-sides,edge,next-sides,next,edge);
+   }
+  }
+  const surface=new T.BufferGeometry();
+  surface.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  surface.setIndex(index);surface.computeVertexNormals();
+  add(iris,surface,role,tint);
+ }
+ cornealPatch(5,44,(r,a)=>{
+  const s=r*Math.cos(a),x=.150*s,z=.014*Math.cos(turn*s)+.035*r*Math.sin(a);
+  const lift=.006*(1-r*r)-.0018*r**4;
+  return vec(x,corneaY(x,z)+lift,z);
+ },'velis_pupil',0x070c10);
+ // A narrow reflected edge sits on the wet iris, clear of the pupil.
+ cornealPatch(3,18,(r,a)=>{
+  const long=.022*r*Math.cos(a),across=.0045*r*Math.sin(a);
+  const x=-.105+long,z=.068+across+.24*long;
+  return vec(x,corneaY(x,z)+.0023*(1-r*r)-.0007*r*r,z);
+ },'velis_nacre',0x9ca9aa);
  // Shingled lids move from a low seam over the pearl into the surrounding
  // hood. Their folding geometry is keyed separately from the lens.
  const lids=[];
@@ -201,8 +312,10 @@ function sculptVelis(T) {
  for(let arm=0;arm<4;arm++){
   const az=arm*turn/4+.35;
   const axis=t=>{
-   const p=radial(az+.77*t,.29+.93*t+.17*Math.sin(2.4*Math.PI*t+arm*.4)*t,.13-1.25*t+.09*t*Math.sin(arm*2.7));
-   p.z-=.44*t*t;
+   const reach=1.30+.13*Math.cos(arm*2.4);
+   const sag=.13-1.25*t+.70*t*t*t+.09*t*Math.sin(arm*2.7);
+   const p=radial(az+.77*t,.29+reach*t+.21*Math.sin(2.4*Math.PI*t+arm*.4)*t,sag);
+   p.z-=.64*t*t;
    return p;
   };
   const right=radial(az+Math.PI/2,1,0),out=radial(az,1,0);
@@ -212,16 +325,16 @@ function sculptVelis(T) {
    const delta=origin.clone().sub(last),bone=joint(parent,delta.x,delta.y,delta.z);
    const membrane=(t,a)=>{
     const s=begin+(end-begin)*t;
-    const width=.31*Math.pow(1-s,.54)+.006;
+    const width=.36*Math.pow(1-s,.54)+.006;
     const curl=Math.cos(a)*width,frill=Math.sin(s*25+arm+a*.55)*Math.abs(Math.cos(a))**3;
     return axis(s).sub(origin).addScaledVector(right,curl*(1+.22*frill))
      .addScaledVector(out,Math.sin(a)*width*.28+.095*frill*Math.sin(Math.PI*s));
    };
-   add(bone,ringSurface(12,24,membrane),'velis_frill',arm%2?0x665f6b:0x626979);
+   add(bone,ringSurface(12,24,membrane),'velis_frill',arm%2?0x7d738a:0x668694);
    for(const a of [0,Math.PI]){
     const edge=Array.from({length:6},(_,j)=>membrane(j/5,a));
     const thick=.012*(1-begin)+.002;
-    tubule(bone,edge,[thick*.5,thick*.62,thick*.38],'velis_nacre',0x9b8d7e,5);
+    tubule(bone,edge,[thick*.8,thick*1.14,thick*.62],'velis_nacre',0xb7b7a9,5);
    }
    swimmers.push({node:bone,arm,link,oral:true});
    parent=bone;last=origin;
@@ -231,12 +344,13 @@ function sculptVelis(T) {
  // taper into the water with smaller pinnae along the longest strands.
  for(let arm=0;arm<16;arm++){
   const az=arm*turn/16+.05,extent=.77+.40*(.5+.5*Math.cos(arm*2.62));
-  const axis=t=>radial(az+.24*Math.sin(t*6+arm)*t,1.06+.19*Math.sin(Math.PI*t)+.18*t,-.056-extent*t);
+  const plume=(arm%4===0?.81:arm%4===2?.51:.23)+.09*Math.sin(arm*2.3);
+  const axis=t=>radial(az+.24*Math.sin(t*6+arm)*t,1.06+.28*Math.sin(Math.PI*t)+plume*t,-.056-extent*t);
   let last=vec(),parent=pendant;
   for(let link=0;link<2;link++){
    const t0=link*.5,start=axis(t0),offset=start.clone().sub(last),bone=joint(parent,offset.x,offset.y,offset.z);
    const path=Array.from({length:8},(_,j)=>axis(t0+.5*j/7).sub(start));
-   tubule(bone,path,link?[.011,.008,.005,.0015]:[.023,.018,.014,.011],'velis_flesh',arm%2?0x48515e:0x647171,8);
+   tubule(bone,path,link?[.016,.011,.007,.002]:[.029,.025,.02,.016],'velis_flesh',arm%2?0x596572:0x799499,8);
    if(arm%2===0){
     for(let i=0;i<3;i++){
      const t=t0+.12+i*.135,p=axis(t).sub(start);

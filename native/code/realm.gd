@@ -6,6 +6,7 @@ const TargetPlate = preload("res://code/target_plate.gd")
 const ShatterSigil = preload("res://code/shatter_sigil.gd")
 const HighTide = preload("res://code/high_tide.gd")
 const RimeEncounter = preload("res://code/rime_encounter.gd")
+const VelisOptics = preload("res://code/velis_optics.gd")
 const RallyOrder = preload("res://code/rally_order.gd")
 const MenderCurrent = preload("res://code/mender_current.gd")
 const LOOKS = ["The Wanderer","The Winter Queen","The Stargazer","The Blind Oracle","The Fen Pilgrim","The Faceless Exile"]
@@ -35,6 +36,7 @@ const GAZE_OPEN_TIME_START = .9
 const GAZE_RADIUS = 6.0
 const GAZE_DAMAGE = 72.0
 const GAZE_EXPOSED_TIME = 2.8
+const IRIS_SHATTER_GLEAM_TIME = 1.05
 const RIME_OPEN_TIME = 2.8
 const RIME_DISCHARGE_TIME = .65
 const RIME_DAMAGE = 96.
@@ -306,7 +308,9 @@ func enter_room():
 		if a.bell_diver:a.shell_open_until = 0.0
 		a.velis = asset == "velis"
 		if a.velis:
+			a.optics = VelisOptics.new(a.pick_meshes)
 			a.exposed_until = 0.0
+			a.iris_shatter_until = 0.0
 			a.gaze_breaks = 0
 			a.gaze_phase = -1
 		a.sounding = false
@@ -608,7 +612,6 @@ func hit(enemy,n):
 		if enemy.vaelora:cancel_rime_encounter(enemy)
 		if enemy.velis:
 			clear_pearl_gazes()
-			enemy.exposed_until = 0.0
 		enemy.node.visible=false;magic.ring(enemy.node.position,.79,Color("#92adbe"),.32)
 func hurt(pos:Vector3,amount:float,contains:Callable):
 	if contains.call(player.position):
@@ -788,6 +791,8 @@ func start_pearl_gaze(e: Dictionary) -> void:
 	var center: Vector3 = e.node.position
 	face(e.node, player.position-center)
 	e.exposed_until = 0.0
+	e.iris_shatter_until = 0.0
+	e.optics.set_state(Vector4.ZERO)
 	e.attack = "Pearl Gaze"
 	e.cast = GAZE_TIME
 	e.wait = GAZE_TIME + 2.0
@@ -816,6 +821,7 @@ func interrupt_pearl_gaze(e: Dictionary) -> void:
 		h.animator.seek(h.animator.get_animation("gaze").length * .65, true)
 		e.gaze_breaks += 1
 		e.exposed_until = clock + GAZE_EXPOSED_TIME
+		e.optics.set_state(Vector4(0.,0.,1.,0.))
 		e.cast = GAZE_EXPOSED_TIME
 		e.wait = maxf(e.wait, GAZE_EXPOSED_TIME)
 		e.attack = "Exposed Iris"
@@ -831,6 +837,11 @@ func stop_pearl_draw() -> void:
 
 func clear_pearl_gazes() -> void:
 	stop_pearl_draw()
+	for e in enemies:
+		if e.velis:
+			e.optics.set_state(Vector4.ZERO)
+			e.exposed_until = 0.
+			e.iris_shatter_until = 0.
 	for i in range(hazards.size()-1,-1,-1):
 		var h = hazards[i]
 		if h.kind == "pearl_gaze":
@@ -872,7 +883,10 @@ func hazards_step(dt):
 				h.e.cast = 0.0
 				stop_pearl_draw()
 				sound("pearl_impact")
+				h.e.optics.set_state(Vector4.ZERO)
 				hazards.remove_at(i)
+			else:
+				h.e.optics.set_state(Vector4(elapsed/GAZE_TIME,1. if h.open else 0.,0.,0.))
 			continue
 		if h.kind=="toll":
 			# Raise the crusher slowly, then drive it down into the sounding court.
@@ -978,7 +992,7 @@ func fight(dt):
 				var exposed: bool = (e.bell_diver and e.shell_open_until>clock) or (e.velis and e.exposed_until>clock)
 				if e.mark>0 and exposed and hp>0:
 					shatter*=EXPOSED_SHATTER_MULTIPLIER
-					if e.velis:e.iris_shatter_until = clock + 1.05
+					if e.velis:e.iris_shatter_until = clock + IRIS_SHATTER_GLEAM_TIME
 				if e.mark>0:
 					shattered = true
 					release_shatter_sigil(e,true,exposed and hp>0)
@@ -1054,6 +1068,10 @@ func fight(dt):
 		if e.hp<=0:continue
 		e.frozen=maxf(0,e.frozen-dt);e.mark=maxf(0,e.mark-dt);e.cast-=dt;e.wait-=dt
 		if e.vaelora:RimeEncounter.advance(e,self)
+		if e.velis and e.optics.state.x == 0.:
+			var exposed := clampf((e.exposed_until-clock)/GAZE_EXPOSED_TIME,0.,1.)
+			var shatter := clampf((e.iris_shatter_until-clock)/IRIS_SHATTER_GLEAM_TIME,0.,1.)
+			e.optics.set_state(Vector4(0.,0.,exposed,shatter))
 		if e.boss:
 			e.phase=0
 			for threshold in boss_phase_thresholds():

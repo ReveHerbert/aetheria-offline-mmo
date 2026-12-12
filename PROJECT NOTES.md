@@ -1,5 +1,30 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — Velis, Crown of Glasswater
+
+Velis now carries sixteen nacre plates in two staggered rows. Each plate has a ridged face, a notched edge and a solid lip. Eight folded lamellae hang beneath the bell. Four longer feelers and broader oral curtains change the outline against the flooded vault. The original lid, lens and tentacle joints retain their locomotion and gaze clips.
+
+During Pearl Gaze, a pale pressure wave travels up the bell’s canals. The pearl eye opens with the interrupt window, draws a luminous collar around its pupil after a successful Frostbind, and briefly catches the light of a Falling Star shatter. The materials follow the combat clock so the wave stops during pause. Only Velis carries these materials.
+
+The crown’s charted shell plates use a 1024 × 1024 original nacre texture, with its darker end at the embedded root and its pale growth ridges at the lip. The shader adds small changes in relief, roughness and color with the view angle. The native model has 83,020 triangles in 86 meshes, compared with 95,584 triangles in 85 meshes on the previous rig. Fewer segments in the smallest filaments offset the new shell geometry.
+
+The first render put broad white highlights across the plates and a circular black pupil at the center of the iris. The revised finish preserves darker mineral beds beneath the pale lips. A low transverse pigment cap follows the curvature of the cornea. Its centerline undulates slightly, and the iris follows that same line as the pupil widens. A small off-center reflection sits on the wet surface.
+
+The comparison uses identical pixel crops from two native 1920 × 1080 captures. Both used the same camera, lighting, animation time and party positions. At rest, the projected mesh bounds grew from 335 × 302 to 408 × 341 pixels at the closest playable zoom. At 1280 × 720 the new silhouette occupied 272 × 227 pixels. All figures include the extremities. The iris opened 0.90 seconds into Pearl Gaze in both versions. Frostbind at 1.23 seconds exposed it for 2.8 seconds and the subsequent Falling Star shatter brought the pair of casts to 365 damage. The encounter also passed pause, expiry, defeat, retry and ordinary medusa checks.
+
+The previous and new Windows executables each ran a separate seven-second real-time encounter sample on a GeForce GTX 1650 with VSync on and ray tracing off. Both averaged 60.0 FPS. Median and 95th-percentile frame times were 16.68 and 17.40 ms for the previous release, and 16.67 and 17.31 ms for the crown. Each sample included one successful gaze interrupt. The timing harness reported a 1920 × 1080 OS window and a 2560 × 1440 texture proxy. The dedicated image tests independently verified actual 1920 × 1080 and 1280 × 720 PNG dimensions. RTX 4080 performance and hardware ray tracing remain unmeasured.
+
+The complete exported suite cleared 18 expeditions on Standard and 18 on High Tide, covering 48 chambers per difficulty. The Windows ZIP is 97,202,644 bytes. Its SHA-256 is `c1525a76b1c18537ee51d76f7b3b752d99e27dc510024c953fb4da62df2c69ff`.
+
+<details>
+<summary>Nacre texture provenance and generation prompt</summary>
+
+The built-in ImageGen tool generated the color material now stored at <code>native/art/velis_nacre.webp</code>. The game supplies its lighting and surface response.
+
+Photorealistic natural material scan, square full-bleed albedo texture for a native 3D game. Fill every pixel with the inside surface of one ancient cold-water abalone shell, seen straight on at macro scale. Overlapping nacre growth terraces run in gently nested shallow arcs across the width, mostly horizontal, with a handful of stronger silver ridges; fine perpendicular mineral striations and occasional dark hairline fractures. At the top, smoke-blue aragonite and deep pewter, transitioning through subdued steel-blue and petrol to paler oyster-silver near the bottom. Restrained blue-violet and sea-green interference along just a few growth lips. Serious, weathered, tactile and biologically plausible. Flat cross-polarized diffuse studio exposure with feathered microrelief, even edge-to-edge sharpness. One continuous surface, no shell outline, no objects, no background, no cast shadows, no black gaps, no glitter, no lettering, no printed symbols or labels.
+
+</details>
+
 ## 12 December 2026 — Silver Current
 
 Click any wounded party member’s portrait, including the Wizard’s, to request the Mender’s next heal. A second click on the same portrait withdraws that request. A new request during a cast reserves the next turn. Automatic triage chooses the lowest living health percentage below 87%. Silver Current spends 0.8 seconds on the chosen recipient and restores up to 26 health to the Wizard or 34 to a companion. The Mender can abandon the cast to dodge, and a fallen recipient loses their forecast.

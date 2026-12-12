@@ -326,6 +326,18 @@ func run(game):
 	var rime_trial=preload("res://tests/rime_trial.gd").new(self,layout_trial)
 	var rally_trial=preload("res://tests/rally_trial.gd").new(self,layout_trial)
 	var mending_trial=preload("res://tests/mending_trial.gd").new(self,layout_trial)
+	var crown_trial=preload("res://tests/velis_crown_trial.gd").new(self,layout_trial)
+	if "--crown-qa" in layout_args or "--crown-reference" in layout_args:
+		if await layout_trial.prepare_window(layout_args):
+			await crown_trial.run("--crown-reference" in layout_args)
+		var sample=crown_trial.report
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("CROWN_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--mending-qa" in layout_args:
 		if await layout_trial.prepare_window(layout_args):
 			await mending_trial.run()
@@ -537,6 +549,7 @@ func run(game):
 	await rime_trial.run()
 	await rally_trial.run()
 	await mending_trial.run()
+	await crown_trial.run()
 	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
 	g.end_session(0 if errors.is_empty() else 1)
 
