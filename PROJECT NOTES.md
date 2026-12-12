@@ -2,6 +2,12 @@
 
 ## 12 December 2026 — The Tidal Organ
 
+An independent checkout fetched this build without credentials. The Windows ZIP, launcher, five screenshots and gameplay clip matched the local release by SHA-256. The portable launcher passed the full headless campaign and the focused combat and interface checks at 1280 × 720. [Public Windows release](https://github.com/ReveHerbert/aetheria-offline-mmo/tree/72f2faaaa6da62d23485b28d7c4b82b9879df8c7).
+
+The extracted Windows executable cleared 36 expeditions and verified a Vulkan frame in 96 chambers on the GeForce GTX 1650. Each verified route ran Standard and High Tide in one fresh process with four AI companions. The route checks used default runtime settings. Long uninterrupted sessions and RTX 4080 performance remain unverified.
+
+The first 3 fresh-profile portable graphics launches ended early on this host. The second verification used the Vulkan pipeline cache from the local test on the same GTX 1650. The graphics settings and the published Windows binaries were identical in both passes.
+
 The silver needle beneath a boss's health counts down to its next attack. The forecast reads the same score that the creature plays. It changes when the boss enters another phase and waits for a frozen boss to thaw. When an ordinary cast begins, the plate shows its name, time to impact and an instruction based on the Wizard's position. A bronze warning changes to pale blue inside a refuge. Against Winter Tide the countdown follows the wave's leading edge to the Wizard. The Bell Diver, Harrow, Velis and Vaelora keep their own instructions during their signature attacks.
 
 The interface draws on the distinction World of Warcraft makes between a timeline for upcoming abilities and alerts for an ability that needs a response. Aetheria places both under the same movable boss frame and gives each attack family its own engraved symbol. [Blizzard's Boss Warnings overview](https://worldofwarcraft.blizzard.com/en-us/news/24244455/midnight-pre-expansion-content-update-notes)
