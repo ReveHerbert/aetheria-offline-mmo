@@ -2,6 +2,10 @@
 
 ## 12 December 2026 — Aurel and the sounding court
 
+An independent checkout retrieved the Windows build from GitHub without credentials. [Public release](https://github.com/ReveHerbert/aetheria-offline-mmo/tree/703365bd7b5cde01751df49a996dc5c5ab1ee6a1). The ZIP, launcher, four screenshots and gameplay clip matched the local files by SHA-256. The extracted portable game passed the full headless campaign and the rendered combat checks at 1280 × 720. Both the local release and the extracted public executable then cleared all 18 Standard and 18 High Tide expeditions in Vulkan. Each copy produced a rendered frame in all 96 chambers with all four AI companions alive.
+
+These graphical checks used one fresh process per route, playing both difficulties in that process. An earlier multi-route graphical test on this VM stopped in the NVIDIA driver. Windows also reported low paging capacity during a subsequent launch. Long uninterrupted multi-route play on this machine remains unverified.
+
 With a full Dragonsong charge, line up two creatures and press **5**. Aurel commits to the selected target's direction, or to the point under the mouse if the Wizard has no target. Clicking the fifth spell on the belt uses the selected or nearest enemy. The dragon crosses 22 meters with a 3.3-meter-wide breath. Each creature the frost front catches takes 249 damage once. A flank can escape, and switching targets after takeoff leaves Aurel on the original course.
 
 Aurel wears an original fluted silver chamfron with horn collars and rivets. Its wings beat and its legs fold as it descends. The breath starts at the jaw, meets the moving strike point and leaves fractured ice on the paving. Both the flight and its effect pause with the Wizard. Entering the next chamber clears them.
