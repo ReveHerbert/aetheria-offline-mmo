@@ -1,5 +1,19 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — Silver Current
+
+Click any wounded party member’s portrait, including the Wizard’s, to request the Mender’s next heal. A second click on the same portrait withdraws that request. A new request during a cast reserves the next turn. Automatic triage chooses the lowest living health percentage below 87%. Silver Current spends 0.8 seconds on the chosen recipient and restores up to 26 health to the Wizard or 34 to a companion. The Mender can abandon the cast to dodge, and a fallen recipient loses their forecast.
+
+The recipient’s health bar shows the amount that can actually fit below maximum health. A silver hatch marks incoming health, a brass seal marks the next request, and the Mender’s row shows cast progress. Portraits use the same tooltip layout as the action bar. The distinction between current health and incoming healing draws on [Blizzard’s raid-frame updates](https://worldofwarcraft.blizzard.com/en-us/news/24244455/).
+
+Three thin ribbons follow the Mender and the moving recipient. On delivery they curl up around the recipient’s robes, with a short sound synthesized from a water drop and a struck bowl. The effect uses the encounter clock, including pauses. The five number-key spells and the existing heal strengths are preserved.
+
+The exported Windows test in Glasswater Vault put the Warden at 45% and the Evoker at 80%. A click on the Evoker’s portrait took priority and moved their health from 192 to 226 after 0.80 seconds. During that cast the Wizard queued a separate heal and received 26 health on the following turn. A companion missing seven health showed a seven-point forecast. Velis’s Pearl Gaze interrupted a separate cast before impact. The suite also exercised moved portraits, cancellation, pause, defeat, chamber transitions and the loss of either caster or recipient.
+
+The 1920 × 1080 and 1280 × 720 renders used Vulkan Forward+ on a GeForce GTX 1650 with ray tracing off. In the 720p capture, the Evoker’s forecast fits beside their existing health percentage and the tooltip leaves the portraits visible. The staged stills hold Velis in place to isolate the heal. The interruption test starts her actual Pearl Gaze. Hardware ray tracing and RTX 4080 performance remain unmeasured.
+
+The Windows export cleared the ten dungeons and eight raids on both Standard and High Tide, covering 48 chambers per difficulty. The packaged download is 94,739,421 bytes. Its SHA-256 is `a87c9a17b5f4f05e8911c6702be19e71716a538c88796f3ad65925640d4c3daf`.
+
 ## 12 December 2026 — Rally standard and companion formations
 
 Press G in an expedition and click the floor to plant a blue standard. Four companions form up facing the nearest living enemy at the time of the order. The Warden takes the point, the Mender the rear, and the Evoker and Invoker the flanks. The party frame counts each living companion within 0.72 meters of their assigned position. The standard stays where the Wizard plants it. Near the edge of a chamber, the formation shifts inward to keep all four places on walkable ground. G recalls the party, and advancing to another chamber clears the order.

@@ -7,6 +7,7 @@ const ShatterSigil = preload("res://code/shatter_sigil.gd")
 const HighTide = preload("res://code/high_tide.gd")
 const RimeEncounter = preload("res://code/rime_encounter.gd")
 const RallyOrder = preload("res://code/rally_order.gd")
+const MenderCurrent = preload("res://code/mender_current.gd")
 const LOOKS = ["The Wanderer","The Winter Queen","The Stargazer","The Blind Oracle","The Fen Pilgrim","The Faceless Exile"]
 const MOUNTS = ["Ivory Drake","Veil Manta","Obsidian Seadrake"]
 const FOCI = ["Pilgrim’s Lens","Bellkeeper’s Silver","The Last Star","Tideglass Prism"]
@@ -49,6 +50,7 @@ var hud=Hud.new()
 var target_plate=TargetPlate.new()
 var tide_wave=HighTide.new()
 var rally=RallyOrder.new()
+var mending=MenderCurrent.new()
 var high_tide=false
 var run_finished=false
 var revive_ally: Dictionary = {}
@@ -120,7 +122,7 @@ func _ready():
 	add_child(world);world.setup();add_child(magic);add_child(hud);hud.setup(self)
 	add_child(target_plate);target_plate.setup(self)
 	add_child(tide_wave)
-	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard"]:
+	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard","mending_arrival"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -220,6 +222,7 @@ func boss_actor():
 	return {}
 
 func reset_stage(asset):
+	mending.reset(self)
 	set_revive_held(false)
 	clear_pearl_gazes()
 	stop_rime_inhale()
@@ -383,6 +386,9 @@ func toggle_rally() -> void:
 	elif companions.any(func(ally):return ally.hp>0):
 		input_mouse=false
 		rally.begin(self)
+
+func request_mend(slot: int) -> bool:
+	return mending.request(self,slot)
 
 func _unhandled_input(event):
 	if event is InputEventKey and not event.echo:
@@ -615,6 +621,8 @@ func damage_player(amount: float) -> void:
 	if invulnerable > 0. or hp <= 0. or amount <= 0.:
 		return
 	hp = maxf(0., hp - amount)
+	if hp == 0.:
+		mending.reset(self)
 	invulnerable = .29
 	cancel_revive()
 
@@ -628,6 +636,7 @@ func damage_companion(ally: Dictionary, amount: float) -> void:
 func set_fallen_pose(ally: Dictionary) -> void:
 	if ally.fallen_pose:
 		return
+	mending.fallen(self,ally.slot)
 	ally.fallen_pose = true
 	ally.cast = 0.
 	var frame := Engine.get_physics_frames()
@@ -1032,19 +1041,15 @@ func fight(dt):
 			if not safe.is_equal_approx(goal):
 				goal=safe
 				evading=evading or a.node.position.distance_squared_to(goal)>.015
+		if a.slot == MenderCurrent.MENDER:
+			mending.advance(self,a,evading,dt)
+			if mending.target_slot != MenderCurrent.NONE:continue
 		if a.cast<=0 or evading:move_actor(a,goal,3.2,dt)
 		if not evading and a.wait<=0 and a.node.position.distance_to(foe.node.position)<14:
-			face(a.node,foe.node.position-a.node.position);animate(a.figure,"cast");a.cast=.45;a.wait=[1.43,2.1,1.31,1.53][a.slot]
-			var weak={"node":player,"hp":hp,"max_hp":320.}
-			if a.slot==1:
-				for other in companions:
-					if other.hp>0 and other.hp/other.max_hp<weak.hp/weak.max_hp:weak=other
-			if a.slot==1 and weak.hp<weak.max_hp*.87:
-				if weak.node==player:hp=minf(320,hp+26)
-				else:weak.hp=minf(weak.max_hp,weak.hp+34)
-				magic.arc(a.node.position+Vector3.UP,weak.node.position+Vector3.UP,Color("#88b6ae"),.016)
-			else:
-				magic.arc(a.node.position+Vector3.UP,foe.node.position+Vector3.UP,Color("#a3b8c9"),.013);hit(foe,[17,12,24,28][a.slot])
+			a.wait=[1.43,2.1,1.31,1.53][a.slot]
+			if a.slot == MenderCurrent.MENDER and mending.begin(self,a):continue
+			face(a.node,foe.node.position-a.node.position);animate(a.figure,"cast");a.cast=.45
+			magic.arc(a.node.position+Vector3.UP,foe.node.position+Vector3.UP,Color("#a3b8c9"),.013);hit(foe,[17,12,24,28][a.slot])
 	for e in enemies:
 		if e.hp<=0:continue
 		e.frozen=maxf(0,e.frozen-dt);e.mark=maxf(0,e.mark-dt);e.cast-=dt;e.wait-=dt
@@ -1068,6 +1073,7 @@ func fight(dt):
 	hazards_step(dt)
 	if high_tide:tide_wave.step(self,dt)
 	if hp<=0:
+		mending.reset(self)
 		cancel_revive()
 		cancel_toll_counter()
 		clear_pearl_gazes()
@@ -1076,6 +1082,7 @@ func fight(dt):
 		run_finished=true
 		reward_note="Your discoveries are safe. Regroup in Lysmer or try the expedition again.";hud.open("result");return
 	if nearest(player.position,enemies).is_empty():
+		mending.reset(self)
 		cancel_revive()
 		end_clock+=dt
 		if end_clock>1.0:

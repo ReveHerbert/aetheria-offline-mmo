@@ -233,6 +233,9 @@ func gaze_and_recovery() -> void:
 	var before_heal: float = game.hp
 	game.companions[1].wait = 0.
 	trial.step(1)
+	trial.check(game.mending.target_slot == -1 and is_equal_approx(game.hp,before_heal),
+			"The planted Mender reserves the Wizard's heal before it lands")
+	trial.step(ceili(game.mending.DURATION * 60.))
 	trial.check(is_equal_approx(game.hp - before_heal, 26.), "The planted Mender continues healing the Wizard")
 	input.press_key(KEY_4)
 	game.hud.refresh(0.)

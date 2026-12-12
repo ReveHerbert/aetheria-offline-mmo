@@ -37,6 +37,9 @@ Space casts Mist Step. H drinks a tonic. Scroll to zoom.
 Press G or click Rally party beneath the portraits, then left-click the floor.
 The four companions gather at the standard, keep casting and evade attacks.
 Right-click or Esc cancels placement. G recalls a planted standard.
+Click a wounded party portrait to request the Mender's next Silver Current.
+Your own portrait requests a heal for you. Click again to withdraw a request.
+The silver hatch shows incoming health. The heal lands after 0.8 seconds.
 Hold F beside a fallen companion for 1.8 seconds to revive them at 45% health.
 The party frames point toward fallen allies and show their distance. Movement, casting
 or incoming damage interrupts the channel.

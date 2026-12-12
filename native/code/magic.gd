@@ -1,4 +1,5 @@
 extends Node3D
+const MendingThread = preload("res://code/mending_thread.gd")
 var flashes=[]
 var palette={"ice":Color("#92d4e5"),"star":Color("#dca96b"),"arc":Color("#b2cbfd"),"breath":Color("#c1e3ec")}
 var materials={}
@@ -6,6 +7,26 @@ var toll_surface: PlaneMesh
 var toll_material: ShaderMaterial
 var star_surface: PlaneMesh
 var lane_surface: PlaneMesh
+var mend_thread: MendingThread
+
+func mend_draw(caster: Node3D, recipient: Node3D) -> void:
+	mend_cancel()
+	mend_thread = MendingThread.new()
+	add_child(mend_thread)
+	mend_thread.setup(caster,recipient,false,get_parent().mending.DURATION)
+	flashes.append({"node":mend_thread,"left":INF,"mending":true})
+
+func mend_cancel() -> void:
+	if is_instance_valid(mend_thread):
+		mend_thread.free()
+	mend_thread = null
+
+func mend_land(recipient: Node3D) -> void:
+	mend_cancel()
+	var crest = MendingThread.new()
+	add_child(crest)
+	crest.setup(recipient,recipient,true,0.)
+	flashes.append({"node":crest,"left":INF,"mending":true})
 
 func ground_rime(start: Vector3, finish: Vector3, camera: Camera3D) -> void:
 	var filament = preload("res://code/rime_filament.gd").new()
@@ -155,6 +176,8 @@ func advance(dt:float):
 		if f.has("shatter") and f.node.advance_burst(dt):
 			f.left = 0.
 		if f.has("rime_filament") and f.node.advance(dt):
+			f.left = 0.
+		if f.has("mending") and f.node.advance(dt):
 			f.left = 0.
 		if f.has("star_impact"):
 			f.node.set_instance_shader_parameter("elapsed",clampf(1.-f.left/f.max,0.,1.))

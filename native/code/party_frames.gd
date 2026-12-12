@@ -1,6 +1,7 @@
 extends Control
 
 const PORTRAITS = preload("res://art/wizards.webp")
+const DetailCard = preload("res://code/spell_tooltip.gd")
 # Painted face crops follow the six Wizard appearances in the atelier.
 const FACES = [
 	Rect2(246,0,133,148), Rect2(722,0,133,148), Rect2(1253,0,133,148),
@@ -25,11 +26,19 @@ const RESCUE_GAP := 4.
 const GAZE_BADGE_CENTER := Vector2(148,30)
 const GAZE_RIM := Color("#e8cca0")
 const GAZE_IRIS := Color("#c1ede3")
+const CURRENT := Color("#b4d7e6")
+const CURRENT_SHADE := Color("#486378")
+const QUEUED := Color("#d8bd8b")
 
 var game
 var heading: Font
 var body: Font
 var rally_button := RallyOrder.new()
+var mend_tip := DetailCard.new()
+var _mend_buttons: Array[MendPortrait] = []
+var _editing := false
+var _tip_button: MendPortrait
+var _tip_since := 0
 var _portrait_uvs: Array[PackedVector2Array] = []
 var _last_state: Array = []
 var _candidate: Dictionary = {}
@@ -42,6 +51,21 @@ func setup(realm, heading_font: Font, body_font: Font):
 	heading = heading_font
 	body = body_font
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for slot in range(-1, game.ROLES.size()):
+		var hit := MendPortrait.new()
+		hit.name = "MendWizard" if slot < 0 else "Mend" + str(game.ROLES[slot])
+		hit.position = Vector2.ZERO if slot < 0 else Vector2(1, FIRST_ROW + slot * ROW_STEP)
+		hit.size = Vector2(210, 54 if slot < 0 else 41)
+		hit.focus_mode = Control.FOCUS_ACCESSIBILITY
+		hit.pressed.connect(request_from_frame.bind(slot))
+		_mend_buttons.append(hit)
+		add_child(hit)
+		hit.hide()
+	mend_tip.name = "MendDetails"
+	mend_tip.z_index = 4
+	add_child(mend_tip)
+	mend_tip.setup(heading, body)
+	mend_tip.hide()
 	rally_button.name = "RallyOrder"
 	rally_button.heading = heading
 	rally_button.body = body
@@ -61,6 +85,11 @@ func setup(realm, heading_font: Font, body_font: Font):
 		_gaze_lid.append(GAZE_BADGE_CENTER + tip)
 
 func set_layout_preview(on: bool) -> void:
+	_editing = on
+	if on:
+		for hit in _mend_buttons: hit.hide()
+		mend_tip.hide()
+		_tip_button = null
 	rally_button.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
 	rally_button.focus_mode = Control.FOCUS_NONE if on else Control.FOCUS_ACCESSIBILITY
 	_sample_party.clear()
@@ -90,6 +119,64 @@ func screen_bearing(offset: Vector3) -> Vector2:
 func is_gaze_exposed(slot: int) -> bool:
 	return (_gaze_slots & (1 << slot)) != 0
 
+func mend_button(slot: int) -> MendPortrait:
+	return _mend_buttons[slot + 1]
+
+func request_from_frame(slot: int) -> void:
+	if not _editing and game.hud.page == "" and game.rally.mode != "preview":
+		game.request_mend(slot)
+		refresh()
+
+func update_mend_frames() -> void:
+	var live: bool = not game.town and not game.run_finished and not _editing and game.hud.page == ""
+	for slot in range(-1, _mend_buttons.size()-1):
+		var hit := mend_button(slot)
+		var present: bool = not game.town and slot < game.companions.size()
+		hit.visible = live and present
+		if not present:
+			hit.clear_mend()
+			continue
+		var ally: Dictionary = {} if slot < 0 else game.companions[slot]
+		var health: float = game.hp if slot < 0 else ally.hp
+		var maximum: float = 320. if slot < 0 else ally.max_hp
+		var title: String = game.profile.hero_name if slot < 0 else ally.tag
+		var look: int = game.profile.look if slot < 0 else ally.look
+		var waiting: bool = game.mending.requested_slot == slot
+		var underway: bool = game.mending.target_slot == slot
+		var strength: float = game.mending.amount_for(slot)
+		var amount := minf(strength, maxf(0., maximum-health))
+		var progress := -1.
+		if slot == 1 and game.mending.target_slot >= -1:
+			progress = clampf(1.-game.mending.remaining/game.mending.DURATION,0.,1.)
+		var available: bool = live and game.rally.mode != "preview" and game.mending.can_request(game,slot)
+		var receiving := ""
+		if progress >= 0.:
+			var recipient: int = game.mending.target_slot
+			receiving = game.profile.hero_name if recipient == -1 else game.companions[recipient].tag
+		hit.update_mend(title, look, available, health, maximum, strength, game.mending.DURATION,
+			amount, waiting, underway, progress, receiving)
+
+func refresh_mend_tip() -> void:
+	var hovered := get_viewport().gui_get_hovered_control() as MendPortrait
+	if hovered == null:
+		hovered = get_viewport().gui_get_focus_owner() as MendPortrait
+	if hovered == null or hovered.get_parent() != self or not hovered.is_visible_in_tree() or game.rally.mode == "preview":
+		_tip_button = null
+		mend_tip.hide()
+		return
+	if _tip_button != hovered:
+		_tip_button = hovered
+		_tip_since = Time.get_ticks_msec()
+		mend_tip.hide()
+	if Time.get_ticks_msec()-_tip_since < 250: return
+	mend_tip.display(hovered.details,PORTRAITS,FACES[hovered.look_index])
+	var area := get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+	var corner := hovered.position + Vector2(hovered.size.x+49.,0.)
+	if corner.x + mend_tip.size.x > area.end.x-6.:
+		corner.x = hovered.position.x-mend_tip.size.x-8.
+	mend_tip.position = corner.clamp(area.position+Vector2(6,6), (area.end-mend_tip.size-Vector2(6,6)).max(area.position)).round()
+	mend_tip.show()
+
 func refresh():
 	_candidate = game.revive_target() if game.revive_ally.is_empty() else game.revive_ally
 	_gaze_slots = 0
@@ -100,10 +187,12 @@ func refresh():
 			if ally.hp > 0. and game.inside_pearl_gaze(ally.node.position,hazard.pos):
 				_gaze_slots |= 1 << int(ally.slot)
 	var current := [game.profile.hero_name, game.profile.look, _candidate.get("slot",-1),
-		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots]
+		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots,
+		game.hp, game.mending.target_slot, game.mending.requested_slot, roundi(game.mending.remaining*60.),
+		game.town, game.run_finished, game.end_clock > 0., _editing, game.hud.page, game.rally.mode]
 	var living := 0
 	for ally in game.companions:
-		current.append_array([ally.tag,ally.look,ceili(100.*ally.hp/ally.max_hp)])
+		current.append_array([ally.tag,ally.look,ally.hp,ally.max_hp])
 		if ally.hp>0.:
 			living += 1
 		else:
@@ -120,7 +209,9 @@ func refresh():
 		rally_button.update_order(mode, arrived, party_count if game.town else living)
 	if current != _last_state:
 		_last_state = current
+		update_mend_frames()
 		queue_redraw()
+	refresh_mend_tip()
 
 func inscription(font: Font, at: Vector2, width: float, words: String, height: int, tint: Color, align=HORIZONTAL_ALIGNMENT_LEFT):
 	draw_string_outline(font,at,words,align,width,height,3,Color("#090e13eb"))
@@ -144,7 +235,12 @@ func _draw():
 	draw_portrait(Rect2(1,0,45,51),game.profile.look,Color.WHITE,BRASS)
 	inscription(heading,Vector2(56,24),195.,game.profile.hero_name,22,IVORY)
 	inscription(body,Vector2(57,44),166.,"Level 80 Wizard",15,SILVER)
-	draw_line(Vector2(57,51),Vector2(173,51),Color("#8b8473ad"),1.)
+	var wizard := mend_button(-1)
+	if not game.town and (game.hp < 320. or wizard.incoming or wizard.requested):
+		draw_health_rail(Rect2(57,49,116,6),game.hp,320.,wizard.incoming_amount)
+		draw_mend_seal(Vector2(179,31),wizard)
+	else:
+		draw_line(Vector2(57,51),Vector2(173,51),Color("#8b8473ad"),1.)
 	var any_fallen := false
 	var party = _sample_party if not _sample_party.is_empty() else game.companions
 	for ally in party:
@@ -175,17 +271,52 @@ func draw_companion(ally: Dictionary):
 		draw_needle(Vector2(143,30),screen_bearing(offset),rim)
 		inscription(body,Vector2(154,36),47.,"%.1f m" % (distance_in_tenths(offset)*.1),14,rim,HORIZONTAL_ALIGNMENT_RIGHT)
 		return
-	var fraction := clampf(ally.hp/ally.max_hp,0.,1.)
-	var rail := Rect2(46,27,88,6)
+	var hit := mend_button(ally.slot)
+	draw_health_rail(Rect2(46,27,88,6),ally.hp,ally.max_hp,hit.incoming_amount)
+	inscription(body,Vector2(155,35),46.,"%d%%" % ceili(100.*ally.hp/ally.max_hp),14,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
+	if hit.casting_progress >= 0.:
+		var start := Vector2(44,38)
+		draw_line(start,start+Vector2(157,0),CURRENT_SHADE,2.)
+		draw_line(start,start+Vector2(157.*hit.casting_progress,0),CURRENT,2.)
+	draw_mend_seal(Vector2(210,14),hit)
+	if is_gaze_exposed(ally.slot):
+		draw_gaze_badge()
+
+func draw_health_rail(rail: Rect2, health: float, maximum: float, incoming: float) -> void:
+	var fraction := clampf(health/maximum,0.,1.)
 	var fill := Rect2(rail.position,Vector2(rail.size.x*fraction,rail.size.y))
 	var color := HEALTH if fraction>.3 else Color("#ac776f")
 	draw_rect(rail.grow(1.),Color("#555b57"))
 	draw_rect(rail,INK)
 	draw_rect(fill,color.darkened(.23))
 	draw_rect(Rect2(fill.position,Vector2(fill.size.x,2)),color)
-	inscription(body,Vector2(155,35),46.,"%d%%" % ceili(fraction*100.),14,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
-	if is_gaze_exposed(ally.slot):
-		draw_gaze_badge()
+	if incoming <= 0.: return
+	var pending := Rect2(fill.end.x,rail.position.y,minf(rail.end.x-fill.end.x,rail.size.x*incoming/maximum),rail.size.y)
+	draw_rect(pending,CURRENT_SHADE)
+	# Clip each silver hatch to the amount that will actually fit in this bar.
+	for i in range(-ceili(pending.size.y),ceili(pending.size.x),4):
+		var first := maxf(0.,-i)
+		var last := minf(pending.size.y,pending.size.x-i)
+		if last <= first: continue
+		var origin := Vector2(pending.position.x+i,pending.end.y)
+		draw_line(origin+Vector2(first,-first),origin+Vector2(last,-last),CURRENT,1.)
+	draw_line(Vector2(pending.end.x,pending.position.y),pending.end,CURRENT,1.)
+
+func draw_mend_seal(origin: Vector2, hit: MendPortrait) -> void:
+	if not hit.incoming and not hit.requested and hit.casting_progress < 0.:return
+	var dual := hit.requested and hit.incoming
+	var y := origin.y-10. if dual else origin.y
+	var height := 35. if dual else 21.
+	var at := Vector2(origin.x,y)
+	var tab := PackedVector2Array([at,at+Vector2(35,0),at+Vector2(40,5),at+Vector2(40,height),at+Vector2(0,height)])
+	var rim := QUEUED if hit.requested and not hit.incoming else CURRENT
+	draw_colored_polygon(tab,Color("#101a21f5"))
+	draw_polyline(tab+PackedVector2Array([at]),rim.darkened(.46),1.,true)
+	if hit.requested:
+		inscription(body,at+Vector2(1,15),37.,"Next",14,QUEUED,HORIZONTAL_ALIGNMENT_CENTER)
+	if hit.incoming or not hit.requested:
+		var caption := "+" + MendPortrait.points(hit.incoming_amount) if hit.incoming else "Cast"
+		inscription(body,at+Vector2(1,30 if dual else 15),37.,caption,14,CURRENT,HORIZONTAL_ALIGNMENT_CENTER)
 
 func draw_gaze_badge() -> void:
 	draw_colored_polygon(_gaze_lid,INK)
@@ -225,6 +356,74 @@ func draw_rescue():
 		draw_rect(Rect2(10,27,191.*progress,4),AID.darkened(.22))
 		if progress>0.:
 			draw_line(Vector2(10,27),Vector2(10+191.*progress,27),AID,1.)
+
+class MendPortrait extends BaseButton:
+	var incoming := false
+	var requested := false
+	var incoming_amount := 0.
+	var casting_progress := -1.
+	var look_index := 0
+	var details := {}
+	var _reading: Array = []
+
+	static func points(amount: float) -> String:
+		if is_equal_approx(amount,roundf(amount)):return str(roundi(amount))
+		return String.num(amount,2).rstrip("0").trim_suffix(".")
+
+	func _ready() -> void:
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
+		focus_entered.connect(queue_redraw)
+		focus_exited.connect(queue_redraw)
+
+	func _get_tooltip(_at: Vector2) -> String:
+		# The live card uses the same rendering and fonts as the spell bar.
+		return ""
+
+	func clear_mend() -> void:
+		incoming = false
+		requested = false
+		incoming_amount = 0.
+		casting_progress = -1.
+		_reading.clear()
+
+	func update_mend(who: String, look: int, available: bool, health: float, maximum: float,
+			strength: float, duration: float, amount: float, waiting: bool, underway: bool, progress: float, casting_to: String) -> void:
+		incoming = underway
+		incoming_amount = amount if underway else 0.
+		requested = waiting
+		casting_progress = progress
+		look_index = look
+		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to]
+		if reading == _reading:return
+		_reading = reading
+		disabled = not available
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if available else Control.CURSOR_ARROW
+		var state := "Request available"
+		var instruction := "Click to request the next heal for " + who + "."
+		if waiting:
+			state = "Next heal requested"
+			instruction = "Click again to withdraw the request for " + who + "."
+		elif not available:
+			state = "Fallen" if health <= 0. else "Full health" if health >= maximum else "Mender unavailable"
+			instruction = ""
+		if underway:
+			state = "+" + points(amount) + " health incoming"
+		var description := "Silver Current restores up to %s health to %s in %s seconds." % [points(strength),who,points(duration)]
+		if not casting_to.is_empty(): description += " Casting on " + casting_to + "."
+		if not instruction.is_empty(): description += " " + instruction
+		details = {"title":who, "binding":"LMB", "ready":available or underway, "state":state, "description":description}
+		accessibility_name = "Silver Current for " + who
+		accessibility_description = state + ". " + description
+		tooltip_text = accessibility_name + "\n" + accessibility_description
+		queue_redraw()
+
+	func _draw() -> void:
+		if disabled or not (is_hovered() or has_focus()): return
+		var ink := Color("#c4d2d3")
+		# Two cut corners mark the full clickable frame without obscuring its bars.
+		draw_polyline(PackedVector2Array([Vector2(1,9),Vector2(1,1),Vector2(9,1)]),ink,1.3,true)
+		draw_polyline(PackedVector2Array([size-Vector2(9,1),size-Vector2(1,1),size-Vector2(1,9)]),ink,1.3,true)
 
 class RallyOrder extends BaseButton:
 	var heading: Font

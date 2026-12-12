@@ -22,6 +22,7 @@ To keep the Wizard save, Godot cache and temporary files on the same drive as th
 | Tab / Shift+Tab | Cycle enemy targets forward or backward |
 | Space / H | Mist Step / Crimson Tonic |
 | G, then left-click the floor | Plant the party standard. Press G again to recall the party. |
+| Click a wounded party member’s portrait or your own | Request Silver Current. Click the same portrait again to withdraw a queued request. |
 | Hold F | Revive a nearby fallen companion |
 | Mouse wheel | Zoom the follow camera |
 | J / I | Expeditions / Equipment in Lysmer |
@@ -64,6 +65,14 @@ Press **G** or click **Rally party** beneath the portraits, then click a spot on
 Right-click or press **Esc** to cancel placement. Once the standard is planted, press **G** or click **Recall party** to resume following the Wizard. The order ends when you leave the chamber.
 
 [Watch the party rally against Vaelora](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Rally.mp4) · [See the formation in Glasswater Vault](Previews/Native-Rally-Formation.png)
+
+### Direct the Mender
+
+Click a wounded party member’s portrait to ask the Mender to heal them next. Click your own portrait to request a heal for the Wizard. **Next** marks your choice. If a cast is already underway, it finishes on its original recipient and your request applies to the following cast.
+
+Silver Current takes **0.8 seconds**. The silver hatch on the recipient’s health bar shows how much they stand to recover, up to 34 health for a companion or 26 for the Wizard. The Mender can abandon the cast to dodge. With no request, the Mender helps the living member with the lowest health percentage once they fall below 87%.
+
+[See the incoming heal](Previews/Native-Mending-Incoming.png) · [Read the portrait tooltip](Previews/Native-Mending-Tooltip.png)
 
 ### Reviving a companion
 

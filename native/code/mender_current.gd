@@ -1,0 +1,116 @@
+extends RefCounted
+
+const NONE := -2
+const WIZARD := -1
+const MENDER := 1
+const DURATION := .8
+const AMOUNT := 26.
+const ALLY_AMOUNT := 34.
+const RECOVERY := .55
+
+var target_slot := NONE
+var requested_slot := NONE
+var remaining := 0.
+
+func amount_for(slot: int) -> float:
+	return AMOUNT if slot == WIZARD else ALLY_AMOUNT
+
+func health_fraction(game, slot: int) -> float:
+	if slot == WIZARD:
+		return game.hp / 320.
+	if slot < 0 or slot >= game.companions.size():
+		return 0.
+	var ally: Dictionary = game.companions[slot]
+	return ally.hp / ally.max_hp
+
+func wounded(game, slot: int) -> bool:
+	var fraction := health_fraction(game,slot)
+	return fraction > 0. and fraction < 1.
+
+func can_request(game, slot: int) -> bool:
+	return not game.town and not game.run_finished and game.hud.page == "" and game.hp > 0. \
+			and game.end_clock <= 0. and game.companions.size() > MENDER \
+			and game.companions[MENDER].hp > 0. and wounded(game,slot)
+
+func request(game, slot: int) -> bool:
+	if not can_request(game,slot):
+		return false
+	requested_slot = NONE if requested_slot == slot else slot
+	return true
+
+func recipient(game, slot: int) -> Node3D:
+	return game.player if slot == WIZARD else game.companions[slot].node
+
+func begin(game, caster: Dictionary) -> bool:
+	if target_slot != NONE:
+		return false
+	var chosen := requested_slot
+	if not wounded(game,chosen):
+		chosen = NONE
+		var lowest := .87
+		# Ties retain the Wizard, then the earliest party member in formation.
+		for slot in range(WIZARD,game.companions.size()):
+			var fraction := health_fraction(game,slot)
+			if fraction > 0. and fraction < lowest:
+				lowest = fraction
+				chosen = slot
+	requested_slot = NONE
+	if chosen == NONE:
+		return false
+	var patient := recipient(game,chosen)
+	target_slot = chosen
+	remaining = DURATION
+	caster.cast = DURATION
+	game.face(caster.node,patient.position-caster.node.position)
+	game.animate(caster.figure,"cast")
+	game.magic.mend_draw(caster.node,patient)
+	return true
+
+func advance(game, caster: Dictionary, evading: bool, dt: float) -> void:
+	if requested_slot != NONE and not wounded(game,requested_slot):
+		requested_slot = NONE
+	if target_slot == NONE:
+		return
+	if evading or not wounded(game,target_slot):
+		interrupt(game,caster)
+		return
+	remaining = maxf(0.,remaining-dt)
+	if remaining > .000001:
+		return
+	var patient := recipient(game,target_slot)
+	if target_slot == WIZARD:
+		game.hp = minf(320.,game.hp + AMOUNT)
+	else:
+		var ally: Dictionary = game.companions[target_slot]
+		ally.hp = minf(ally.max_hp,ally.hp + ALLY_AMOUNT)
+	target_slot = NONE
+	remaining = 0.
+	if requested_slot != NONE and not wounded(game,requested_slot):
+		requested_slot = NONE
+	game.magic.mend_land(patient)
+	game.sound("mending_arrival",true)
+
+func interrupt(game, caster: Dictionary) -> void:
+	target_slot = NONE
+	remaining = 0.
+	game.magic.mend_cancel()
+	caster.cast = 0.
+	caster.wait = RECOVERY
+	if caster.hp > 0.:
+		game.animate(caster.figure,"idle")
+
+func fallen(game, slot: int) -> void:
+	if slot == MENDER:
+		reset(game)
+		return
+	if requested_slot == slot:
+		requested_slot = NONE
+	if target_slot == slot:
+		interrupt(game,game.companions[MENDER])
+
+func reset(game) -> void:
+	if target_slot != NONE:
+		game.magic.mend_cancel()
+	target_slot = NONE
+	requested_slot = NONE
+	remaining = 0.
