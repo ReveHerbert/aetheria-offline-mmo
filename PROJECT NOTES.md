@@ -2,6 +2,8 @@
 
 ## 12 December 2026 — The expedition log
 
+The independent checkout fetched public commit [accc390](https://github.com/ReveHerbert/aetheria-offline-mmo/tree/accc3901b3b80c08f1bbc63147aa821838de7d31) without credentials. The Windows ZIP and its four preview images matched the tested copy. The portable launcher passed the complete headless regression and the rendered debrief and keyboard tests at 1280 × 720. Two longer Vulkan verification sessions on the VM each saved all 36 victories and all 96 chamber times before running out of memory later in the combined graphical test. The identical local export had completed that test in a single session. As a separate rendering check, the matching Godot development runtime opened the public data pack in fresh processes, cleared all 36 expeditions and verified a rendered frame in each of the 96 chambers.
+
 After a dungeon or raid, the expedition log shows where the party gained time and where it fell. Each chamber has its own row beside the corresponding time from the fastest complete victory on that route and difficulty. A wipe leaves the time spent in the fallen chamber visible and marks later chambers as unreached. Standard and High Tide have separate records. Only a faster victory replaces the saved chamber times.
 
 Press **J** or click **Expedition Journal** from the result. The journal opens on the route and difficulty just played. Choose a destination and enter with the Warden, Mender, Evoker and Invoker, or press **Esc** to return to the same result. **Enter again** repeats a successful Standard run. The retry button also preserves High Tide after a win or a wipe. **Return to Lysmer** takes the Wizard home.
