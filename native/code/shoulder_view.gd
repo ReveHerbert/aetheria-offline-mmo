@@ -152,6 +152,7 @@ func handle(g,event:InputEvent)->bool:
 				if _delta.length()<9.:return true
 				if _delta.y>=8. and _delta.y>=absf(_delta.x)*.8:
 					_diving=true
+					if g.get("harbor_pad")!=null:g.harbor_pad.hold_flight()
 					_dragging=true
 					_returning=false
 					_idle_return=false

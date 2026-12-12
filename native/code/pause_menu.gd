@@ -380,8 +380,12 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 		controls.append_array([["Space","Dash"],["On cooldown","Space to jump"]])
 	if game.town:
 		controls.append_array([[game.key_label(KEY_X),"Smoke Churchwarden"],[game.key_label(KEY_B),"Stables"]])
-	var controller:bool=not game.town and game.get("harbor_pad")!=null and game.harbor_pad.using_pad
-	if controller:
+	var controller:bool=(not game.town or game.riding) and game.get("harbor_pad")!=null and game.harbor_pad.using_pad
+	if controller and game.town:
+		var keys:Array=game.harbor_pad.flight_keys()
+		controls=[["Left stick","Steer"],["Right stick","Look / zoom"],[keys[0],"Climb"],[keys[1],"Descend / dive"],
+			["Release","Hold altitude"],[keys[2],"Land / dismount"],["D-pad up","Commands"],[game.harbor_pad.bindings()[0],"Interact"],["R3","Reset camera"],["Start","Resume"]]
+	elif controller:
 		var labels:Array=game.harbor_pad.bindings()
 		controls=[["Left stick","Walk"],["Right stick","Look / zoom"],["D-pad L / R","Cycle enemy"],["D-pad U / D","Heal target" if game.profile.school==6 else "Focus / Mend"],
 			["Hold "+labels[0],"Repeat spell"],[labels[5],"Dash / jump"],[labels[6],"Crimson Tonic"],["Hold Select","Revive ally"],["R3","Reset camera"],["Start","Resume"]]

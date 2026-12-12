@@ -504,11 +504,12 @@ func toggle_mount():
 		return
 	if riding and player.position.y>0.:
 		walk_target=null
+		harbor_pad.hold_flight()
 		mount_motion.request_landing()
 		return
 	riding=not riding
 	rebuild_player()
-	if riding and hud.page=="":hud.toast("Space to climb   ·   Ctrl to descend   ·   %s to land and dismount"%key_label(KEY_M),3.)
+	if riding and hud.page=="":hud.flight_tip()
 
 func route():return routes[site]
 func room():return endless.room(self) if endless.active else routes[site].rooms[chamber]
@@ -626,6 +627,7 @@ func rebuild_player(returning_from_stair:=false):
 	leap.reset()
 	var former:float=mounted.scale.x if is_instance_valid(mounted) else 0.
 	var mounting:bool=riding and town and not is_instance_valid(mounted)
+	if mounting or not riding:harbor_pad.hold_flight()
 	mount_motion.reset(town and riding and is_instance_valid(mounted))
 	if not town or (not riding and not gates.on_stairs()):player.position.y=0.
 	for child in player.get_children():child.free()
@@ -704,7 +706,7 @@ func city():
 	world.follow(player.position,0.,true)
 	hud.refresh(0.)
 	if free_flight:
-		hud.toast("Free Flight   ·   Space to climb   ·   F7 mount   ·   F8 livery   ·   Progress is temporary",7.)
+		hud.flight_tip(true)
 	else:
 		var travel:="Move with the keyboard" if world.mmo else "Left-click to move"
 		hud.toast(travel+"   ·   Space dashes, then jumps during cooldown   ·   %s for portals"%key_label(KEY_P),7.)
@@ -1138,7 +1140,9 @@ func flight_key(event:InputEvent) -> bool:
 	if hud.page!="" or arena.state!="" or arena.choosing:
 		mount_motion.release_controls()
 		return false
-	return mount_motion.altitude_key(event)
+	var owned:=mount_motion.altitude_key(event)
+	if owned and event.pressed and not event.echo:harbor_pad.hold_flight()
+	return owned
 
 func movement_hit(screen:Vector2):
 	if town and gates.on_stairs():return gates.stair.hit(world.camera,screen)
@@ -1503,7 +1507,7 @@ func _physics_process(dt):
 		else:direction=player.position.direction_to(travel_aim(walk_target))
 	var foot_origin:Vector3=player.position
 	if riding and town:
-		mount_motion.advance(self,direction,dt,pace)
+		mount_motion.advance(self,direction,dt,pace,harbor_pad.lift())
 		if not gates.away() and player.position.y>=3. and player.position.slide(Vector3.UP).distance_to(Airspace.LAKE)<3. and not profile.discoveries.has("lake"):
 			hud.toast("First flight over Stillwater Lake"+season.discover("lake",75),3.)
 	elif town and leap.hub.advance(self,dt,direction,sideways):

@@ -8,6 +8,10 @@ var _deck:Control
 var _device:=-1
 var _left:=Vector2.ZERO
 var _right:=Vector2.ZERO
+const TRIGGER_REST:=.10
+const AXIS_EPSILON:=.00001
+var _triggers:=Vector2.ZERO
+var _block_flight:=false
 var _dead:=DEFAULT*.01
 var _block_left:=false
 var _block_right:=false
@@ -23,6 +27,17 @@ const SONY:=["Cross","O","Tri","L1","R1","Sq","L3"]
 
 func bindings()->Array:
 	return SONY if _sony else XBOX
+
+func flight_keys()->Array:
+	return ["R2","L2","Tri"] if _sony else ["RT","LT","Y"]
+
+# Release both triggers before resuming after menus, a landing order or a
+# change of input method. Do not disturb walking or the camera sticks.
+func hold_flight()->void:
+	_block_flight=_triggers!=Vector2.ZERO
+
+func lift()->float:
+	return 0. if _block_flight else _triggers.y-_triggers.x
 
 func _use_device(device:int)->void:
 	_device=device
@@ -47,6 +62,7 @@ func recalibrate(value:int)->void:
 	suspend()
 
 func suspend()->void:
+	hold_flight()
 	repeating=false
 	_end_revive()
 	_block_left=_left.length()>_dead
@@ -68,6 +84,8 @@ func connection(device:int,connected:bool,leap=null)->void:
 		_held.clear()
 		_left=Vector2.ZERO
 		_right=Vector2.ZERO
+		_triggers=Vector2.ZERO
+		_block_flight=false
 		suspend()
 
 func active(g)->bool:
@@ -80,17 +98,34 @@ func fighting(g)->bool:
 	return g.hud.page=="" and g.hp>0. and not g.run_finished
 
 func _motion(g,event:InputEventJoypadMotion)->bool:
-	if event.axis not in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y,JOY_AXIS_RIGHT_X,JOY_AXIS_RIGHT_Y]:return false
+	var trigger:=event.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]
+	if not trigger and event.axis not in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y,JOY_AXIS_RIGHT_X,JOY_AXIS_RIGHT_Y]:return false
 	var value:=clampf(event.axis_value,-1.,1.)
 	_dead=g.profile.stick_zone*.01
 	if _device!=event.device:
-		if not _held.is_empty() or _left.length()>_dead or _right.length()>_dead:
+		if trigger and value<=TRIGGER_REST+AXIS_EPSILON:return false
+		if not _held.is_empty() or (_triggers!=Vector2.ZERO and not _block_flight) or _left.length()>_dead or _right.length()>_dead:
 			return g.hud.page=="finder" or g.hud.harbor_dock.pad_item!=null
 		_left=Vector2.ZERO
 		_right=Vector2.ZERO
+		_triggers=Vector2.ZERO
+		_block_flight=false
 		_use_device(event.device)
 		_block_left=false
 		_block_right=false
+	if trigger:
+		var travel:=clampf((value-TRIGGER_REST)/(1.-TRIGGER_REST),0.,1.)
+		var pressure:=travel*(.5+.5*travel) if travel>AXIS_EPSILON else 0.
+		if event.axis==JOY_AXIS_TRIGGER_LEFT:_triggers.x=pressure
+		else:_triggers.y=pressure
+		if _triggers==Vector2.ZERO:_block_flight=false
+		if not active(g) or not g.riding or g.hud.harbor_dock.pad_item or g.mount_motion.key_held():
+			hold_flight()
+			return false
+		if pressure>0. and not _block_flight:
+			using_pad=true
+			g.world.view.cancel_dive()
+		return true
 	match event.axis:
 		JOY_AXIS_LEFT_X:_left.x=value
 		JOY_AXIS_LEFT_Y:_left.y=value
@@ -117,7 +152,7 @@ func handle(g,event:InputEvent)->bool:
 	if not _focused or g.ending_session or g.arena.choosing:return false
 	if event.device!=_device:
 		var dead:float=g.profile.stick_zone*.01
-		if not _held.is_empty() or _left.length()>dead or _right.length()>dead:
+		if not _held.is_empty() or (_triggers!=Vector2.ZERO and not _block_flight) or _left.length()>dead or _right.length()>dead:
 			return g.hud.page=="finder" or g.hud.harbor_dock.pad_item!=null
 		connection(_device,false)
 		_use_device(event.device)
@@ -155,6 +190,7 @@ func handle(g,event:InputEvent)->bool:
 	match button:
 		JOY_BUTTON_BACK,JOY_BUTTON_DPAD_UP:
 			if not _deck.visible:g.hud.refresh(0.)
+			suspend()
 			_deck.begin_pad()
 		JOY_BUTTON_A:
 			if g.gates.action(g).is_empty():return false

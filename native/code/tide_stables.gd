@@ -44,6 +44,9 @@ func setup(ui) -> void:
 	header.add_child(title)
 	if g.town:
 		var flight:Label=hud.label("College flight    ·    Space to rise    /    Ctrl to descend\nTo dive, double-click and drag down on the second click.",16,false,FOAM)
+		if g.get("harbor_pad")!=null and g.harbor_pad.using_pad:
+			var keys:Array=g.harbor_pad.flight_keys()
+			flight.text="%s to climb    /    %s to descend    /    %s to land\nSqueeze gently to trim altitude. Release to hover."%keys
 		flight.name="StableFlightHelp"
 		flight.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		flight.size_flags_horizontal=SIZE_EXPAND_FILL

@@ -22,6 +22,9 @@ var words=preload("res://art/sourcesans3.ttf")
 var silver=Enamel.IVORY
 var gold=Enamel.LIGHT
 var notice_clock=0.
+var _flight_tip:=false
+var _flight_intro:=false
+var _flight_control:=""
 var page=""
 var category=0
 var selection=0
@@ -99,7 +102,32 @@ func refresh_spell_tip(dt:float):
 	if top<6.:top=key_rect.end.y+9.
 	var corner:=Vector2(key_rect.get_center().x-card_size.x*.5,top)
 	spell_tip.position=corner.clamp(Vector2(6.,6.),(base.size-card_size-Vector2(6.,6.)).max(Vector2(6.,6.))).round()
+func flight_tip(intro:=false):
+	_flight_intro=intro
+	_flight_tip=true
+	_flight_control=""
+	notice_clock=7. if intro else 3.
+	_refresh_flight_tip()
+
+func _refresh_flight_tip():
+	if not game.riding or not game.town:
+		notice_clock=0.
+		_flight_tip=false
+		return
+	var pad=game.harbor_pad
+	var keys:Array=pad.flight_keys() if pad.using_pad else ["Space","Ctrl",game.key_label(KEY_M)]
+	if _flight_control==keys[0]:return
+	_flight_control=keys[0]
+	if _flight_intro:
+		var hint:="Free Flight   ·   %s to climb   ·   %s to descend"%[keys[0],keys[1]] if pad.using_pad else "Free Flight   ·   Space to climb   ·   F7 mount   ·   F8 livery"
+		notice_label.text=hint+"   ·   Progress is temporary"
+	else:
+		notice_label.text="%s to climb   ·   %s to descend   ·   %s to land and dismount"%keys
+	notice_label.visible=page==""
+	position_notice()
+
 func toast(text:String,seconds=3.0):
+	_flight_tip=false
 	notice_label.text=text;notice_clock=seconds;notice_label.visible=page==""
 	position_notice()
 
@@ -129,7 +157,10 @@ func set_combat_scale(index:int):
 
 func refresh(dt):
 	notice_clock-=dt
-	if notice_clock<=0:notice_label.text=""
+	if _flight_tip and notice_clock>0.:_refresh_flight_tip()
+	if notice_clock<=0:
+		_flight_tip=false
+		notice_label.text=""
 	fight_hud.visible=(not game.town and page=="") or page=="layout"
 	harbor_dock.visible=game.town and page==""
 	harbor_dock.refresh(dt)

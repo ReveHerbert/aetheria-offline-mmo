@@ -19,6 +19,7 @@ var wizard_look = -1
 var mount_type = -1
 var spell_keys:Array[BaseButton]=[]
 var _recharge:=-1
+var _flight_hint:=""
 var displayed_mmo := -1
 var displayed_path:=-1
 var displayed_xp:=-1
@@ -409,7 +410,12 @@ func refresh(dt:=0.):
 	var look = int(game.profile.look)
 	var mount = int(game.profile.mount)
 	var remaining:int=-1 if game.riding else ceili(game.leap.hub.cooldown*10.)
-	if remaining!=_recharge:
+	var flight:=""
+	if game.riding and game.get("harbor_pad")!=null and game.harbor_pad.using_pad:
+		var triggers:Array=game.harbor_pad.flight_keys()
+		flight="%s  ·  Climb     /     %s  ·  Descend"%[triggers[0],triggers[1]]
+	if remaining!=_recharge or flight!=_flight_hint:
+		_flight_hint=flight
 		_recharge=remaining
 		queue_redraw()
 	var aspect:int=game.profile.get("aspect",0)
@@ -476,9 +482,9 @@ func _draw():
 		inscription(body,Vector2(25.,88.),room,title,px,PAPER)
 		inscription(body,Vector2(25.,108.),room,"Level 80    ·    %d seasonal XP    ·    %s   Schools"%[displayed_xp,game.key_label(KEY_T)],15,HIGHLIGHT)
 		var line:=128. if game.gates.timeless() else 182.
-		var move:=FLIGHT_KEYS if _recharge<0 else "Space  ·  Dash" if _recharge==0 else "Space  ·  Jump    /    Dash in %.1f s"%(_recharge*.1)
+		var move:=_flight_hint if not _flight_hint.is_empty() else FLIGHT_KEYS if _recharge<0 else "Space  ·  Dash" if _recharge==0 else "Space  ·  Jump    /    Dash in %.1f s"%(_recharge*.1)
 		inscription(body,Vector2(25,line),287.,move,15,PAPER)
-		if _recharge<0:inscription(body,Vector2(25,line+20.),287.,DIVE_HINT,15,PAPER)
+		if _recharge<0:inscription(body,Vector2(25,line+20.),287.,"Squeeze gently to trim altitude" if not _flight_hint.is_empty() else DIVE_HINT,15,PAPER)
 		inscription(body,Vector2(25,line+(42. if _recharge<0 else 21.)),330.,_place[1],15,MUTED)
 		draw_set_transform(Vector2.ZERO)
 	if _last_alpha>0.:

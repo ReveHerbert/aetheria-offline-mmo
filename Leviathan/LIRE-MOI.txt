@@ -44,7 +44,12 @@ avec Rond / B. Dans Instances, L1 / R1 ou LB / RB passe des donjons
 aux raids. Sur une destination, Droite mène à Direct ou Voyage,
 Gauche aux onglets. Appuie sur Croix / A dans la liste pour vérifier
 le départ, puis confirme sur le bouton d'entrée. Garde le clavier et
-la souris pour les autres menus et l'altitude en vol.
+la souris pour les autres menus.
+
+En selle, R2 / RT fait monter et L2 / LT fait descendre. Appuie peu
+pour ajuster la hauteur, à fond à gauche pour plonger. Relâche les deux
+pour planer à hauteur constante. Après une pause ou une demande
+d'atterrissage, relâche les deux avant de reprendre de l'altitude.
 
 En combat, Gauche / Droite change de cible ennemie. En soigneur,
 Haut / Bas sélectionne Auto, ton personnage ou un allié en gardant

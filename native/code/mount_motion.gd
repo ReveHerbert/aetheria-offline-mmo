@@ -44,19 +44,25 @@ func altitude_key(event: InputEventKey) -> bool:
 	else:_down=event.pressed
 	return true
 
+func key_held()->bool:
+	return _up or _down
+
 func request_landing() -> void:
 	release_controls()
 	_landing_goal=Vector3.INF
 	landing=true
 
-func _height(altitude:float,dt:float,clearance:float,assist:float,returning:bool,climb_rate:=CLIMB,dive:=0.) -> float:
-	var axis:= (0 if returning else -1) if landing else int(_up)-int(_down)
+func _height(altitude:float,dt:float,clearance:float,assist:float,returning:bool,climb_rate:=CLIMB,dive:=0.,lift:=0.) -> float:
+	var analog:=not (landing or key_held()) and dive<=0. and lift!=0.
+	var axis:float=(0 if returning else -1) if landing else int(_up)-int(_down)
+	if analog:axis=lift
 	if dive>0.:axis=-1
 	var climb:=assist>altitude and axis<=0
 	if climb:axis=1
 	# Release holds the current level exactly. Pitch and wing lift recover
 	# gradually, independently of navigation and the rider's contact point.
 	var goal:=climb_rate if axis>0 else -DESCENT
+	if analog and not climb:goal=lift*(climb_rate if lift>0. else DESCENT*1.35)
 	if axis<0 and dive>0.:goal=-DESCENT*1.35*dive
 	if axis==0:_vertical=0.
 	else:
@@ -85,6 +91,7 @@ func reset(keep_motion:=false) -> void:
 	_pitch = 0.
 
 func stop_at_bank(game) -> void:
+	if game.get("harbor_pad")!=null:game.harbor_pad.hold_flight()
 	if game.riding and is_instance_valid(game.mounted):
 		game.player.position.y=0.
 		var rider:Node3D=game.player.get_node("Figure")
@@ -98,8 +105,9 @@ func stop_at_bank(game) -> void:
 			if legend and legend.has_method("motion"):legend.call("motion",0.,0.,0.)
 	reset()
 
-func advance(game, direction: Vector3, dt: float, pace:=1.) -> void:
+func advance(game, direction: Vector3, dt: float, pace:=1.,lift:=0.) -> void:
 	if dt <= 0.:return
+	if lift>0. and not _down:landing=false
 	var player: Node3D = game.player
 	var species := 0 if game.profile.mount>=5 else int(game.Registry.RIG[game.profile.mount])
 	var gait: Dictionary = GAITS[species]
@@ -184,7 +192,7 @@ func advance(game, direction: Vector3, dt: float, pace:=1.) -> void:
 	# height over water and ceiling as the keyboard flight controls.
 	if landing or _up or _down:game.world.view.cancel_dive()
 	var dive:float=game.world.view.dive_strength(dt)
-	var altitude:=_height(player.position.y,dt,clearance,assist,returning,6.8 if game.journey.active(5) else CLIMB,dive)
+	var altitude:=_height(player.position.y,dt,clearance,assist,returning,6.8 if game.journey.active(5) else CLIMB,dive,lift)
 	if ordered and next==target:
 		game.walk_target=null
 		speed=0.

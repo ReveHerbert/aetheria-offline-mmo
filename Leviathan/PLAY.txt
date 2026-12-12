@@ -40,7 +40,11 @@ with the D-pad, choose with Cross / A and go back with Circle / B.
 In Instances, L1 / R1 or LB / RB switches dungeons and raids. From
 a destination, press Right for Direct or Voyage and Left for the tabs.
 Press Cross / A in the list to review the entry button, then confirm
-to leave. Keep your mouse and keyboard for other menus and flight altitude.
+to leave. Keep your mouse and keyboard for other menus.
+
+Squeeze R2 / RT to climb or L2 / LT to descend. A light squeeze trims
+altitude. Pull the left trigger fully to dive. Release both to hover.
+After a pause or a landing request, release both before climbing again.
 
 In combat, use Left / Right to cycle enemies. Healers use Up / Down to
 choose Auto, self or an ally without losing the enemy target. Cast with

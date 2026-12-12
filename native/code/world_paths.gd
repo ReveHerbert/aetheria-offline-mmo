@@ -128,6 +128,9 @@ func action(g)->String:
 		return "Find the castle"
 	return ""
 
+func _descent_key(g)->String:
+	return g.harbor_pad.flight_keys()[1] if g.get("harbor_pad")!=null and g.harbor_pad.using_pad else "Ctrl"
+
 func interact(g)->void:
 	if not g.town or g.hud.page!="" or pending>=0:return
 	if current>=ICE and current<=CITY:
@@ -145,7 +148,7 @@ func interact(g)->void:
 		elif g.player.position.distance_to(EAST_DOOR)<2.33:_pass_door(g,EAST_WING)
 		elif g.player.position.distance_to(SOUTH)<1.76:travel(g,HOME)
 		elif g.player.position.distance_to(NORTH)<2.05:travel(g,TIME)
-		elif g.player.position.y>1.5:g.hud.toast("Descend with Ctrl to reach the door.",2.2)
+		elif g.player.position.y>1.5:g.hud.toast("Descend with %s to reach the door."%_descent_key(g),2.2)
 		else:approach(g,NORTH)
 		return
 	if timeless():
@@ -156,7 +159,7 @@ func interact(g)->void:
 		else:g.hud.open("time_guide")
 	elif where(g)==HOME:
 		if g.player.position.distance_to(College.COURT+DOORSTEP)<2.3:travel(g,HALL)
-		elif g.player.position.y>1.5:g.hud.toast("Descend to the courtyard with Ctrl to enter the castle.",2.6)
+		elif g.player.position.y>1.5:g.hud.toast("Descend to the courtyard with %s to enter the castle."%_descent_key(g),2.6)
 		else:approach(g,College.COURT+DOORSTEP)
 
 func _portal(g,arrival:bool)->Node3D:
@@ -174,6 +177,7 @@ func travel(g,id:int)->void:
 	g.hud.close()
 	g.walk_target=null
 	g.mount_motion.release_controls()
+	if g.get("harbor_pad")!=null:g.harbor_pad.suspend()
 	g.mount_motion.landing=false
 	g.primary_keys.clear()
 	g.held_basic=false
