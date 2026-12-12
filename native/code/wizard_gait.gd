@@ -17,6 +17,9 @@ var _scale:=1.1
 var _ratio:=1.
 var _phase:=0.
 var _velocity:=Vector3.ZERO
+var _drive:=Vector2.ZERO
+var _motion:=Vector2.ZERO
+var _lead:=0.
 var _weight:=0.
 var _active:=false
 var _flight:=-1.
@@ -99,7 +102,10 @@ func release()->void:
 # Call per physics tick. Feed velocity after steering, transformed by the
 # actor's inverse basis, and phase as clip position / clip length. The
 # mixer also refreshes this pose if it runs later than movement this frame.
-func pose(local_velocity:Vector3,phase:float,weight:float=1.)->void:
+func pose(local_velocity:Vector3,phase:float,weight:float=1.,drive:=Vector2.ZERO,lead:=0.,motion:=Vector2.ZERO)->void:
+	_drive=drive
+	_motion=motion
+	_lead=lead
 	_velocity=Vector3(local_velocity.x,0.,local_velocity.z)
 	_phase=fposmod(phase,1.)
 	_weight=clampf(weight,0.,1.)
@@ -124,6 +130,28 @@ func _write(index:int,target:Transform3D)->void:
 func _turn(index:int,angles:Vector3)->void:
 	_write(index,Transform3D(Basis.from_euler(angles).scaled_local(_joints[index].scale),_joints[index].position))
 
+# The boot and shin are one piece on this rig. Flex the shaft around
+# the planted sole, directing the knee into the hip pocket of the robe.
+# Keep the sole tangent axes and calf length even at full extension.
+func _leg(index:int,pose:Transform3D,side:float)->void:
+	var sole:=pose*SOLE
+	var pocket:=Vector2(.104*side,-.056)
+	var travel:=Vector2(pose.origin.x,pose.origin.z)-pocket
+	var radius:=Vector2(.045,.094)
+	var knee:=pocket+travel/sqrt(1.+(travel/radius).length_squared())
+	var length:=pose.basis.y.length()*-SOLE.y
+	var offset:=(knee-Vector2(sole.x,sole.z)).limit_length(.8*length)
+	var up:=Vector3(offset.x,sqrt(maxf(0.,length*length-offset.length_squared())),offset.y)/-SOLE.y
+	_source[index]=_joints[index].transform
+	# Interpolate first. Transform interpolation alone would remove the
+	# flex before the foot reached full weight.
+	var out:=pose if _weight>=.99999 else _source[index].interpolate_with(pose,_weight)
+	var plant:=out*SOLE
+	out.basis.y=out.basis.y.lerp(up,_weight)
+	out.origin=plant-out.basis*SOLE
+	_written[index]=out
+	_joints[index].transform=out
+
 func _finish()->void:
 	_restore()
 	if _flight>=0. and is_instance_valid(_anim) and not _figure.has_node("RiderPose"):
@@ -140,7 +168,7 @@ func _finish()->void:
 	var cycle:=minf(speed,5.6)/(_scale*cadence(speed,side))
 	# Keep the landing foot stationary in the world during support. Reduce
 	# contact time at a run and again for the much shorter lateral shuffle.
-	var duty:=minf(lerpf(.58,.278,run),lerpf(.604,.312,side*side)/cycle)
+	var duty:=minf(lerpf(.58,.278,run),lerpf(.574,.238,side)/cycle)
 	var radius:=cycle*duty*.5
 	var half_width:=maxf(.139,radius*side*_ratio+.114)
 	var beat:=(_phase-duty*.5)*TAU
@@ -153,7 +181,7 @@ func _finish()->void:
 	# The torso tracks the supporting leg, dipping under load and rising
 	# into recovery. Twist the shoulders against the turning waist.
 	var shift:=Vector3(-support*lerpf(.026,.013,run),(.005-.024*run)*reach-dip*lerpf(.010,.026,run)-.016*side*reach,.0)
-	var chest_rot:=Vector3(stride*(.025+.098*run)*reach-.009*dip,-.081*swing*stride-.047*lateral*reach,-.088*lateral*reach+.013*support)
+	var chest_rot:=Vector3(.123*_motion.y-.009*dip,-.081*swing*stride-.047*_motion.x,-.088*_motion.x+.013*support)
 	# The steering pass tilts the entire figure at its origin, between its
 	# feet. Retain the yaw but move the lean pivot to the hips, so the
 	# contact plane stays horizontal even while banking into a turn.
@@ -162,12 +190,21 @@ func _finish()->void:
 	var level:=Basis.from_euler(tilt).transposed()
 	shift+=Vector3(-tilt.z,0.,tilt.x)*.42
 	chest_rot+=tilt*.38
+	# Compress into push-off, sink into the stop, and counterbalance
+	# lateral motion with the free arm rather than sliding the pivot.
+	var load_amount:=_drive.length()
+	shift.y-=load_amount*.044
+	chest_rot+=Vector3(.080*_drive.y,_lead*.43,-.057*_drive.x)
 	var taper:=Vector3(1./_ratio,1.,1.)
 	var shoe_world:=level.transposed()*Basis.from_scale(taper)*level
 	var anchor:=shoe_world.inverse().scaled_local(taper)
 	var chest_basis:=Basis.from_euler(chest_rot)
 	var chest:=Transform3D(chest_basis,WAIST+shift-chest_basis*WAIST)
-	var cloth:=Basis.from_euler(Vector3((.022+.077*run)*stride*reach+.014*dip,.082*swing*stride,.023*support-.07*lateral*reach))
+	# Keep the hem trailing behind the lateral transfer of weight.
+	var cloth:=Basis.from_euler(Vector3(
+		(.008+.022*run)*stride*reach+.014*dip-.052*_drive.y+.62*minf(shift.z,0.),
+		.082*swing*stride-.12*_lead,
+		.012*support-1.10*shift.x))
 	var pelvis:=Transform3D(cloth,WAIST+shift)
 	_write(CHEST,Transform3D(level*chest.basis,level*chest.origin))
 	_write(SKIRT,chest.affine_inverse()*pelvis)
@@ -197,13 +234,13 @@ func _finish()->void:
 		var contact:=shoe_world*boot
 		landing.y+=absf(contact.x.y)*(.0485+.031*lift)+maxf(-contact.z.y*.235,contact.z.y*.08)
 		landing=anchor*landing
-		_write(SHIN_L+i,to_waist*Transform3D(boot,landing-boot*SOLE))
+		_leg(SHIN_L+i,to_waist*Transform3D(boot,landing-boot*SOLE),sign_x)
 	# The free hand swings opposite its foot. The staff arm keeps a shorter
 	# stroke so the grip and all attached spell effects stay together.
 	var pendulum:=stride*(swing*.93+support*.15)
-	_turn(FREE_ARM,Vector3(pendulum*(.225+.21*run)-.07*reach,-.04*reach,-.08-.09*side*reach+.073*lateral*support))
-	_turn(ELBOW,Vector3((-.13-.315*run)*reach+.066*pendulum,.0,.0))
+	_turn(FREE_ARM,Vector3(pendulum*(.225+.21*run)-.07*reach,-.04*reach,-.08-.09*side*reach+.073*lateral*support-.19*load_amount))
+	_turn(ELBOW,Vector3((-.13-.315*run-.125*load_amount)*reach+.066*pendulum,.0,.0))
 	_turn(STAFF_ARM,Vector3(-pendulum*(.126+.074*run)-.043*reach,.0,.08+.047*reach+.066*side*reach+.042*lateral*support))
-	_turn(HEAD,-chest_rot*Vector3(.80,.86,.84)+Vector3(-.01*dip,.0,.0))
-	_turn(CAPE,Vector3((.078+.19*run)*reach+.044*dip,.058*swing,.092*support+.142*lateral*reach))
+	_turn(HEAD,-chest_rot*Vector3(.80,.86,.84)+Vector3(-.01*dip,.77*_lead,.0))
+	_turn(CAPE,Vector3((.078+.19*run)*reach+.044*dip+.18*_drive.y,.058*swing-.78*_lead,.092*support+.142*lateral*reach+.22*_drive.x))
 
