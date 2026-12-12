@@ -3,6 +3,7 @@ extends Control
 const Portraits = preload("res://code/wizard_portraits.gd")
 const DetailCard = preload("res://code/spell_tooltip.gd")
 const FocusCommand = preload("res://code/focus_command.gd")
+const OrderStamp = preload("res://code/party_order_stamp.gd")
 const ARCH = [
 	Vector2(0,1), Vector2(0,.39), Vector2(.05,.25), Vector2(.2,.11),
 	Vector2(.5,0), Vector2(.8,.11), Vector2(.95,.25), Vector2(1,.39), Vector2(1,1),
@@ -17,9 +18,11 @@ const AID = Color("#addbd3")
 const HEALTH = Color("#738f89")
 const FIRST_ROW = 61.
 const ROW_STEP = 48.
-const ORDER_SIZE := Vector2(208,42)
+const ORDER_SIZE := Vector2(103,30)
+const ORDER_GAP := 2.
+const ORDER_LINE := 18.
 const RESCUE_GAP := 4.
-const GAZE_BADGE_CENTER := Vector2(148,30)
+const GAZE_BADGE_CENTER := Vector2(32,32)
 const GAZE_RIM := Color("#e8cca0")
 const GAZE_IRIS := Color("#c1ede3")
 const SLEET := Color("#c3dce9")
@@ -44,6 +47,9 @@ var _sample_party: Array = []
 var _gaze_slots := 0
 var _whiteout_slots := 0
 var _gaze_lid := PackedVector2Array()
+var _order_lines := 0
+var _focus_line := TextLine.new()
+var _focus_text := ""
 
 func setup(realm, heading_font: Font, body_font: Font):
 	game = realm
@@ -78,11 +84,13 @@ func setup(realm, heading_font: Font, body_font: Font):
 	focus_button.name = "FocusOrder"
 	focus_button.heading = heading
 	focus_button.body = body
-	focus_button.size = Vector2(208,39)
+	focus_button.size = ORDER_SIZE
 	focus_button.focus_mode = Control.FOCUS_ACCESSIBILITY
 	focus_button.pressed.connect(game.toggle_focus_order)
 	add_child(focus_button)
 	focus_button.hide()
+	_focus_line.width = 180.
+	_focus_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	for index in Portraits.COUNT:
 		var face := Portraits.region(index)
 		var coords := PackedVector2Array()
@@ -168,7 +176,8 @@ func update_mend_frames() -> void:
 			var recipient: int = game.mending.target_slot
 			receiving = game.profile.hero_name if recipient == -1 else game.companions[recipient].tag
 		hit.update_mend(title, look, available, health, maximum, strength, game.mending.DURATION,
-			amount, waiting, underway, progress, receiving, is_whiteout_exposed(slot))
+			amount, waiting, underway, progress, receiving, is_whiteout_exposed(slot),
+			"Wizard" if slot < 0 else str(ally.role))
 
 func refresh_mend_tip() -> void:
 	var hovered := get_viewport().gui_get_hovered_control()
@@ -231,8 +240,15 @@ func refresh():
 		var mode: String = "" if game.town else game.rally.mode
 		var arrived: int = game.rally.arrived_count(game) if mode == "held" else 0
 		rally_button.update_order(mode, arrived, party_count if game.town else living)
-		focus_button.position = rally_button.position + Vector2(0,ORDER_SIZE.y+3.)
+		focus_button.position = rally_button.position + Vector2(ORDER_SIZE.x+ORDER_GAP,0)
 		if focus_button.visible: focus_button.update_command(game,_editing)
+		var target := focus_button.active_target if focus_button.visible else ""
+		if target != _focus_text:
+			_focus_text = target
+			_focus_line.clear()
+			_focus_line.add_string(target,body,14)
+		_order_lines = int(mode != "") + int(not target.is_empty())
+		current.append_array([mode,arrived,living,target,focus_button.visible])
 	if current != _last_state:
 		_last_state = current
 		update_mend_frames()
@@ -274,23 +290,39 @@ func _draw():
 		draw_companion(ally)
 		any_fallen = any_fallen or ally.hp<=0.
 	draw_set_transform(Vector2.ZERO)
+	if rally_button.visible:
+		draw_set_transform(rally_button.position)
+		draw_order_footer()
+		draw_set_transform(Vector2.ZERO)
 	if any_fallen:
-		draw_set_transform(Vector2(0,focus_button.position.y + focus_button.size.y + RESCUE_GAP))
+		draw_set_transform(Vector2(0,rally_button.position.y + ORDER_SIZE.y + ORDER_LINE*_order_lines + RESCUE_GAP))
 		draw_rescue()
 		draw_set_transform(Vector2.ZERO)
 
+static func health_percentage(fraction: float) -> int:
+	if fraction <= 0.: return 0
+	if fraction >= 1.: return 100
+	# Subtract only the numeric residue at a whole percentage before rounding a wound up.
+	return clampi(ceili(100.*fraction - .00001),1,99)
+
 func draw_companion(ally: Dictionary):
 	var fallen: bool = ally.hp <= 0.
+	var fraction := clampf(float(ally.hp) / float(ally.max_hp),0.,1.)
+	var percent := health_percentage(fraction)
+	var wounded := percent > 0 and percent < 100
+	var critical := wounded and percent <= 50
 	var selected: bool = _candidate.get("slot",-1) == ally.slot
-	var rim := AID if selected else FALLEN if fallen else METAL
-	var plate := PackedVector2Array([Vector2(23,3),Vector2(200,3),Vector2(210,12),Vector2(210,39),Vector2(23,39)])
-	draw_colored_polygon(plate,Color("#192528ed") if selected else Color("#10171be0"))
-	draw_polyline(PackedVector2Array([plate[0],plate[1],plate[2],plate[3]]),rim.darkened(.33),1.,true)
-	draw_line(plate[3],plate[4],Color("#0a0e12"),2.)
-	draw_line(Vector2(41,5),Vector2(197,5),Color("#d1c8b32e"),1.)
+	var rim := AID if selected else FALLEN if fallen else Color("#c38e78") if critical else METAL
+	var plate := PackedVector2Array([Vector2(22,3),Vector2(202,3),Vector2(210,10),Vector2(210,35),
+			Vector2(206,39),Vector2(22,39)])
+	draw_colored_polygon(plate,Color("#192528f2") if selected else Color("#241d20f2") if critical else Color("#10181ef0"))
+	draw_polyline(plate+PackedVector2Array([plate[0]]),rim.darkened(.40),1.,true)
+	draw_line(Vector2(40,5),Vector2(200,5),Color("#bec9cc28"),1.)
 	draw_portrait(Rect2(2,0,36,41),ally.look,Color("#91918e") if fallen else Color.WHITE,rim)
-	inscription(body,Vector2(46,20),91.,ally.tag,17,IVORY)
-	inscription(body,Vector2(132,20),69.,ally.role,14,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
+	inscription(body,Vector2(46,20),66. if wounded else 89.,ally.tag,17,IVORY)
+	var role_x := 199.-body.get_string_size(ally.role,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
+	draw_role_mark(ally.slot,Vector2(role_x-9.,15.),SILVER)
+	inscription(body,Vector2(152,19),47.,ally.role,13,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
 	if fallen:
 		var offset := ground_offset(ally)
 		inscription(body,Vector2(46,36),93.,"Fallen",14,FALLEN)
@@ -298,8 +330,13 @@ func draw_companion(ally: Dictionary):
 		inscription(body,Vector2(154,36),47.,"%.1f m" % (distance_in_tenths(offset)*.1),14,rim,HORIZONTAL_ALIGNMENT_RIGHT)
 		return
 	var hit := mend_button(ally.slot)
-	draw_health_rail(Rect2(46,27,88,6),ally.hp,ally.max_hp,hit.incoming_amount)
-	inscription(body,Vector2(155,35),46.,"%d%%" % ceili(100.*ally.hp/ally.max_hp),14,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_health_rail(Rect2(46,26,153,8),ally.hp,ally.max_hp,hit.incoming_amount)
+	if wounded:
+		inscription(body,Vector2(104,20),33.,"%d%%" % percent,14,
+				FALLEN if critical else SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
+	if critical:
+		# A broken chevron remains recognizable without its warning color.
+		draw_polyline(PackedVector2Array([Vector2(201,26),Vector2(205,30),Vector2(201,34)]),FALLEN,1.7,true)
 	if hit.casting_progress >= 0.:
 		var start := Vector2(44,38)
 		draw_line(start,start+Vector2(157,0),CURRENT_SHADE,2.)
@@ -310,14 +347,44 @@ func draw_companion(ally: Dictionary):
 	elif is_whiteout_exposed(ally.slot):
 		draw_whiteout_badge()
 
+func draw_role_mark(slot: int, center: Vector2, tint: Color) -> void:
+	var mark: PackedVector2Array
+	match slot:
+		0: mark = PackedVector2Array([Vector2(-4,-4),Vector2(4,-4),Vector2(3,1),Vector2(0,4),Vector2(-3,1),Vector2(-4,-4)])
+		1: mark = PackedVector2Array([Vector2(0,-5),Vector2(3,0),Vector2(3,2),Vector2(0,4),Vector2(-3,2),Vector2(-3,0),Vector2(0,-5)])
+		2: mark = PackedVector2Array([Vector2(-4,3),Vector2(-2,-2),Vector2(0,0),Vector2(2,-5),Vector2(4,1),Vector2(2,3)])
+		_: mark = PackedVector2Array([Vector2(0,-4),Vector2(1,-1),Vector2(4,0),Vector2(1,1),Vector2(0,4),Vector2(-1,1),Vector2(-4,0),Vector2(-1,-1),Vector2(0,-4)])
+	draw_polyline(Transform2D(0.,center)*mark,tint.darkened(.13),1.2,true)
+
+func draw_order_footer() -> void:
+	var width := ORDER_SIZE.x*2.+ORDER_GAP
+	var height := ORDER_SIZE.y+ORDER_LINE*_order_lines
+	var edge := PackedVector2Array([Vector2(0,0),Vector2(width,0),Vector2(width,height-4),
+			Vector2(width-4,height),Vector2(4,height),Vector2(0,height-4)])
+	draw_colored_polygon(edge,Color("#0e161df2"))
+	draw_polyline(edge+PackedVector2Array([edge[0]]),Color("#49575b"),1.,true)
+	draw_line(Vector2(4,1),Vector2(width-4.,1),Color("#89979b50"),1.)
+	draw_line(Vector2(ORDER_SIZE.x+1.,4),Vector2(ORDER_SIZE.x+1.,ORDER_SIZE.y-4.),Color("#465457"),1.)
+	if _order_lines == 0: return
+	draw_line(Vector2(5,ORDER_SIZE.y),Vector2(width-5.,ORDER_SIZE.y),Color("#3a484f"),1.)
+	var y := ORDER_SIZE.y
+	if rally_button.mode != "":
+		draw_line(Vector2(8,y+5),Vector2(8,y+13),AID,2.)
+		inscription(body,Vector2(15,y+14),185.,rally_button.detail,14,AID)
+		y += ORDER_LINE
+	if not _focus_text.is_empty():
+		draw_texture_rect(FocusCommand.INSIGNIA,Rect2(3,y+1,16,16),false,SILVER)
+		_focus_line.draw(get_canvas_item(),Vector2(21,y+1),SILVER)
+
 func draw_health_rail(rail: Rect2, health: float, maximum: float, incoming: float) -> void:
 	var fraction := clampf(health/maximum,0.,1.)
 	var fill := Rect2(rail.position,Vector2(rail.size.x*fraction,rail.size.y))
-	var color := HEALTH if fraction>.3 else Color("#ac776f")
+	var color := HEALTH if health_percentage(fraction)>50 else Color("#a97068")
 	draw_rect(rail.grow(1.),Color("#555b57"))
 	draw_rect(rail,INK)
 	draw_rect(fill,color.darkened(.23))
 	draw_rect(Rect2(fill.position,Vector2(fill.size.x,2)),color)
+	draw_line(Vector2(rail.position.x+rail.size.x*.5,rail.end.y-2.),Vector2(rail.position.x+rail.size.x*.5,rail.end.y),INK,1.)
 	if incoming <= 0.: return
 	var pending := Rect2(fill.end.x,rail.position.y,minf(rail.end.x-fill.end.x,rail.size.x*incoming/maximum),rail.size.y)
 	draw_rect(pending,CURRENT_SHADE)
@@ -428,13 +495,13 @@ class MendPortrait extends BaseButton:
 
 	func update_mend(who: String, look: int, available: bool, health: float, maximum: float,
 			strength: float, duration: float, amount: float, waiting: bool, underway: bool, progress: float, casting_to: String,
-			whiteout_exposed := false) -> void:
+			whiteout_exposed := false, role: String = "") -> void:
 		incoming = underway
 		incoming_amount = amount if underway else 0.
 		requested = waiting
 		casting_progress = progress
 		look_index = look
-		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed]
+		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed,role]
 		if reading == _reading:return
 		_reading = reading
 		disabled = not available
@@ -455,7 +522,7 @@ class MendPortrait extends BaseButton:
 		if whiteout_exposed: description += "\nWhiteout · Outside shelter"
 		details = {"title":who, "binding":"LMB", "ready":available or underway, "state":state, "description":description}
 		accessibility_name = "Silver Current for " + who
-		accessibility_description = state + ". " + description
+		accessibility_description = role + ". " + points(health) + " of " + points(maximum) + " health. " + state + ". " + description
 		tooltip_text = accessibility_name + "\n" + accessibility_description
 		queue_redraw()
 
@@ -511,25 +578,13 @@ class RallyOrder extends BaseButton:
 	func _draw() -> void:
 		if caption.is_empty():
 			return
-		var over := not disabled and (is_hovered() or has_focus())
-		var down := get_draw_mode() in [BaseButton.DRAW_PRESSED,BaseButton.DRAW_HOVER_PRESSED]
 		var active := not mode.is_empty()
 		var edge := AID if active else BRASS
-		var frame := PackedVector2Array([Vector2(0,0),Vector2(200,0),Vector2(207,7),
-			Vector2(207,41),Vector2(0,41)])
-		draw_colored_polygon(frame,Color("#26383c") if over else Color("#131d25f3"))
-		draw_polyline(frame + PackedVector2Array([frame[0]]),edge if over or active else METAL.darkened(.24),1.,true)
-		draw_line(Vector2(2,2),Vector2(198,2),Color(edge,.28),1.)
-		draw_line(Vector2(2,39),Vector2(205,39),INK,1.)
-		if down:
-			draw_set_transform(Vector2(0,1))
+		var verb := "Cancel" if mode == "preview" else "Recall" if mode == "held" else "Rally"
+		OrderStamp.draw(self,heading,body,"G",verb,edge,active)
+		draw_set_transform(Vector2(19.,2.),0.,Vector2(.67,.67))
 		draw_standard(edge)
-		draw_string(body,Vector2(43,18),caption,HORIZONTAL_ALIGNMENT_LEFT,131.,18,SILVER if disabled else IVORY)
-		draw_string(body,Vector2(43,35),detail,HORIZONTAL_ALIGNMENT_LEFT,157.,15,AID if active else SILVER)
-		var key := Rect2(178,5,21,17)
-		draw_rect(key,Color("#293336"))
-		draw_rect(key,edge.darkened(.28),false,1.)
-		draw_string(heading,key.position+Vector2(0,13),"G",HORIZONTAL_ALIGNMENT_CENTER,key.size.x,13,IVORY)
+		draw_set_transform(Vector2.ZERO)
 
 	func draw_standard(edge: Color) -> void:
 		# Silver surf on the same split indigo pennon used by the ground marker.

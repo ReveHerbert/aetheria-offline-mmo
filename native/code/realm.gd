@@ -171,7 +171,10 @@ func _ready():
 		shore.loop_mode=AudioStreamWAV.LOOP_FORWARD;shore.loop_end=int(shore.get_length()*shore.mix_rate)
 		ambience.stream=shore;ambience.volume_db=-6;add_child(ambience);ambience.play()
 	if profile.rt and world.rt_supported:world.set_raytracing(true)
-	city()
+	if QA and "--crusher-qa" in OS.get_cmdline_user_args():
+		join(6)
+		set_physics_process(false)
+	else: city()
 	if QA:call_deferred("test_game")
 
 func load_profile():
@@ -217,13 +220,17 @@ func release_audio() -> Array:
 	for clip in sfx.values():
 		clips[clip.get_instance_id()]=weakref(clip)
 	sfx.clear()
-	for child in get_children():
-		if child is AudioStreamPlayer:
-			if child.stream!=null:
-				clips[child.stream.get_instance_id()]=weakref(child.stream)
-			child.stop()
-			child.stream=null
-			child.queue_free()
+	var voices := find_children("*", "AudioStreamPlayer", true, false)
+	voices.append_array(find_children("*", "AudioStreamPlayer3D", true, false))
+	for voice in voices:
+		if voice.has_stream_playback():
+			var playback: AudioStreamPlayback = voice.get_stream_playback()
+			if playback: clips[playback.get_instance_id()] = weakref(playback)
+		if voice.get_parent() == self and voice.stream != null:
+			clips[voice.stream.get_instance_id()] = weakref(voice.stream)
+		voice.stop()
+		voice.stream = null
+		if voice.get_parent() == self: voice.queue_free()
 	return clips.values()
 
 func end_session(status:int=0) -> void:
@@ -297,6 +304,7 @@ func hide_score_marks(source_boss: Dictionary = {}) -> void:
 	for h in hazards:
 		if h.has("score_mark") and (source_boss.is_empty() or is_same(h.e, source_boss)) and is_instance_valid(h.marker):
 			h.marker.hide()
+			if h.has("surge"): MournerEncounter.finish_surge(h)
 
 func silence_organ() -> void:
 	if is_instance_valid(organ_voice):
@@ -431,6 +439,7 @@ func enter_room():
 			# The baked Thorax pivot also drives the original shell (Joint47).
 			var thorax: Node3D = a.figure.get_node("Joint0/Joint1/Joint2")
 			thorax.add_child(preload("res://code/mourner_mantle.gd").new())
+			a.crusher = preload("res://code/mourner_crusher.gd").install(a.figure)
 		a.pick_meshes=a.figure.find_children("*","MeshInstance3D",true,false)
 		a.plate_height=0.0
 		for part:MeshInstance3D in a.pick_meshes:
@@ -636,6 +645,7 @@ func _physics_process(dt):
 	# Held encounter sounds follow the paused cast clock.
 	var paused: bool = hud.page != ""
 	if is_instance_valid(mourner_pearl):
+		if mourner_pearl.paused != paused: MournerEncounter.pause_surges(hazards, paused)
 		mourner_pearl.set_paused(paused)
 	watchfire.set_paused(paused)
 	if is_instance_valid(pearl_voice) and pearl_voice.stream_paused != paused:
@@ -1176,6 +1186,7 @@ func hazards_step(dt):
 		var h=hazards[i];h.left-=dt
 		if h.e.hp<=0:
 			if is_instance_valid(h.marker):h.marker.visible=false
+			if h.has("surge"): MournerEncounter.finish_surge(h)
 			hazards.remove_at(i)
 			continue
 		if h.has("score_mark") and hp > 0. and is_instance_valid(h.marker):h.marker.set_cast(h.left)
@@ -1207,11 +1218,13 @@ func hazards_step(dt):
 			# The crusher opens slowly, then snaps shut at the circle's impact.
 			var windup := clampf(1.0 - h.left / h.max, 0.0, 1.0)
 			var pose := .5 * windup / .82 if windup < .82 else .5 + .5 * (windup - .82) / .18
+			if h.has("mourner_pearl"): pose = MournerEncounter.jaw_pose(h.left,h.max)
 			var pincers: AnimationPlayer = h.pincers
 			if pincers.assigned_animation != "cast":
 				pincers.play("cast", 0.0)
 				pincers.pause()
 			pincers.seek(pose * pincers.get_animation("cast").length, true)
+			if h.has("mourner_pearl"): MournerEncounter.advance_surge(self,h)
 		if h.left>0:continue
 		var point:Vector3=h.pos;var r:float=h.r
 		if h.kind=="toll":
@@ -1264,6 +1277,7 @@ func hazards_step(dt):
 			hurt(point,28,EncounterScore.covers.bind(self,h))
 			magic.ring(point,r,Color("#cf927e"),.26)
 			if h.has("mourner_pearl"):
+				MournerEncounter.finish_surge(h)
 				MournerEncounter.resolve(self, h)
 		if h.has("chord"):resolve_chord_strike(h)
 		if h.has("score_mark") and is_instance_valid(h.marker):h.marker.hide()

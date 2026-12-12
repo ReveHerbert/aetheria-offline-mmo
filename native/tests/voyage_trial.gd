@@ -202,7 +202,10 @@ func run() -> Dictionary:
 	report["driver"] = RenderingServer.get_current_rendering_driver_name()
 	report["gpu"] = RenderingServer.get_video_adapter_name()
 	if rendered:
-		trial.check(report.renderer=="forward_plus" and report.driver=="vulkan","The Windows voyage uses Vulkan Forward+")
+		if "--voyage-opengl" in OS.get_cmdline_user_args():
+			trial.check(report.renderer=="gl_compatibility" and str(report.driver).begins_with("opengl"),"The OpenGL voyage uses the desktop compatibility renderer")
+		else:
+			trial.check(report.renderer=="forward_plus" and report.driver=="vulkan","The Windows voyage uses Vulkan Forward+")
 	game.hud.refresh(0.)
 	await harbor(false)
 	var from_site := -1

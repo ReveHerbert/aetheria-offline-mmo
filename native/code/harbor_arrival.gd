@@ -17,7 +17,8 @@ var retry: Button
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if DisplayServer.get_name() == "headless":
+	var args := OS.get_cmdline_user_args()
+	if DisplayServer.get_name() == "headless" or ("--qa" in args and "--crusher-qa" in args):
 		get_tree().call_deferred("change_scene_to_file", HARBOR)
 		return
 	panorama = load(PAINTING)

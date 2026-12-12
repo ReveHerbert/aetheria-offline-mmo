@@ -104,6 +104,15 @@ static func draw_mourner(hud, card: Dictionary) -> void:
 	if not split:
 		hud.draw_line(center+Vector2(-4,-2),center+Vector2(-1,-5),IVORY,1.4,true)
 	draw_cast_details(hud,card,tint)
+	if card.has("launch_at"):
+		# The fixed tooth marks release; the moving reflection crosses it when the wave leaves the claw.
+		var release_x := -128. + 256.*float(card.launch_at)
+		var tooth := PackedVector2Array([Vector2(release_x-3.,95.),Vector2(release_x+3.,95.),Vector2(release_x,99.)])
+		hud.draw_colored_polygon(tooth,GLACIER if card.travelling else SILVER)
+		var cursor_x := -128. + 256.*float(card.progress)
+		if card.travelling:
+			hud.draw_line(Vector2(release_x,99.),Vector2(cursor_x,99.),GLACIER,2.,true)
+			hud.draw_line(Vector2(cursor_x,96.),Vector2(cursor_x,102.),IVORY,1.6,true)
 
 static func draw_cast_details(hud, card: Dictionary, tint: Color) -> void:
 	hud.lettering(hud.title_font, Vector2(-101,91), 170., card.name, 17, IVORY)

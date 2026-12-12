@@ -4,6 +4,18 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 
 ## Winterglass preview for Windows
 
+### The Mourner’s Crusher and Party Frames
+
+Each companion portrait tracks wounds during a fight. Wounded Wizards show a health percentage. At half health a copper chevron appears beside the bar. Use **G** to place a rally point and **V** to focus a target. Both orders can stay active while you hold **F** to revive a fallen ally. [Reading the wounded party](Previews/Native-Party-Wounded.png) · [Rally, focus and field revival](Previews/Native-Party-Orders-Revival.png)
+
+In the final chamber of The Pearl Ossuary, stand beside the pearl in the leviathan’s skull. Watch the moving tooth of the Mourner’s crusher as **Breaking Shell** locks onto the stone. Leave the marked circle before the pressure wave arrives. The claw breaks the exposed pearl for 120 damage, giving you 2.4 seconds to cast while the Mourner recovers.
+
+![The articulated crusher rising above the Ossuary floor](Previews/Native-Crusher-Jaw.png)
+
+Three frames from one 1080p Vulkan Forward+ encounter show the lifted jaw, the crest in flight and the fractured socket. [The traveling wave](Previews/Native-Crusher-Surge.png) · [The broken pearl](Previews/Native-Crusher-Pearl.png)
+
+A separate OpenGL recording follows a Wizard and four companions through the lure, the dodge and a 76-damage **Chain Lightning (4)** countercast. [Watch the encounter with game audio](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Mourner-Crusher.mp4)
+
 ### Falling Star
 
 Mark a group with **Frostbind (2)**. The engraving on **Falling Star (3)** shows how many marks will last through the descent. Cast before they fade. Once the star falls, its landing point stays fixed. Enemies that escape the circle avoid the impact, and enemies that enter can still be hit. Hover over **3** to read the casting window and the extra damage your marks can deal.
