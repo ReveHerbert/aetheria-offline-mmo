@@ -445,6 +445,8 @@ func enter_room():
 		for part:MeshInstance3D in a.pick_meshes:
 			var bounds:AABB=part.global_transform*part.get_aabb()
 			a.plate_height=maxf(a.plate_height,bounds.end.y-a.node.global_position.y)
+		if site == 6 and kind == "C" and not is_boss:
+			preload("res://code/ossuary_warden.gd").fit(a.figure,i)
 		a.bell_diver = asset == "belldiver"
 		if a.bell_diver:a.shell_open_until = 0.0
 		a.velis = asset == "velis"

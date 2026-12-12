@@ -151,6 +151,7 @@ func load_look(id:int) -> void:
 	if id!=_game.profile.look:_game.equip("wizard",id)
 	if is_instance_valid(figure):figure.free()
 	figure=load("res://assets/wizard%d.scn"%id).instantiate()
+	preload("res://code/churchwarden.gd").fit(figure,id,true)
 	turntable.add_child(figure)
 	var animator: AnimationPlayer=figure.get_node("Animator")
 	animator.animation_finished.connect(_finish_preview)

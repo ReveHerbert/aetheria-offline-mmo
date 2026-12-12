@@ -1,8 +1,11 @@
-; Aetheria desktop client
+; World of Wizard Gang desktop client
 config_version=5
 
 [application]
-config/name="Aetheria Dragonsong"
+config/name="World of Wizard Gang"
+; Keep the original Windows profile path for existing Wizards and the portable launcher.
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Aetheria Dragonsong"
 config/icon="res://art/dragonseal.webp"
 run/main_scene="res://arrival.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")

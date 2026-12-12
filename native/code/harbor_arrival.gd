@@ -8,6 +8,7 @@ const SILVER := Color("#adbdc5")
 const BRONZE := Color("#9b8866")
 
 var panorama: Texture2D
+var wordmark: Texture2D
 var title_font: Font
 var body_font: Font
 var veil: GradientTexture2D
@@ -22,6 +23,8 @@ func _ready() -> void:
 		get_tree().call_deferred("change_scene_to_file", HARBOR)
 		return
 	panorama = load(PAINTING)
+	wordmark = load("res://art/world_of_wizard_gang.webp")
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	title_font = load("res://art/cinzel.ttf")
 	body_font = load("res://art/sourcesans3.ttf")
 	var gradient := Gradient.new()
@@ -136,7 +139,12 @@ func _draw() -> void:
 	draw_texture_rect(veil, art, false)
 	var left := roundf(width * 0.086)
 	var bottom := roundf(size.y * 0.785)
-	draw_string(title_font, Vector2(left, bottom - 65), "Aetheria  ·  Dragonsong", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, SILVER)
+	# Place the silver lettering in the open sky beyond the last stone arch.
+	var seal_width := minf(.434 * width, .90 * size.y)
+	var seal_size := Vector2(seal_width, seal_width * wordmark.get_height() / wordmark.get_width())
+	var seal_at := Vector2(width * .747, size.y * .365) - seal_size * .5
+	draw_texture_rect(wordmark, Rect2(seal_at + Vector2(0., 2.), seal_size), false, Color(INK,.87))
+	draw_texture_rect(wordmark, Rect2(seal_at,seal_size), false)
 	draw_string(title_font, Vector2(left - 2, bottom), "Lysmer", HORIZONTAL_ALIGNMENT_LEFT, -1, 60, PAPER)
 	var right := width - left
 	var y := bottom + 30.0

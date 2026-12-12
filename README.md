@@ -1,8 +1,16 @@
-# Aetheria · Dragonsong
+# World of Wizard Gang
 
-Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wizard. The harbor is home to twelve AI travelers and their mounts. Enter an expedition and four AI Wizards join you. Ten dungeons and eight raids are open from the start. In *The Last Constellation*, the party faces Vaelora alone through three phases.
+World of Wizard Gang is an offline Windows action RPG. You begin in Lysmer as a level 80 Wizard. The harbor is home to twelve AI travelers and their mounts. Enter an expedition and four AI Wizards join you. Ten dungeons and eight raids are open from the start. In *The Last Constellation*, the party faces Vaelora alone through three phases.
 
 ## Winterglass preview for Windows
+
+### The Pearl Ossuary in Stone
+
+![The harbor of Lysmer](Previews/Native-World-of-Wizard-Gang.png)
+
+The six adult Wizards now carry curved churchwarden pipes. Inspect the briar bowl, silver fittings and stitched cloak in the [Wizard atelier](Previews/Native-Churchwarden.png). Four distinct shell shapes identify the [Reef Wardens](Previews/Native-Reef-Carapace.png).
+
+An arcade of weathered stone frames the walk through the Pearl Ossuary. Cold light picks out the joints in the limestone and the worn edges of the crossing. [The arcade](Previews/Native-Ossuary-Arcade.png) · [The flagstones](Previews/Native-Ossuary-Flagstones.png) · [The crossing](Previews/Native-Ossuary-Crossing.png)
 
 ### The Mourner’s Crusher and Party Frames
 

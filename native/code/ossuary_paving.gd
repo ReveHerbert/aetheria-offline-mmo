@@ -22,6 +22,7 @@ func install(stage: Node3D, chamber: int) -> void:
 	name = "OssuaryPaving"
 	chamber_index = chamber
 	stage.add_child(self)
+	stage.get_parent().light_ossuary()
 	original.hide()
 	if chamber == 1:
 		remove_compass(stage)
@@ -85,8 +86,8 @@ func _ready() -> void:
 	flags.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var stone := ShaderMaterial.new()
 	stone.shader = FINISH
-	stone.set_shader_parameter("stone",load("res://art/paving.webp"))
-	stone.set_shader_parameter("relief",load("res://art/paving_normal.png"))
+	stone.set_shader_parameter("stone",load("res://art/ossuary_limestone.webp"))
+	stone.set_shader_parameter("relief",load("res://art/ossuary_limestone_normal.png"))
 	stone.set_shader_parameter("grain",load("res://art/slate.webp"))
 	flags.set_material(stone)
 	bedrock(flags,outline)
@@ -105,6 +106,8 @@ func _ready() -> void:
 	flags.index()
 	flags.generate_tangents()
 	mesh = flags.commit()
+	add_child(preload("res://code/ossuary_arcade.gd").new())
+	add_child(preload("res://code/ossuary_tideline.gd").new())
 
 # Clip each flag to the perpendicular bisectors of its nearest neighbors.
 static func bisect(poly: PackedVector2Array, midpoint: Vector2, axis: Vector2) -> PackedVector2Array:
@@ -128,7 +131,7 @@ static func point(p: Vector2, y: float) -> Vector3:
 # turn their grain independently, while sediment in the shader crosses joints.
 static func vertex(s: SurfaceTool, p: Vector3, n: Vector3, uv_angle: float, tint: float, cut: float) -> void:
 	s.set_normal(n)
-	var uv := Vector2(p.x,p.z) if absf(n.y) > .3 else Vector2(p.x+p.z,p.y)
+	var uv := Vector2(p.x,p.z) if cut<=EDGE or absf(n.y)>.3 else Vector2(p.x+p.z,p.y)
 	s.set_uv(uv.rotated(uv_angle)*.19 + Vector2(tint*4.,tint))
 	s.set_uv2(Vector2(tint,cut))
 	s.add_vertex(p)
@@ -171,24 +174,48 @@ static func lay_flag(s: SurfaceTool, polygon: PackedVector2Array, random: Random
 			corners.append(p.move_toward(next,wear*.76))
 		else:
 			corners.append(p)
+	# A piece broken from a long edge exposes a sloping shell-bearing fracture.
+	# Its lower lip stays in the joint while the upper arris recedes into the slab.
+	var split_edge := -1
+	var longest := 1.35
+	if tint>.45:
+		for i in corners.size():
+			var length := corners[i].distance_to(corners[(i+1)%corners.size()])
+			if length>longest:
+				longest=length
+				split_edge=i
+	var perimeter := PackedVector2Array()
+	var setbacks := PackedFloat32Array()
+	var dressed_edge := lerpf(.026,.052,tint)
+	for i in corners.size():
+		var p := corners[i]
+		perimeter.append(p)
+		setbacks.append(dressed_edge)
+		if i==split_edge:
+			var next := corners[(i+1)%corners.size()]
+			var middle := lerpf(.34,.61,tint)
+			var width := minf(.24,longest*.12)/longest
+			for t: float in [middle-width,middle,middle+width*.73]:
+				perimeter.append(p.lerp(next,t))
+				setbacks.append(dressed_edge + (.07+.055*tint if t==middle else 0.))
 	var crown := PackedVector3Array()
 	var rim := PackedVector3Array()
-	for p in corners:
-		var top := p.move_toward(center,.035)
+	for i in perimeter.size():
+		var p := perimeter[i]
+		var top := p.move_toward(center,minf(setbacks[i],p.distance_to(center)*.22))
 		crown.append(point(top,clampf(y+(top-center).dot(slope),-.024,-.012)))
 		rim.append(point(p.move_toward(center,.012),y-.027))
-	for i in corners.size():
-		var j := (i+1)%corners.size()
+	for i in perimeter.size():
+		var j := (i+1)%perimeter.size()
 		var a := crown[i]
 		var b := crown[j]
 		var c := rim[i]
 		var d := rim[j]
 		var delta := d-c
 		var outward := Vector3(delta.z,0.,-delta.x).normalized()
-		var bevel := (outward*1.12+Vector3.UP).normalized()
 		triangle(s,point(center,y),a,b,top_normal,angle,tint,TOP)
-		triangle(s,a,c,b,bevel,angle,tint,EDGE)
-		triangle(s,b,c,d,bevel,angle,tint,EDGE)
+		triangle(s,a,c,b,(b-a).cross(c-a).normalized(),angle,tint,EDGE)
+		triangle(s,b,c,d,(d-b).cross(c-b).normalized(),angle,tint,EDGE)
 		var low_c := Vector3(c.x,GROUT_TOP-.002,c.z)
 		var low_d := Vector3(d.x,GROUT_TOP-.002,d.z)
 		triangle(s,c,low_c,d,outward,angle,tint,JOINT)

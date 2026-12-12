@@ -2,6 +2,7 @@ extends Node3D
 var environment_node:WorldEnvironment
 var stage
 var water
+var harbor_surface: ShaderMaterial
 var camera:Camera3D
 var distance=20.0
 var initialized=false
@@ -36,6 +37,7 @@ func setup() -> void:
 	camera=Camera3D.new();camera.fov=36;camera.near=.20;camera.far=170;add_child(camera);camera.current=true
 	var mat=ShaderMaterial.new();mat.shader=load("res://code/harbor_water.gdshader");mat.set_shader_parameter("slate",load("res://art/slate.webp"))
 	water=MeshInstance3D.new();var plane=PlaneMesh.new();plane.size=Vector2(185,165);plane.subdivide_width=70;plane.subdivide_depth=64
+	harbor_surface = mat
 	water.mesh=plane;water.material_override=mat;water.position.y=-1.42;add_child(water)
 	var device=RenderingServer.get_rendering_device()
 	rt_supported=device!=null and device.has_feature(RenderingDevice.SUPPORTS_RAYTRACING_PIPELINE)
@@ -64,7 +66,10 @@ func instance(asset:String):
 	if not cached_scenes.has(asset):
 		var path := "res://assets/glassvault.tscn" if asset=="glassvault" else "res://assets/%s.scn"%asset
 		cached_scenes[asset]=load(path)
-	return cached_scenes[asset].instantiate()
+	var figure: Node3D = cached_scenes[asset].instantiate()
+	if asset.begins_with("wizard"):
+		preload("res://code/churchwarden.gd").fit(figure, int(asset.trim_prefix("wizard")))
+	return figure
 
 func place(asset:String, actor_models:=PackedStringArray()):
 	if is_instance_valid(stage):stage.free()
@@ -73,6 +78,7 @@ func place(asset:String, actor_models:=PackedStringArray()):
 	for key in cached_scenes.keys():
 		if key != asset and not actor_models.has(key):
 			cached_scenes.erase(key)
+	water.material_override = harbor_surface
 	stage_asset=asset
 	stage=load("res://code/wyrm_landing.gd").new() if asset=="wyrm_landing" else instance(asset)
 	add_child(stage);initialized=false
@@ -106,6 +112,23 @@ func place(asset:String, actor_models:=PackedStringArray()):
 	moon.light_energy=1.5 if crypt else 1.41 if vault else 2.1
 	moon.light_volumetric_fog_energy=.26 if crypt else 1.0
 	sky_light.light_volumetric_fog_energy=.0
+
+# A grazing key reveals the archivolts and the low bevels of the wet paving.
+# The next place() restores the harbor surface and the default rig.
+func light_ossuary() -> void:
+	environment_node.environment.ambient_light_energy = .48
+	moon.rotation_degrees = Vector3(-37, -49, 0)
+	moon.light_energy = 1.78
+	var tide := ShaderMaterial.new()
+	tide.shader = preload("res://code/ossuary_water.gdshader")
+	tide.set_shader_parameter("current_grain", harbor_surface.get_shader_parameter("slate"))
+	water.material_override = tide
+	for lamp: OmniLight3D in stage.find_children("*", "OmniLight3D", true, false):
+		if lamp.global_position.z < -5.:
+			lamp.light_color = Color("#9bd4e7") if stage_asset == "reef" else Color("#e4c599")
+			lamp.light_energy = 2.65
+			lamp.omni_range = 4.7
+			lamp.omni_attenuation = 1.34
 
 func window_light(origin:Vector3, target:Vector3, tint:Color, energy:float):
 	var shaft=SpotLight3D.new()

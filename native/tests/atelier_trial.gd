@@ -47,6 +47,12 @@ func verify_rig(figure: Node3D, id: int) -> void:
 		trial.check(false,"Appearance %d retains its five native animation clips"%id)
 		return
 	var reference: Node3D = load(path).instantiate()
+	preload("res://code/churchwarden.gd").fit(reference,id,true)
+	var socket := "Joint0/Joint1/Joint2/Joint3/Joint4" if id == 5 else "Joint0/Joint1/Joint2/Joint10"
+	var pipe := figure.get_node_or_null(socket + "/Churchwarden") as MeshInstance3D
+	var equipped := game.player.get_node_or_null("Figure/" + socket + "/Churchwarden") as MeshInstance3D
+	trial.check(pipe != null and equipped != null and pipe.mesh != null and pipe.mesh == equipped.mesh
+			and pipe.has_node("Smoke") == (id != 5), "The field and studio share the correct churchwarden fitting for look %d" % id)
 	reference.hide()
 	figure.get_parent().add_child(reference)
 	var expected: AnimationPlayer = reference.get_node("Animator")

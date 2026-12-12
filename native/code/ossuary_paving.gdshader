@@ -12,30 +12,41 @@ void vertex() {
 
 void fragment() {
 	vec2 p = site_position.xz;
-	vec3 slab = texture(stone, UV).rgb;
-	float density = dot(slab, vec3(.24,.63,.13));
-	// Match the texture's density between the linear and compatibility pipelines.
-	if (!OUTPUT_IS_SRGB) {
-		density = pow(max(density,0.0), 1.0/2.2);
-	}
-	float tooth = smoothstep(.10,.48,density);
-	float bedding = texture(grain, p*vec2(.047,.063) + vec2(.15,-.21)).r;
-	float lamina = texture(grain, vec2(p.x*.095+p.y*.038,p.y*.31)).g;
-	float outer = smoothstep(2.5,7.0,abs(p.y-.16*p.x));
-	float damp = outer*smoothstep(.35,.76,bedding*.72+lamina*.28);
-	float value = mix(.76,1.14,UV2.x)*mix(.82,1.18,tooth);
-	vec3 flag = mix(vec3(.105,.129,.143),vec3(.132,.169,.177),bedding) * value;
-	flag = mix(flag,flag*vec3(.62,.76,.80),damp);
-	float bevel = smoothstep(.15,.24,UV2.y)*(1.0-smoothstep(.42,.52,UV2.y));
-	flag = mix(flag,flag*1.14,bevel);
-	flag = mix(flag,vec3(.054,.066,.070)*mix(.8,1.16,lamina),smoothstep(.48,.66,UV2.y));
-	if (site_position.y < -.12) {
-		flag *= mix(.62,.92,lamina);
-	}
-	ALBEDO = OUTPUT_IS_SRGB ? flag : pow(flag,vec3(1.62));
-	NORMAL_MAP = texture(relief,UV).rgb;
-	NORMAL_MAP_DEPTH = mix(.43,.17,damp);
-	ROUGHNESS = mix(.83,.43,damp);
-	METALLIC = .025;
-	SPECULAR = mix(.22,.37,damp);
+	vec2 mineral_uv = UV * 1.52;
+	vec3 sample_rgb = texture(stone, mineral_uv).rgb;
+	// Grade the authored limestone in the same color space in both renderers.
+	vec3 rock = OUTPUT_IS_SRGB ? sample_rgb : pow(max(sample_rgb,vec3(0.)),vec3(1./2.2));
+	float density = dot(rock,vec3(.24,.63,.13));
+	float bedding = texture(grain, p*vec2(.046,.065)+vec2(.15,-.21)).r;
+	float bevel = smoothstep(.18,.30,UV2.y)*(1.-smoothstep(.38,.60,UV2.y));
+	float seam = smoothstep(.46,.64,UV2.y);
+
+	// Keep the painted shell fragments visible above the darker stone matrix.
+	vec3 pigment = vec3(.024,.031,.034) + mix(vec3(density),rock,.82)*vec3(.59,.59,.56);
+	pigment *= mix(.78,1.07,UV2.x);
+	pigment *= 1.+(bedding-.58)*.17;
+	pigment *= mix(1.,.61,seam);
+	pigment *= 1.+bevel*.065;
+	float pits = 1.-smoothstep(.13,.33,density);
+	float depression = 1.-smoothstep(-.032,-.014,site_position.y);
+	// Surface water catches first in pores of the lowest flags and cut joints.
+	float film = smoothstep(.58,.73,bedding)*pits*mix(depression,seam,.26);
+	film *= smoothstep(-.28,-.075,site_position.y);
+	// Salt spray reaches the edge joints and dries on the higher stones.
+	float run = abs(p.x+.072);
+	float margin = min(p.y+7.047-.12*run,8.331-.045*run-p.y);
+	float tide_mark = margin + (bedding-.58)*1.65 + (density-.215)*.81;
+	float brine = 1.-smoothstep(.08,1.83,tide_mark);
+	float crust = 1.-smoothstep(.03,.35,abs(tide_mark-.89));
+	film = max(film,brine*(.26 + .49*pits + .16*bevel));
+	pigment = mix(pigment, vec3(.21,.235,.217), crust*.30*(.36+.64*bevel));
+	pigment *= mix(vec3(1.),vec3(.53,.67,.68),brine);
+	pigment *= mix(vec3(1.),vec3(.74,.80,.84),film);
+	ALBEDO = OUTPUT_IS_SRGB ? pigment : pow(pigment,vec3(2.2));
+	NORMAL_MAP = texture(relief,mineral_uv).rgb;
+	NORMAL_MAP_DEPTH = mix(.62,.31,film);
+	float dry = mix(.87,.75,smoothstep(.28,.65,density)) - .055*bevel;
+	ROUGHNESS = mix(dry,.37,film);
+	METALLIC = 0.;
+	SPECULAR = mix(.23,.44,film);
 }

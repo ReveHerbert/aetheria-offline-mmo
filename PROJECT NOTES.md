@@ -1,4 +1,18 @@
-# Aetheria · Project notes
+# World of Wizard Gang · Project notes
+
+## 12 December 2026 — The Pearl Ossuary in Stone
+
+The silver lettering above Lysmer now reads *World of Wizard Gang*. A small dragon rests on the curve of a churchwarden pipe beneath the title. The Windows client still reads the original Wizard profile directory. [The harbor at launch](Previews/Native-World-of-Wizard-Gang.png)
+
+Press **C** in Lysmer and select **Portrait** to see the carved briar bowl and silver bands. Five Wizards hold the stem at the corner of the mouth. The Faceless Exile carries the pipe in a belt loop beneath the mask. The pipe is a visual accessory in this build. Narrow bands of tarnished braid trim the capes, with darker folds beneath the shoulders. [The Wanderer in the atelier](Previews/Native-Churchwarden.png)
+
+Seven clustered pillars carry six pointed arches along the seaward edge of the Pearl Ossuary. Look up from the Wizard's path to see the wedge-shaped stones around each opening, the recessed arch moldings and the shallow fan carved into each keystone. [The arcade](Previews/Native-Ossuary-Arcade.png)
+
+The terrace is cut from blue-black limestone. Broken shells and thin calcite seams run through the stone. The grain changes direction from slab to slab. Chipped edges catch the grazing light, and damp pores reflect more of the sky than the dry faces do. [The flagstones](Previews/Native-Ossuary-Flagstones.png) · [The crossing](Previews/Native-Ossuary-Crossing.png)
+
+The four Reef Wardens in the first chamber carry distinct growths on their shells. Paired spines, lateral teeth, fractured ridges and clusters of barnacles follow each creature's thorax. The sea rolls past beds of mussels and stranded wrack on the north parapet. [Inspect the new carapaces](Previews/Native-Reef-Carapace.png)
+
+The Windows build passed the six appearance and animation checks and the Reef Warden inspection at 1920 x 1080 in OpenGL on a GeForce GTX 1650. The three 1280 x 720 Ossuary views use the exported game pack, a four-Wizard party alongside the player and the normal field camera. The first two views hide the HUD for art inspection. The same route also rendered in Vulkan Forward+ on this GPU. The standalone OpenGL test visited all three rooms, then entered the Choir of Salt. At shutdown, Godot reported 35 retained RefCounted objects with a reference count of zero. The same run on the preceding client reported 32.
 
 ## 12 December 2026 — The Mourner’s Crusher and Party Frames
 
