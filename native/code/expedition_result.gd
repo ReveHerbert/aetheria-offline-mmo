@@ -1,4 +1,5 @@
 extends VBoxContainer
+const SeaRoutes=preload("res://code/sea_routes.gd")
 
 const Journal = preload("res://code/expedition_journal.gd")
 const Horizons = preload("res://code/horizon_art.gd")
@@ -151,7 +152,7 @@ func _build_plate(game, victory: bool) -> void:
 		_text(inscription,"The party fell on wave %d" % tide.wave,20,SILVER,false,"ResultOutcome")
 		_text(inscription,tide.title(),17,BRASS,false,"EndlessLastWave")
 		return
-	var kind := "RAID" if game.site>=10 else "DUNGEON"
+	var kind := "RAID" if game.site in SeaRoutes.RAIDS else "DUNGEON"
 	_text(inscription,kind+"    /    "+("HIGH TIDE" if game.high_tide else "STANDARD"),16,BRASS)
 	var title := _text(inscription,game.route().name,34,IVORY,true,"ResultDestination")
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -255,7 +256,7 @@ func _build_actions(game, victory: bool) -> void:
 	var stops := [leave,journal,retry]
 	var next_id: int = game.next_expedition()
 	if victory and next_id>=0:
-		var next := _action(actions,"NextExpedition","Next raid    N" if game.site>=10 else "Next dungeon    N",game.chain_expedition)
+		var next := _action(actions,"NextExpedition","Next raid    N" if game.site in SeaRoutes.RAIDS else "Next dungeon    N",game.chain_expedition)
 		next.tooltip_text = game.routes[next_id].name + ("   ·   High Tide" if game.high_tide else "")
 		next.add_theme_stylebox_override("normal",_hud.style(Color("#173a43"),Color("#7dbeb4")))
 		stops.append(next)

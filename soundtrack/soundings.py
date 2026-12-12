@@ -46,7 +46,10 @@ The Glass Narrows|Cutwater|m 65 60 bow pulse 125 84 32 546 83 752 431 21
 The Silent Choir|The Held Breath|p 62 53 voice drum 151 237 65 42 317 643 521 11
 The Inverted Sea|Over the Keel|d 63 58 harp drum 153 681 754 32 58 643 275 31
 Endless Tide|The Deep Returns|m 62 56 bow pulse 135 87 654 32 468 975 52 31
-Arena Lobby|The Three Pennants|x 60 51 horn pluck 15 345 68 753 425 63 54 31"""
+Arena Lobby|The Three Pennants|x 60 51 horn pluck 15 345 68 753 425 63 54 31
+The Pearl Engine|Teeth of the Tide|d 62 49 harp pulse 158 97 653 42 345 875 642 31
+The Moth Cathedral|Silk on the Moon|L 60 44 voice veil 351 78 984 52 361 543 724 31
+Kiln of the Sun|An Ember for the Ferryman|p 64 58 horn drum 152 654 315 86 793 532 475 21"""
 parts=[line.split('|') for line in chart.splitlines()]
 modes={'m':[0,2,3,5,7,8,10],'d':[0,2,3,5,7,9,10],'p':[0,1,3,5,7,8,10],'x':[0,2,4,5,7,9,10],'M':[0,2,4,5,7,9,11],'L':[0,2,4,6,7,9,11]}
 sr=32000

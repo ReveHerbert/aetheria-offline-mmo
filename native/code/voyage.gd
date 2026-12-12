@@ -1,4 +1,5 @@
 extends RefCounted
+const SeaRoutes=preload("res://code/sea_routes.gd")
 
 # A chart describes place names, scenery and garrisons. Only the last
 # entry has the boss flag. The party lives on the same stage throughout.
@@ -23,7 +24,10 @@ const STOPS:=[
 	["The Silver Tide","Unclaimed Diadem","SSCWW","WDSCJJ"],
 	["Fallen Oculus","Captive Comet","JWDWC","DWDSJC"],
 	["The Sextons","Funeral Keel","CCSJJ","SJCWDW"],
-	["The Star Reader","Vaelora's Sign","DWSJC","DCJWDS"]]
+	["The Star Reader","Vaelora's Sign","DWSJC","DCJWDS"],
+	["The Rusted Escapement","Pearl Sluice","CCS","SJCC"],
+	["The Silkmaker’s Choir","Moonlit Lofts","JWW","WJCJ"],
+	["The Smelter","Cinder Gate","DDJ","CJWD"]]
 var active:=false
 var direct:=false
 var leg:=0
@@ -61,12 +65,12 @@ func center()->float:
 func enter(g,models:PackedStringArray)->void:
 	_boss_models=models.duplicate()
 	if direct:
-		_scene=Charts.direct(g.world.stage,g.site)
+		_scene=Charts.direct(g.world.stage,SeaRoutes.coast(g.site))
 		_spawn(g)
 		return
 	_scene=Charts.new()
 	g.world.stage.add_child(_scene)
-	_scene.call("raise_islands",g.site)
+	_scene.call("raise_islands",SeaRoutes.coast(g.site))
 	_spawn(g)
 
 func _spawn(g)->void:

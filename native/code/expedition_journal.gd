@@ -1,4 +1,5 @@
 extends VBoxContainer
+const SeaRoutes=preload("res://code/sea_routes.gd")
 
 const MAP_ART = "res://art/expedition_journal.png"
 const GLASSWATER_ART = "res://art/glasswater_vault.png"
@@ -164,7 +165,7 @@ func setup(hud, initial_high_tide := false) -> void:
 	_enter.custom_minimum_size.x = 176
 	foot.add_child(_enter)
 	var initial: int = clampi(hud.selection,0,_game.routes.size()-1)
-	var category := 10 if initial >= 10 else 0
+	var category := 10 if initial in SeaRoutes.RAIDS else 0
 	_last[category] = initial
 	select_category(category)
 	if initial_high_tide: _set_high_tide(true)
@@ -251,8 +252,8 @@ func _setup_list(parent: Control) -> void:
 	_list.add_theme_stylebox_override("focus",focus)
 	_list.add_theme_color_override("font_color",PARCHMENT)
 	_list.add_theme_color_override("font_selected_color",Color("#faf1db"))
-	_list.item_selected.connect(func(row: int): _show_destination(_category+row))
-	_list.item_activated.connect(func(row: int): select_destination(_category+row); _enter_expedition())
+	_list.item_selected.connect(func(row: int): _show_destination(int(SeaRoutes.tab(_category)[row])))
+	_list.item_activated.connect(func(row: int): select_destination(int(SeaRoutes.tab(_category)[row])); _enter_expedition())
 	parent.add_child(_list)
 
 func _setup_endless() -> void:
@@ -265,7 +266,7 @@ func _setup_endless() -> void:
 	var legend := _vertical(row,-3)
 	legend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_text(legend,"Endless Tide",19,true,Color("#b8e4d7"))
-	_text(legend,"Earn XP every wave. An elite rises every third wave.",15,false,PEWTER)
+	_text(legend,"Rising damage and XP. An elite every third wave.",15,false,PEWTER)
 	for count in [5,20]:
 		var record := int(_game.profile.get("endless_best20" if count==20 else "endless_best",0))
 		var key: String = ("Shift+" if count==20 else "")+_game.key_label(KEY_Y)
@@ -331,13 +332,13 @@ func _sync_route() -> void:
 	_voyage.set_pressed_no_signal(not direct)
 	_hint.text = "Face the boss and guards." if direct else "Clear two patrols and cross two bridges to reach the boss."
 	for row in _list.item_count:
-		var route:Dictionary=_game.routes[_category+row]
+		var route:Dictionary=_game.routes[int(SeaRoutes.tab(_category)[row])]
 		var final_room:Dictionary=route.rooms.back()
 		var itinerary:String=final_room.name
 		if not direct:
 			itinerary="%s   ›   %s   ›   %s" % [route.rooms[0].title,route.rooms[1].title,final_room.name]
 		_list.set_item_tooltip(row,"%s   ·   %s\n%s" % [route.name,"Direct" if direct else "Voyage",itinerary])
-		if _category+row==selected_id:_hint.tooltip_text=itinerary+"\n"+route.lore
+		if int(SeaRoutes.tab(_category)[row])==selected_id:_hint.tooltip_text=itinerary+"\n"+route.lore
 
 func _setup_roles() -> void:
 	var schools = _game.schools
@@ -381,9 +382,9 @@ func _sync_role() -> void:
 	if _roster: _update_roster()
 
 func _update_roster() -> void:
-	_roster.text = "20 Wizards   ·   4 healers" if selected_id>=10 else "5 Wizards   ·   1 healer"
+	_roster.text = "20 Wizards   ·   4 healers" if selected_id in SeaRoutes.RAIDS else "5 Wizards   ·   1 healer"
 	if _game.profile.school == _game.schools.HEALER:
-		_roster.text += " (including you)" if selected_id>=10 else " (you)"
+		_roster.text += " (including you)" if selected_id in SeaRoutes.RAIDS else " (you)"
 
 func _choose_role(healing: bool, path := -1) -> void:
 	if not is_visible_in_tree() or _hud.page != "finder": return
@@ -459,8 +460,7 @@ func select_category(start: int) -> void:
 	_dungeons.set_pressed_no_signal(start==0)
 	_raids.set_pressed_no_signal(start==10)
 	_list.clear()
-	var end := mini(10,_game.routes.size()) if start==0 else int(_game.routes.size())
-	for id in range(start,end):
+	for id:int in SeaRoutes.tab(start):
 		var route: Dictionary = _game.routes[id]
 		var thumbnail = _plates[int(route.rooms.back().map)]
 		if not _panoramas.has(id):_panoramas[id]=Horizons.painting(id)
@@ -478,7 +478,7 @@ func select_category(start: int) -> void:
 			thumbnail.filter_clip = true
 		_list.add_item(route.name,thumbnail)
 	var remembered := int(_last[start])
-	_list.select(remembered-start)
+	_list.select(SeaRoutes.tab(start).find(remembered))
 	_show_destination(remembered)
 	if _scroll_positions.has(start):
 		_restore_scroll.call_deferred(start,remembered,_scroll_positions[start])
@@ -491,9 +491,9 @@ func _restore_scroll(tab: int, expected_id: int, value: float) -> void:
 
 func select_destination(id: int) -> void:
 	if id<0 or id>=_game.routes.size(): return
-	var tab := 10 if id>=10 else 0
+	var tab := 10 if id in SeaRoutes.RAIDS else 0
 	if tab!=_category: select_category(tab)
-	_list.select(id-tab)
+	_list.select(SeaRoutes.tab(tab).find(id))
 	_list.ensure_current_is_visible()
 	_show_destination(id)
 
@@ -641,7 +641,7 @@ func _show_destination(id: int) -> void:
 
 func _update_mode() -> void:
 	var id := selected_id
-	var raid := id >= 10
+	var raid := id in SeaRoutes.RAIDS
 	_update_roster()
 	var clears := int(_game.profile.clears.get(str(id),0))
 	var category := "RAID" if raid else "DUNGEON"
@@ -666,12 +666,15 @@ func _update_mode() -> void:
 	if id in [0,17]:
 		var focus: String = _game.FOCI[1 if id==0 else 2]
 		spoils.append(("Recovered focus" if _game.owns("equipment",1 if id==0 else 2) else "First-clear focus")+"   "+focus)
-	var mount := 2 if id>=10 else 1
-	if not _game.owns("stable",mount):
-		spoils.append(("First raid mount" if id>=10 else "First dungeon mount")+"   "+_game.MOUNTS[mount])
+	if SeaRoutes.COMPANIONS.has(id):
+		var reward:int=SeaRoutes.COMPANIONS[id]
+		spoils.append(("Bonded    " if _game.owns("stable",reward) else "First clear    ")+_game.MOUNTS[reward])
+	var mount := 2 if id in SeaRoutes.RAIDS else 1
+	if not SeaRoutes.COMPANIONS.has(id) and not _game.owns("stable",mount):
+		spoils.append(("First raid mount" if id in SeaRoutes.RAIDS else "First dungeon mount")+"   "+_game.MOUNTS[mount])
 	_rewards.text = "    ·    ".join(spoils)
 	_rewards.visible = not spoils.is_empty()
-	_enter.text = "Enter raid" if id>=10 else "Enter dungeon"
+	_enter.text = "Enter raid" if id in SeaRoutes.RAIDS else "Enter dungeon"
 
 func _enter_expedition() -> void:
 	if _hud.page=="finder": _game.join(selected_id,selected_high_tide)

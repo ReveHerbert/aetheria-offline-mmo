@@ -9,3 +9,6 @@ __pycache__/
 
 /Nocturne/*.exe
 /Nocturne/*.pck
+
+/Leviathan/*.exe
+/Leviathan/*.pck

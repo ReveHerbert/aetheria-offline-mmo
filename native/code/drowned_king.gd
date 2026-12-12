@@ -16,11 +16,11 @@ var head_pass:=false
 var inclination:=Basis(Vector3.RIGHT,BEARING)
 
 static func relative(p:Vector3)->Vector3:
-	return POLL+SKULL_SHIFT+GIRDLE.FRONT+(p-POLL).rotated(Vector3.RIGHT,BEARING)
+	return GIRDLE.skull(POLL+SKULL_SHIFT+(p-POLL).rotated(Vector3.RIGHT,BEARING))+GIRDLE.FRONT
 
 var trunk_pass:=false
 func _rest(p:Vector3)->Vector3:
-	if head_pass:return inclination*(p-SKULL_SHIFT-POLL)+POLL+SKULL_SHIFT+GIRDLE.FRONT
+	if head_pass:return GIRDLE.skull(inclination*(p-SKULL_SHIFT-POLL)+POLL+SKULL_SHIFT)+GIRDLE.FRONT
 	if trunk_pass:
 		p.y+=.08*smoothstep(.34,.83,-p.z)
 		p=GIRDLE.barrel(p)
@@ -43,7 +43,7 @@ static func _tints(style:int) -> void:
 	frost.shader=PALETTE
 	frost.set_shader_parameter("tack",style)
 	frost.set_shader_parameter("skull_shift",relative(Vector3.ZERO))
-	frost.set_shader_parameter("unfold",Basis(Vector3.RIGHT,-BEARING))
+	frost.set_shader_parameter("unfold",Basis(Vector3.RIGHT,-BEARING).scaled(Vector3.ONE/GIRDLE.SKULL))
 	frost.set_shader_parameter("fleck",preload("res://art/slate_scales.png"))
 	frost.set_shader_parameter("miniature",preload("res://art/the_tide_that_remembers.png"))
 	frost.set_shader_parameter("grain",preload("res://art/ossuary_limestone_normal.png"))

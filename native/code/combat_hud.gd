@@ -634,7 +634,7 @@ func endless_reading() -> Dictionary:
 	var remaining := "%d %s left" % [foes,"enemy" if foes==1 else "enemies"]
 	var status := "%d XP earned" % tide.earned
 	if waiting:
-		remaining = "In %.1f s" % (ceilf(tide.rest*10.)/10.)
+		remaining = "×%.2f   %.1f s" % [tide.force_at(wave),ceilf(tide.rest*10.)/10.]
 	elif game.hp<=0.:
 		status = "You revive if your allies win"
 	return {

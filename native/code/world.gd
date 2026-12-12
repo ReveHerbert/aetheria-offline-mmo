@@ -46,7 +46,7 @@ func setup() -> void:
 	bounce.light_volumetric_fog_energy=.0
 	add_child(bounce)
 	sky_light=OmniLight3D.new();sky_light.light_color=Color("#b9d8e9");sky_light.light_energy=1.15;sky_light.omni_range=7;add_child(sky_light)
-	camera=Camera3D.new();camera.fov=36;camera.near=.20;camera.far=170;add_child(camera);camera.current=true
+	camera=Camera3D.new();camera.fov=36;camera.near=.20;camera.far=255;add_child(camera);camera.current=true
 	var mat=ShaderMaterial.new();mat.shader=load("res://code/harbor_water.gdshader");mat.set_shader_parameter("slate",load("res://art/slate.webp"))
 	water=MeshInstance3D.new();var plane=PlaneMesh.new();plane.size=Vector2(185,165);plane.subdivide_width=70;plane.subdivide_depth=64
 	harbor_surface = mat
@@ -171,8 +171,10 @@ func place(asset:String, actor_models:=PackedStringArray()):
 	env.sky_rotation=Vector3.ZERO
 	# The expanded college pushes the eastern flight limit past x=93.
 	# Preserve the original water mesh density and bounds in encounters.
-	water.mesh.size=Vector2(256,165) if harbor else Vector2(300,165)
-	water.mesh.subdivide_width=96 if harbor else 112
+	# The Titan orbit can see past the former edge of the sea.
+	water.mesh.size=Vector2(768,672) if harbor else Vector2(300,165)
+	water.mesh.subdivide_depth=192 if harbor else 64
+	water.mesh.subdivide_width=224 if harbor else 112
 	env.fog_sky_affect=.26 if harbor else .7
 	env.volumetric_fog_sky_affect=.33 if harbor else .76
 	if harbor or asset=="stars":preload("res://code/open_water.gd").dress(stage,harbor)
@@ -262,6 +264,7 @@ func _top_clearance() -> float:
 	var stature:=preload("res://code/mount_stature.gd").size_at(get_parent())
 	if id==0:extra=13.8
 	if id in [2,12,13,14,15]:extra=maxf(extra,12.5)
+	if stature>4.:extra+=1.+clampf((distance-14.)*.24,-1.5,2.4)
 	return maxf(extra,9.55*clampf((16./9.)/aspect,1.,4./3.))*stature
 
 func _top_follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO):
@@ -292,6 +295,10 @@ func _top_follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO
 			r=clampf(r,8.,17.)
 	if town and get_parent().riding:
 		target.y+=preload("res://code/mount_stature.gd").shoulder(get_parent())*.84
+		if r>40.:
+			axis=Vector3(.09,.81,.59)
+			target.y+=2.6
+			r*=1.09
 	# Swing about the focus, keeping the rider on the same sight line as
 	# the lens turns at each end of the bridge. Never cut across the arc.
 	var blend:=1.-exp(-11.*dt) if initialized else 1.
@@ -355,6 +362,10 @@ func boss_rise(clearance:=4.1) -> float:
 	return clampf(foe.plate_height-clearance,0.,3.35)
 
 func follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO):
+	if town and not get_parent().gates.away():
+		var giant:bool=get_parent().riding and preload("res://code/mount_stature.gd").size_at(get_parent())>4.
+		environment_node.environment.fog_density=.0038 if giant else .011
+		environment_node.environment.volumetric_fog_density=.005 if giant else .016
 	if mmo:
 		view.follow(self,position3,dt,town,focus_offset)
 	else:

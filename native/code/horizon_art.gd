@@ -5,9 +5,10 @@ extends RefCounted
 # the journal releases any sheets the next screen doesn't use.
 # Focus of each miniature, from the nearest claw to the eye in the ice.
 const SUBJECTS := [.694,.724,.728,.646,.713,.662,.754,.687,.681,
-	.718,.704,.686,.661,.519,.670,.734,.71,.677]
+	.718,.704,.686,.661,.519,.670,.734,.71,.677,.718,.728,.712]
 
 static func path_for(site:int) -> String:
+	if site>=18:return "res://art/leviathan_%d.png"%site
 	return "res://art/horizons_%d.png" % (site/3)
 
 static func painting(site:int) -> AtlasTexture:
@@ -15,6 +16,12 @@ static func painting(site:int) -> AtlasTexture:
 	var path:=path_for(site)
 	if not ResourceLoader.exists(path,"Texture2D"):return null
 	var sheet:=load(path) as Texture2D
+	if site>=18:
+		var frame:=AtlasTexture.new()
+		frame.atlas=sheet
+		frame.region=Rect2(0.,0.,sheet.get_width(),sheet.get_height())
+		frame.filter_clip=true
+		return frame
 	return cut(sheet,site%3)
 
 static func cut(sheet:Texture2D,index:int) -> AtlasTexture:

@@ -1,4 +1,5 @@
 extends RefCounted
+const SeaRoutes=preload("res://code/sea_routes.gd")
 
 # Experience belongs to the wizard, regardless of character appearance.
 # A milestone is a permanent earned chest. Opening and wearing are separate.
@@ -40,7 +41,7 @@ var saved:=true
 var last_gain:=0
 
 static func expedition_xp(site:int,high:bool)->int:
-	return (225 if site>=10 else 150)+(75 if high else 0)
+	return (225 if site in SeaRoutes.RAIDS else 150)+(75 if high else 0)
 
 func setup(g)->void:
 	game=g

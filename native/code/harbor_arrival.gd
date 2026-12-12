@@ -165,9 +165,9 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([at+Vector2(52.*side,0),at+Vector2(107.*side,-1.2),at+Vector2(182.*side,0),at+Vector2(107.*side,1.2)]),BRONZE)
 		Enamel.gem(self,at+Vector2(107.*side,0),4.,Enamel.LIGHT)
 	_ink(body_font,Vector2(60.,196.),"WORLD OF WIZARD GANG",18,Enamel.LIGHT,480.,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(title_font,Vector2(45.,276.),"The Sunken",62,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(title_font,Vector2(45.,348.),"Road",77,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(body_font,Vector2(60.,392.),"S T I L L W A T E R      /      6 . 0",18,Enamel.FOAM,480.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(title_font,Vector2(45.,276.),"Leviathan",62,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(title_font,Vector2(45.,348.),"Rising",77,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(body_font,Vector2(60.,392.),"S T I L L W A T E R      /      7 . 0",18,Enamel.FOAM,480.,HORIZONTAL_ALIGNMENT_CENTER)
 	var y:=678.
 	var start:=111.
 	var finish:=1329.

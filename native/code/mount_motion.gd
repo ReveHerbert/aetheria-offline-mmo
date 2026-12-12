@@ -211,6 +211,7 @@ func _pose(game, species: int, gait: Dictionary, yaw_rate: float, acceleration: 
 	var moving := (speed>.15 and flight_fraction<.55) or (species==1 and flight_fraction>.0)
 	game.animate(beast,"walk" if moving else "idle")
 	animator.speed_scale = lerpf(.74, gait.cadence, maxf(pace,flight_fraction*.54)) if moving else 1.
+	if beast.scale.x>4. and moving:animator.speed_scale*=.42
 	var phase := TAU * animator.current_animation_position / maxf(.001,animator.current_animation_length)
 	var response := 1. - exp(-12. * dt)
 	var lean: float = -clampf(yaw_rate / gait.turn, -1., 1.) * gait.bank * pace

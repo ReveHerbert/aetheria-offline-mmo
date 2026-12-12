@@ -25,6 +25,7 @@ static func place(g)->int:
 	if g.arena.state=="lobby":return 39
 	if g.arena.state!="":return 32+clampi(g.arena.map_id,0,5)
 	if g.endless.active:return 38
+	if not g.town and g.site>=18:return 40+g.site-18
 	if not g.town:return 14+clampi(g.site,0,17)
 	var id:int=g.gates.where(g)
 	if id==10 and g.gates.wing in [11,12,13]:return g.gates.wing

@@ -351,6 +351,9 @@ func _arrive(g)->void:
 	# hierarchy, and reset only their local stance on the new floor.
 	g.mount_motion.stop_at_bank(g)
 	g.player.position=dest
+	if g.riding and is_instance_valid(g.mounted):
+		var next_size:=preload("res://code/mount_stature.gd").travel_size(g)
+		if not is_equal_approx(g.mounted.scale.x,next_size):g.rebuild_player()
 	g.player.rotation.y=PI
 	g.aim_last=g.player.basis.z
 	g.dodge_time=0.

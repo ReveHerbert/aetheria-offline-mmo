@@ -27,7 +27,10 @@ const NAMES := ["Ivory Drake","Veil Manta","Obsidian Seadrake","The Starwhale","
 	"Geode Ram",
 	"Prism Stag",
 	"Sunvault Scarab",
-	"Crown of the Abyss"
+	"Crown of the Abyss",
+	"Pearlcoil",
+	"Luna of the Veil",
+	"Ashen Jackal"
 ]
 const KEYS := ["","","","starwhale","undertow_hart",
 	"wispveil",
@@ -54,7 +57,7 @@ const KEYS := ["","","","starwhale","undertow_hart",
 	"geode_ram",
 	"prism_stag",
 	"sunvault",
-	"abyss_crown"
+	"abyss_crown","pearlcoil","veil_luna","ashen_jackal"
 ]
 # Milestones are cumulative. A bond earned in the earlier preview still
 # grants access, independent of the current season's total.
@@ -62,7 +65,7 @@ const UNLOCK_XP := [
 	0,150,225,450,1350,
 	300,825,600,1650,750,900,375,
 	1800,2475,1200,975,2175,1500,2850,
-	675,1275,2025,1425,2325,1575,2700,525,1950,1050,3150
+	675,1275,2025,1425,2325,1575,2700,525,1950,1050,3150,450,1800,3300
 ]
 const RIG := [0,1,2,1,0,
 	0,
@@ -89,7 +92,7 @@ const RIG := [0,1,2,1,0,
 	0,
 	0,
 	0,
-	0
+	0,0,0,0
 ]
 const PORTRAIT := [
 	"The tide remembers the shape of its wings. When the sea falls still, so does its heart.",
@@ -121,7 +124,10 @@ const PORTRAIT := [
 	"The crystal in his horns hums when you turn toward the mountain of his birth.",
 	"A little constellation turns between his antlers. One of its stars blinks back.",
 	"Once a year, the beetle folds a whole afternoon beneath its wings.",
-	"Her lanterns answer the lights of ships that have long since sailed beyond the horizon."
+	"Her lanterns answer the lights of ships that have long since sailed beyond the horizon.",
+	"A tide horse with a curled tail. She brings pearls to those who mend the nets.",
+	"The circles in her silken sails remember every moon that rose above the abbey.",
+	"He guards the coals of the last lighthouse. At dusk his wings catch fire."
 ]
 
 static func sanitize(value: Variant) -> Dictionary:

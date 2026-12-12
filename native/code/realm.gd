@@ -1,4 +1,5 @@
 extends Node3D
+const SeaRoutes=preload("res://code/sea_routes.gd")
 const Balance=preload("res://code/battle_scale.gd")
 const World = preload("res://code/world.gd")
 const TonicBinding = preload("res://code/tonic_binding.gd")
@@ -464,13 +465,16 @@ func owns(which:String,id:int):
 	if which=="stable":
 		if id<0 or id>=MOUNTS.size():return false
 		if season.xp>=Registry.UNLOCK_XP[id]:return true
+		if id in SeaRoutes.COMPANIONS.values():
+			var key:=str(SeaRoutes.COMPANIONS.find_key(id))
+			if profile.clears.has(key) or profile.tide_records.has(key):return true
 		if id>=3:return profile.stable_bonds.has(Registry.KEYS[id])
 	if which=="equipment":
 		if id in range(4) and season.xp>=season.FOCUS_XP[id]:return true
 		if id==3:return not profile.tide_records.is_empty()
 		return (id==1 and profile.clears.has("0")) or (id==2 and profile.clears.has("17"))
 	for key in profile.clears:
-		if (id==1 and int(key)<10) or (id==2 and int(key)>=10):return true
+		if (id==1 and int(key) in SeaRoutes.DUNGEONS) or (id==2 and int(key) in SeaRoutes.RAIDS):return true
 	return false
 
 func equip(which,id):
@@ -608,6 +612,7 @@ func rebuild_player(returning_from_stair:=false):
 		gates.stair.remount=true
 		riding=false
 	leap.reset()
+	var former:float=mounted.scale.x if is_instance_valid(mounted) else 0.
 	var mounting:bool=riding and town and not is_instance_valid(mounted)
 	mount_motion.reset(town and riding and is_instance_valid(mounted))
 	if not town or (not riding and not gates.on_stairs()):player.position.y=0.
@@ -616,7 +621,7 @@ func rebuild_player(returning_from_stair:=false):
 	if riding and town:
 		mounted=world.instance("mount%d"%profile.mount);player.add_child(mounted);animate(mounted,"idle")
 		Transmog.dress_mount(mounted,profile.mount,profile.transmog)
-		preload("res://code/mount_stature.gd").apply(mounted,profile,profile.mount)
+		preload("res://code/mount_stature.gd").apply(mounted,profile,profile.mount,preload("res://code/mount_stature.gd").travel_size(self))
 		if profile.mount>=5 and player.position.y>0.:
 			mount_motion.flight_fraction=smoothstep(.0,1.8,player.position.y)
 			mounted.get_node("Joint0/Joint1/Legend").settle_aloft(mount_motion.flight_fraction)
@@ -631,7 +636,8 @@ func rebuild_player(returning_from_stair:=false):
 	animate(body,"idle")
 	if riding and town:RiderPose.new().fit(body,mounted,0 if profile.mount>=5 else Registry.RIG[profile.mount])
 	season.dress(body,season.equipped)
-	if mounting and is_instance_valid(world.camera):
+	var current_size:float=mounted.scale.x if is_instance_valid(mounted) else 0.
+	if town and (mounting or (former>4.)!=(current_size>4.)) and is_instance_valid(world.camera):
 		world.initialized=false
 		world.follow(player.position,0.,true)
 func actor(asset,pos,tag):
@@ -758,7 +764,8 @@ func walk_step(proposed:Vector3) -> Vector3:
 	return hit
 
 func next_expedition() -> int:
-	return (site+1)%10 if site<10 else 10+(site-9)%(routes.size()-10)
+	var order:=SeaRoutes.tab(10 if site in SeaRoutes.RAIDS else 0)
+	return order[(order.find(site)+1)%order.size()]
 
 func key_label(physical: Key) -> String:
 	if DisplayServer.get_name()=="headless":return OS.get_keycode_string(physical)
@@ -792,9 +799,9 @@ func join(id:int,high_tide_requested:bool=false):
 	site=id;chamber=0;town=false;riding=false;run_clock=0.;hp=armour;mana=100.;charge=100.;potions=2
 	payout_granted=false
 	reward_note=""
-	if not endless.active:quick_choices[int(site>=10)]=next_expedition()
+	if not endless.active:quick_choices[int(site in SeaRoutes.RAIDS)]=next_expedition()
 	hud.selection=site
-	hud.category=10 if site>=10 else 0
+	hud.category=10 if site in SeaRoutes.RAIDS else 0
 	voyage.begin(not endless.active,direct_mode)
 	passage.begin(direct_records if voyage.direct else profile.passage_records, id, high_tide, tide_record(id).best_ms)
 	cooldowns.fill(0.);enter_room()
@@ -813,7 +820,7 @@ func enter_room():
 	elif site==17:stage_asset="sanctum"
 	var party_looks := PackedInt32Array()
 	var party_models := PackedStringArray()
-	var party_size:=endless.group_size if endless.active else (20 if site>=10 else 5)
+	var party_size:=endless.group_size if endless.active else (20 if site in SeaRoutes.RAIDS else 5)
 	for i in party_size:
 		var look:int=profile.look if i==0 else (i-1 if party_size==20 else 3+site+i-1)%LOOKS.size()
 		party_looks.append(look)
@@ -968,14 +975,15 @@ func spawn_pack(r:Dictionary,enemy_models:PackedStringArray,arrivals:Array[Vecto
 			a.mourner = true
 			a.mourner_stagger_until = 0.
 			a.wait = MournerEncounter.OPENING
-		var base_rating:float=(3900. if site==17 else 1950. if site>=10 else 935.) if is_boss else (205. if site>=10 else 157.)
+		var base_rating:float=(3900. if site==17 else 1950. if site in SeaRoutes.RAIDS else 935.) if is_boss else (205. if site in SeaRoutes.RAIDS else 157.)
+		if is_boss and SeaRoutes.HEART.has(site):base_rating=SeaRoutes.HEART[site]
 		if a.bell_diver: base_rating = BELL_DIVER_HEALTH
 		if a.ithren:
 			base_rating = ITHREN_HEALTH
 			a.answered_chords = 0
 			a.last_chord_gain = {"mana":0., "charge":0.}
 		if summoned:
-			Balance.equip(a,133. if site>=10 else 104.)
+			Balance.equip(a,133. if site in SeaRoutes.RAIDS else 104.)
 		elif endless.active:
 			endless.fit(self,a,i)
 		else:
@@ -1917,8 +1925,15 @@ func telegraph(e):
 		centers=threat.choir(self,e)
 	if kind=="starburst" or kind=="shards":
 		for i in [-1,1]:centers.append(point+Vector3(i*2.7,0,i*(.8 if kind=="starburst" else -.32)))
+	if e.boss and site in SeaRoutes.DUNGEONS and site>=18:
+		var pattern:=EncounterScore.signature(site,kind,point,direction,e.cycle)
+		if not pattern.is_empty():
+			centers=pattern
+			duration=1.28
+			radius=1.72
+			e.attack=EncounterScore.atlas_name(site,kind)
 	var field = null
-	if kind=="choir" and (site>=10 or (endless.active and endless.group_size==20)):
+	if kind=="choir" and (site in SeaRoutes.RAIDS or (endless.active and endless.group_size==20)):
 		field = preload("res://code/choir_field.gd").new(magic, centers, radius, duration)
 	var chord: Dictionary = {}
 	if choir_note:
@@ -2407,6 +2422,8 @@ func record_victory():
 	if endless.active:return
 	if payout_granted or town or hp<=0 or not run_finished or arena.state!="":return
 	payout_granted=true
+	var grant: int=SeaRoutes.COMPANIONS.get(site,-1)
+	var bond: String="Bonded with "+MOUNTS[grant] if grant>=0 and not owns("stable",grant) else ""
 	var prior_best:int=passage_best_ms(site,high_tide)
 	var improved := passage.record_clear(direct_records if voyage.direct else profile.passage_records, site, high_tide, direct_routes[site] if voyage.direct else route(), run_clock)
 	if high_tide:
@@ -2416,6 +2433,7 @@ func record_victory():
 		reward_note=""
 		if not owns("equipment",3):reward_note="Recovered Tideglass Prism. Equip it at Stillwater College."
 		elif prior_best>0 and improved:reward_note="New personal best"
+		if not bond.is_empty():reward_note=bond+("  ·  Tideglass Prism" if not owns("equipment",3) else "")
 		profile.tide_records[str(site)]={"clears":int(record.clears)+1,"best_ms":elapsed if improved and not voyage.direct else previous}
 		season.award(season.expedition_xp(site,true))
 		return
@@ -2425,6 +2443,7 @@ func record_victory():
 		var focus_id:=1 if site==0 else 2
 		if not owns("equipment",focus_id):
 			reward_note="Recovered "+FOCI[focus_id]+". Equip it at Stillwater College."
+	if not bond.is_empty():reward_note=bond
 	profile.clears[str(site)]=int(profile.clears.get(str(site),0))+1
 	season.award(season.expedition_xp(site,false))
 

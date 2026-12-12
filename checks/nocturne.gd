@@ -22,12 +22,12 @@ func start():
 	await process_frame
 	var position:Vector3=g.player.position
 	expect(g.direct_mode and g.profile.music_level==1,"defaults")
-	for n in 40:
+	for n in 43:
 		if n<=2:g.player.position.x=[position.x,-5.,125.][n]
 		g.town=n<14
 		g.gates.current=clampi(n,0,10) if n>=3 and n<14 else 0
 		g.gates.wing=n if n in [11,12,13] else 0
-		g.site=clampi(n-14,0,17)
+		g.site=n-22 if n>=40 else clampi(n-14,0,17)
 		g.arena.state="battle" if n>=32 and n<=37 else "lobby" if n==39 else ""
 		g.arena.map_id=clampi(n-32,0,5)
 		g.endless.active=n==38

@@ -78,7 +78,7 @@ static func dress(figure: Node3D,style:=0) -> void:
 		var length:=1.154 if fore else 1.108
 		if not shoulder.joints.has(upper):
 			shoulder.joints.append(upper)
-			shoulder.sockets.append(Vector3(signf(upper.position.x)*.364,.906*length+.012,.791 if fore else -.763))
+			shoulder.sockets.append(Vector3(signf(upper.position.x)*.364,.906*length+.012,(.791 if fore else -.763)+reach*(GIRDLE.SPAN-.418)))
 		arm.scale=Vector3(1.135,length,1.09)
 		arm.rotation.x=-reach*.182
 		arm.material_override=dyes[style]

@@ -35,14 +35,17 @@ const FRAME := [
 	Vector4(1.87,0.18,8.92,2.32), # 27
 	Vector4(0.80,0.22,7.26,3.11), # 28
 	Vector4(0.85,0.125,8.21,4.11), # 29
+	Vector4(1.34,.174,6.42,2.4),
+	Vector4(1.16,.22,7.44,3.14),
+	Vector4(1.23,.174,6.65,2.8),
 ]
 
 static func place(camera:Camera3D, size:Vector2i, mount:int, zoom:=1.,scale_factor:=1.) -> void:
 	var spec:Vector4=FRAME[mount]
 	if mount in preload("res://code/mount_stature.gd").DRAGONS:
 		spec.x+=.22
-		spec.z+=1.13
-		spec.w+=.53
+		spec.z+=2.2
+		spec.w+=1.12
 	var center:=Vector3(0,spec.x*scale_factor,0)
 	var slope:=tan(deg_to_rad(camera.fov*.5))*float(size.x)/maxi(1,size.y)*.9
 	var distance:=maxf(spec.z,spec.w*sqrt(1.+1./(slope*slope)))*scale_factor

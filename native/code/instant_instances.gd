@@ -3,7 +3,8 @@ extends RefCounted
 # Keep the original boss score and map at the end of a continuous route.
 const PACKS := [
 	"CCJ", "JSS", "DCW", "JJS", "SCW", "DWC", "CCJ", "JWJ", "SJC", "DWJ",
-	"CSJC", "JWSJ", "WDDJ", "CSJJ", "SWJC", "JWDW", "CCSJ", "WSJD"
+	"CSJC", "JWSJ", "WDDJ", "CSJJ", "SWJC", "JWDW", "CCSJ", "WSJD",
+	"SJC", "WJC", "DWC"
 ]
 const HINTS := {
 	6: "Read the raised claw. Step away from Breaking Shell before it snaps shut.",

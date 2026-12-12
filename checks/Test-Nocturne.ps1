@@ -32,11 +32,12 @@ function Invoke-NocturneTest([string]$Script,[string]$Label,[string]$Mode='--stu
 try {
     $env:ALONE_HZ='30'
     $env:ALONE_FULL='1'
-    $env:DIRECT_VICTORIES=if($Full){'0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17'}else{'0,14'}
-    $env:VOYAGE_MATRIX=if($Full){'all'}else{'9,14'}
+    $env:DIRECT_VICTORIES=if($Full){'0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20'}else{'0,14,19'}
+    $env:VOYAGE_MATRIX=if($Full){'all'}else{'9,14,20'}
     $env:MODE_LEDGER_RELOAD='0'
     Invoke-NocturneTest import import
     Invoke-NocturneTest nocturne nocturne --free-flight
+    Invoke-NocturneTest leviathan leviathan --free-flight
     Invoke-NocturneTest personal personal
     Invoke-NocturneTest beastnames beastnames
     Invoke-NocturneTest regalia regalia
@@ -44,6 +45,11 @@ try {
     Invoke-NocturneTest mode_ledger modeledger --qa $id
     $env:MODE_LEDGER_RELOAD='1'
     Invoke-NocturneTest mode_ledger modeledger --qa $id
+    $bonds=[guid]::NewGuid().ToString('N')
+    $env:MODE_LEDGER_RELOAD='0'
+    Invoke-NocturneTest bonds bonds --qa $bonds
+    $env:MODE_LEDGER_RELOAD='1'
+    Invoke-NocturneTest bonds bonds --qa $bonds
     Invoke-NocturneTest triad_play triadplay
     Invoke-NocturneTest direct_victories v6DirectWins --free-flight
     Invoke-NocturneTest voyage voyage --free-flight

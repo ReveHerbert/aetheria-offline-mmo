@@ -320,7 +320,7 @@ func _resize_preview() -> void:
 
 func _aim_camera() -> void:
 	if slot==2:
-		preload("res://code/mount_preview.gd").place(camera,view.size,_game.profile.mount,1.,preload("res://code/mount_stature.gd").size_at(_game))
+		preload("res://code/mount_preview.gd").place(camera,view.size,_game.profile.mount,1.,preload("res://code/mount_stature.gd").scale_for(_game.profile,_game.profile.mount))
 		return
 	camera.far=20.
 	var aim:=Vector3(0,1.72,.03) if portrait_mode else Vector3(0,1.19,0)

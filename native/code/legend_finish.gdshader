@@ -180,8 +180,8 @@ void fragment(){
 		vec3 wear=.61*pat+.39*pits;
 		float tide=smoothstep(.011,.147,wear.g);
 		vec3 dust=(.018+wear)*vec3(.66,.77,.81);
-		bool swimmer=species>21.5 && species<25.5;
-		bool fur=species<11.5 || (species>25.5 && species<27.5);
+		bool swimmer=(species>21.5 && species<25.5) || species==30.;
+		bool fur=species==32. || species<11.5 || (species>25.5 && species<27.5);
 		if(k<.5 || k>7.5){
 			vec3 worn=dye*(.59+.69*tide)+dust*(.18+.16*luma);
 			dye=mix(worn,dust*(.78+.12*luma),swimmer?.135:.218);
@@ -232,7 +232,7 @@ void fragment(){
 	if(k<7.5){
 		float tidefilm=.5+.5*cos(dot(bind_pos,vec3(3.13,5.74,-2.16))+grazing*6.2+wash*1.52);
 		vec3 opal=mix(vec3(.13,.41,.42),vec3(.52,.38,.18),tidefilm);
-		bool marine=(species>=19. && species<=25.) || species==29.;
+		bool marine=(species>=19. && species<=25.) || species==29. || species==30.;
 		bool plume=k>=4.5 && k<5.5;
 		float polish=marine?.23:(plume?.29:.12);
 		float silk_edge=grazing*(.35+.65*valley);
@@ -245,6 +245,19 @@ void fragment(){
 			rough=clamp(rough-polish*wash*.48,.139,.92);
 			if(k<1.5 && !marine && species<12.)glint+=sqrt(max(dye,vec3(.0)))*silk_edge*.2;
 		}
+	}
+	// Enamel pinfeathers, silk banding and a translucent edge to the fins.
+	if (species==32. && k<5.5) {
+		float bronze=smoothstep(.03,.24,tint.r-tint.b);
+		dye=mix(dye,tint*(.48+.38*wash),bronze*.92);
+		glint+=vec3(.69,.192,.025)*bronze*(.14+.26*grazing+.12*aloft);
+	} else if (species==31. && k>4.5 && k<5.5) {
+		float band=sin(14.*length(bind_pos.xz)+1.2*grain);
+		float vein=smoothstep(.83,.99,band);
+		dye*=.84+.19*band;
+		glint+=mix(vec3(.021,.071,.091),vec3(.114,.077,.025),vein)*(.48+grazing);
+	} else if (species==30. && k>4.5 && k<5.5) {
+		glint+=vec3(.047,.208,.184)*pow(UV.y,3.);
 	}
 	NORMAL=chase(VERTEX,n,depth);
 	ALBEDO=OUTPUT_IS_SRGB?pow(max(vec3(.0),dye),vec3(.454545)):dye;

@@ -77,22 +77,39 @@ func _line(n:int)->Array:
 func _roster(n:int)->String:
 	# A fresh pair of patrols after each captain. Cap concurrent bodies,
 	# then scale their durability instead of filling the entire screen.
-	var count:=mini(6,3+floori((n-1)/3.))
-	if group_size==20:count+=2+int(n>=6)
+	var count:=mini(7,3+floori(n/2.))
+	if group_size==20:count+=2
 	return str(_line(n)[1]).left(count)
 
 func title()->String:return _line(wave)[0]
 func incoming()->String:return _line(wave+1)[0]
 
 func _xp(n:int)->int:
-	return 20+5*(n-1)+(35+5*floori(n/3.) if n%3==0 else 0)
+	# Each elite permanently raises the value of the next patrols.
+	return 20+5*(n-1)+40*floori(n/3.)
 
 func next_xp()->int:
 	return _xp(wave+1 if rest>0. else wave)
 
+# Exponential pressure over playable depths. Continue with a rising
+# quadratic of matched initial slope beyond 40 steps to avoid infinity.
+static func growth(steps:int,rate:float)->float:
+	var tail:=maxf(0.,float(steps-40))*log(rate)
+	return pow(rate,mini(steps,40))*(1.+tail+.5*tail*tail)
+
+func force_at(n:int)->float:
+	return (1.08 if group_size==20 else 1.)*growth(n-1,1.16)
+
 func damage_scale()->float:
-	if not active:return 1.
-	return minf(4.5,(1.08 if group_size==20 else 1.)+.045*(wave-1)+(.08 if elite else 0.))
+	return force_at(wave) if active else 1.
+
+func budget(n:int)->float:
+	# A wave owns its total armour. A captain takes a large share, so
+	# dropping the elite flag can never reset the next wave to trash HP.
+	var raid:=group_size==20
+	if n==1:return 605. if raid else 324.
+	if n==2:return 2280. if raid else 1380.
+	return (13200. if raid else 8280.)*growth(n-3,1.26)
 
 func room(g)->Dictionary:
 	if not active:return g.route().rooms.back()
@@ -112,9 +129,11 @@ func fit(g,enemy:Dictionary,i:int)->void:
 	if not active:return
 	var depth:=float(wave-1)
 	var chief:=elite and i==0
-	var rating:=660.+46.*depth+2.*depth*depth if chief else 108.+8.*depth+.5*depth*depth
-	if group_size==20:rating*=1.6 if chief else 1.12
-	g.Balance.equip(enemy,roundf(rating)*(g.Balance.BOSS_DURABILITY if chief else 1.))
+	var count:=_roster(wave).length()
+	var pool:=budget(wave)
+	var share:=.91 if elite else 0.
+	var rating:=pool*share if chief else pool*(1.-share)/(count-int(elite))
+	g.Balance.equip(enemy,roundf(rating))
 	# Preserve a full first warning after every arrival. Later packs
 	# stagger their attacks without reducing the actual dodge window.
 	enemy.wait=1.1 if chief else 1.28+i*maxf(.42,.74-depth*.018)
@@ -209,5 +228,5 @@ func advance(g,dt:float)->bool:
 	for i in pack.roster.length():models.append("beast"+pack.roster.substr(i,1))
 	g.spawn_pack(pack,models)
 	_armed=g.enemies.size()==models.size()
-	g.hud.toast(("Elite" if elite else "Wave")+" %d    ·    "%wave+title(),1.8)
+	g.hud.toast(("Elite" if elite else "Wave")+" %d    ·    "%wave+title()+"    ·    Damage ×%.2f"%damage_scale(),1.8)
 	return true

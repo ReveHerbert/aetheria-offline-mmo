@@ -50,7 +50,7 @@ func _one(id:int):
     var b:Dictionary=g.enemies[0]
     var before:int=g.enemies.size()
     check(g.voyage.active and g.voyage.direct and g.voyage.leg==2 and g.chamber==2 and b.boss and not g.high_tide,"Direct "+str(id))
-    check(g.companions.size()==(19 if id>=10 else 4),"crew "+str(id))
+    check(g.companions.size()==(19 if id in g.SeaRoutes.RAIDS else 4),"crew "+str(id))
     var fallen:={}
     var fallen_now:=0
     var player_down:=0
@@ -77,7 +77,7 @@ func _one(id:int):
                 if g.enemies[i].hp<=0.:independently_killed+=1
         if g.enemies.size()-before!=last_add_count:
             last_add_count=g.enemies.size()-before
-            check(last_add_count==b.summons.wave*(3 if id>=10 else 2),"wave size "+str(id))
+            check(last_add_count==b.summons.wave*(3 if id in g.SeaRoutes.RAIDS else 2),"wave size "+str(id))
         for flash in g.magic.flashes:
             if flash.has("crew"):spell_flashes[flash.crew]=true
         if f%180==179:await process_frame
@@ -96,7 +96,7 @@ func _one(id:int):
     check(casts>casts0,"active player "+str(id))
     check(g.profile.clears.get(str(id),0)==clears+int(win),"clears "+str(id))
     check(g.season.xp-xp==(g.season.expedition_xp(id,false) if win else g.season.FINISH_XP),"xp "+str(id))
-    check(b.summons.wave<=2 and g.enemies.size()==before+b.summons.wave*(3 if id>=10 else 2),"summons "+str(id))
+    check(b.summons.wave<=2 and g.enemies.size()==before+b.summons.wave*(3 if id in g.SeaRoutes.RAIDS else 2),"summons "+str(id))
     guards+=escort_kills
     waves+=b.summons.wave
     summons+=last_add_count
@@ -111,12 +111,12 @@ func _start():
     await process_frame
     check(g.town and g.free_flight and not g.QA,"fresh")
     g.direct_mode=true
-    var sites:=range(18)
+    var sites:=range(g.routes.size())
     var batch:=OS.get_environment("DIRECT_VICTORIES")
     if batch!="":
         sites=[]
         for i in batch.split(","):
-            if i.is_valid_int() and i.to_int() in range(18):sites.append(i.to_int())
+            if i.is_valid_int() and i.to_int() in range(g.routes.size()):sites.append(i.to_int())
     for id in sites:await _one(id)
     check(wins.size()+losses.size()==sites.size() and not sites.is_empty(),"matrix coverage")
     print("DIRECT VICTORIES wins=",wins," wipes=",losses," stalls=",stalled," guardKills=",guards," waves=",waves," summons=",summons," crewDown=",downs," spells=",casts," crewSpells=",spell_flashes.keys()," checks=",checks," issues=",bad)

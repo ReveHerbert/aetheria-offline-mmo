@@ -5,7 +5,7 @@ extends SceneTree
 const HZ:=30
 const STEP:=1./HZ
 const BOSSES:=[275000,93500,93500,320000,93500,93500,93500,93500,93500,93500,
-	195000,195000,195000,195000,195000,195000,195000,390000]
+	195000,195000,195000,195000,195000,195000,195000,390000,148000,165000,188000]
 var g
 var checks:=0
 var issues:={}
@@ -255,7 +255,7 @@ func sample(id:int,mmo:bool,high:=false):
 	await process_frame
 	expect(g.voyage.active and g.voyage.leg==0 and not g.endless.active and not g.town,"voyage entered")
 	expect(g.site==id and g.high_tide==high and g.route().rooms.size()==3,"correct chart and difficulty")
-	expect(g.companions.size()==(19 if id>=10 else 4),"party size")
+	expect(g.companions.size()==(19 if id in g.SeaRoutes.RAIDS else 4),"party size")
 	expect(g.world.mmo==mmo and g.hud.page=="" and g.player.position.x< -75.,"western entrance")
 	var ids:=identity()
 	var party:=[]
@@ -393,11 +393,11 @@ func _start():
 		if tide_hits[0]==0 or tide_hits[1]==0:await sample(8,true,false)
 		expect(tide_hits[0]>0 and tide_hits[1]>0,"natural Winter Tide observed in both patrols")
 	elif not matrix.is_empty():
-		var requested:=range(18)
+		var requested:=range(g.routes.size())
 		if matrix!="all":
 			requested=[]
 			for s in matrix.split(","):
-				if s.is_valid_int() and s.to_int() in range(18) and not requested.has(s.to_int()):requested.append(s.to_int())
+				if s.is_valid_int() and s.to_int() in range(g.routes.size()) and not requested.has(s.to_int()):requested.append(s.to_int())
 		for id in requested:
 			if Time.get_ticks_msec()>deadline:break
 			await sample(id,id%2==1,id%4 in [1,2])

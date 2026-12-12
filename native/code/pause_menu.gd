@@ -1,4 +1,5 @@
 extends VBoxContainer
+const SeaRoutes=preload("res://code/sea_routes.gd")
 
 const Enamel=preload("res://code/mariner_ui.gd")
 const Journal = preload("res://code/expedition_journal.gd")
@@ -141,7 +142,7 @@ func location_banner() -> void:
 			title = "Endless Tide"
 			detail = "%d Wizards  ·  %s %d  ·  %s" % [tide.group_size,"Elite wave" if wave%3==0 else "Wave",wave,tide.incoming() if waiting else tide.title()]
 		else:
-			var expedition := "Dungeon" if game.site<10 else "Raid"
+			var expedition := "Dungeon" if game.site in SeaRoutes.DUNGEONS else "Raid"
 			var destination:String=route.rooms.back().name
 			if game.voyage.active and game.voyage.direct:
 				destination="Direct  ·  "+destination
@@ -177,7 +178,7 @@ func location_banner() -> void:
 	words.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	words.offset_left = 101.
 	words.offset_right = -20.
-	words.add_child(hud.label("Game Paused     /     Stillwater   6.0",16,false,SILVER))
+	words.add_child(hud.label("Game Paused     /     Stillwater   7.0",16,false,SILVER))
 	words.add_child(hud.label(title,32,true,IVORY))
 	words.add_child(hud.label(detail,17,false,PEWTER))
 	if not game.town and game.endless.active:

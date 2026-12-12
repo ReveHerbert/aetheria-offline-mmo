@@ -1,7 +1,7 @@
 extends Node3D
 const FINISH=preload("res://code/legend_finish.gdshader")
 const SADDLE=preload("res://code/legend_saddle.gd")
-const FAMILIES=[preload("res://code/legend_cats.gd"),preload("res://code/legend_wings.gd"),preload("res://code/legend_turtles.gd"),preload("res://code/legend_tides.gd"),preload("res://code/legend_relics.gd")]
+const FAMILIES=[preload("res://code/legend_cats.gd"),preload("res://code/legend_wings.gd"),preload("res://code/legend_turtles.gd"),preload("res://code/legend_tides.gd"),preload("res://code/legend_relics.gd"),preload("res://code/legend_leviathan.gd")]
 static var _cache:={}
 static var _paints:={}
 static var _sails:={}
@@ -30,7 +30,7 @@ static func dress(figure:Node3D,id:int,style:int) -> void:
 func _build(id:int) -> void:
 	_id=id
 	if not _cache.has(id):
-		var family:=0 if id<12 else 1 if id<19 else 2 if id<22 else 3 if id<26 else 4
+		var family:=0 if id<12 else 1 if id<19 else 2 if id<22 else 3 if id<26 else 4 if id<30 else 5
 		var maker=FAMILIES[family].new()
 		maker.sculpt(id)
 		SADDLE.fit(maker,id)
@@ -100,13 +100,14 @@ func motion(pace:float,flight:float,bank:float,phase:float=-1.) -> void:
 
 func _process(dt:float) -> void:
 	_clock=fmod(_clock+dt,TAU*100.)
-	var swim:=_id in [22,23,24,25,29]
+	var swim:=_id in [22,23,24,25,29,30]
 	var heavy:=_id in [9,10,11,19,20,21,26]
-	_beat=fmod(_beat+dt*(1.9+_speed*(7.2 if heavy else 10.1)),TAU)
+	var great:=_id>=12 and _id<=16 and is_inside_tree() and global_basis.x.length()>4.
+	_beat=fmod(_beat+dt*(.42 if great else 1.)*(1.9+_speed*(7.2 if heavy else 10.1)),TAU)
 	var old:=_flight
 	_flight=lerpf(_flight,_air,1.-exp(-8.*dt))
 	if absf(_flight-_air)<.0001:_flight=_air
-	var wing:=_clock*(4.4 if swim else 7.1 if _id in [17,18,28] else 5.3)
+	var wing:=_clock*(4.4 if swim else 7.1 if _id in [17,18,28,31] else 5.3)
 	if _controlled and _id in [12,13,14,15,16,17,18,28]:wing=_wing_phase
 	for key:String in _joints:
 		if key.begins_with("sail_"):continue

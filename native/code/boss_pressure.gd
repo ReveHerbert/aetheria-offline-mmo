@@ -5,7 +5,7 @@ extends RefCounted
 # No collision, no light, no physical particles and no combat state writes.
 const MAX_MARKS:=12
 const FLOOR:=.029
-const AIRY:=[1,7,13]
+const AIRY:=[1,7,13,19]
 const COIL:=[3,8,10,11]
 static var _surface:ArrayMesh
 static var _ink:ShaderMaterial
@@ -106,7 +106,7 @@ func _fit(f:Node3D,site:int)->void:
 				_tip(f,9+8*i,Vector3(1.30*s,-.61,.025),.525-p,.74)
 				_tip(f,11+8*i,Vector3(1.20*s,-.61,-.295),p+.045,.67)
 				_tip(f,13+8*i,Vector3(1.03*s,-.61,-.575),.564-p,.62)
-		6:
+		6,18:
 			_span=Vector2(1.22,.96)
 			_foot=.318
 			for i in 2:
@@ -124,7 +124,7 @@ func _fit(f:Node3D,site:int)->void:
 			_tip(f,67,Vector3(.002,-.545,.493),.71,.56)
 			_tip(f,77,Vector3(-.247,-.559,.099),.76,.37)
 			_tip(f,82,Vector3(-.504,-.454,-.104),.82,.46)
-		7,13:
+		7,13,19:
 			_span=Vector2(.59,.62)
 			_foot=.42
 			_tip(f,3,Vector3(-.24,.14,-.07),.36,.41)
@@ -150,7 +150,7 @@ func _fit(f:Node3D,site:int)->void:
 				var x:=.475*(2.*i-1.)
 				_tip(f,4+7*i,Vector3(x,-.87,.297),.075+.5*i,.89)
 				_tip(f,6+7*i,Vector3(x,-.87,.297),.605-.5*i)
-		2,5,9,12,14,15:
+		2,5,9,12,14,15,20:
 			_span=Vector2(1.04,1.26)
 			_foot=.49
 			for i in 2:

@@ -36,7 +36,7 @@ func fit(figure: Node3D, beast: Node3D, kind: int) -> void:
 	# the robe and shins need the folded pose to clear the shell.
 	var legend:=saddle.get_node_or_null("Legend")
 	var mount_id:=int(legend.get("_id")) if legend else -1
-	cut=1 if mount_id in [19,20,21,25,28,29] else kind
+	cut=1 if mount_id in [19,20,21,25,28,29,31] else kind
 	dragon_lap=kind==2 or (kind==0 and legend==null and saddle.has_node(^"OldWatch") and saddle.get_node(^"Joint16").visible)
 	head=body.get_node("Joint10")
 	var tack:=saddle.get_node_or_null("PortraitTack") as Node3D
@@ -45,6 +45,7 @@ func fit(figure: Node3D, beast: Node3D, kind: int) -> void:
 	var chosen:int=beast.get_meta("mount_id",mount_id if mount_id>=0 else kind)
 	seat.y+=preload("res://code/mount_stature.gd").rise(chosen)
 	if chosen in preload("res://code/mount_stature.gd").DRAGONS:dragon_lap=true
+	if size>4.:cut=1
 	if kind==1 and (tack==null or not tack.visible):seat.y=1.198
 	rider_anim=figure.get_node("Animator")
 	beast_anim=beast.get_node("Animator")
@@ -57,7 +58,7 @@ func fit(figure: Node3D, beast: Node3D, kind: int) -> void:
 	var lower:=body.get_node("Joint3/Joint4")
 	var skirt:=lower.get_node("Joint9") as MeshInstance3D
 	var width:float=figure.get_node("Joint0").scale.x/beast.get_node("Joint0").scale.x
-	_drape(skirt,width/lerpf(1.,size,.83 if cut!=1 else .27))
+	_drape(skirt,width/lerpf(1.,minf(size,1.58),.83 if cut!=1 else .27))
 	for i in 2:
 		var s:=float(2*i-1)
 		var knee:=lower.get_node("Joint5" if i==0 else "Joint7") as Node3D

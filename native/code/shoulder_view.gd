@@ -258,7 +258,7 @@ func follow(w,position:Vector3,dt:float,town:bool,offset:Vector3)->void:
 	var shoulder:=.42
 	if ridden:
 		var min_ride:=minimum_ride(g)
-		desired=min_ride+zoom-MIN_ZOOM
+		desired=min_ride*1.36+(zoom-MIN_ZOOM)*4.3 if min_ride>20. else min_ride+zoom-MIN_ZOOM
 		desired*=clampf(sqrt(1.48/aspect),1.,1.24)
 		height=2.21 if g.profile.mount not in [0,3,4] else 2.45
 		height+=preload("res://code/mount_stature.gd").shoulder(g)*.94
@@ -297,6 +297,7 @@ func follow(w,position:Vector3,dt:float,town:bool,offset:Vector3)->void:
 		angle+=_rear_ease*dip*dip/(dip+.135)
 	else:
 		_rear_ease=.0
+	if ridden and desired>23.:angle=maxf(.19,.34+angle*.78)
 	var axis:=-forward*cos(angle)+Vector3.UP*sin(angle)
 	var fov:=59. if ridden else 56. if town else 60.
 	lens.fov=lerpf(lens.fov,fov,blend)

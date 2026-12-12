@@ -1,4 +1,5 @@
 extends RefCounted
+const SeaRoutes=preload("res://code/sea_routes.gd")
 
 const OPENING:=1.65
 const INTERVAL:=4.5
@@ -6,7 +7,7 @@ const POWER:=48.
 const RESERVE:=.25
 
 static func tick(g)->void:
-	if g.town or g.run_finished or g.hp<=0. or g.site<0 or g.site>=10 or g.profile.school!=g.Schools.HEALER:return
+	if g.town or g.run_finished or g.hp<=0. or g.site<0 or g.site in SeaRoutes.RAIDS or g.profile.school!=g.Schools.HEALER:return
 	if g.enemies.is_empty() or g.companions.is_empty():return
 	var boss:Dictionary=g.enemies[0]
 	if not boss.boss or boss.hp<=0. or g.run_clock<float(boss.get("ward_strike_at",OPENING)):return

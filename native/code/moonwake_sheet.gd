@@ -362,7 +362,7 @@ func _build_guide()->void:
 	_row(360,"Orrery lesson","+75",int(found.has("orrery")),1)
 	_row(389,"Keepsake trades","+15",swaps,g.NAMES.size())
 	_row(418,"Return a familiar gift","+30",gifts,g.NAMES.size())
-	itinerary.append(_label("WavesXP","Endless Tide    ·    20 XP on wave 1, +5 per wave, elite bonuses",470,443,488,24,15,SEA))
+	itinerary.append(_label("WavesXP","Endless Tide    ·    20 XP to start, +5 each wave, +40 every third",470,443,488,24,15,SEA))
 	for node in itinerary:node.hide()
 
 func _try_set()->void:

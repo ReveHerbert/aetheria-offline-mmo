@@ -144,7 +144,7 @@ func _shortcuts() -> void:
 	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(row)
 	row.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	var links_width:=maxf(dock_width,828.)
+	var links_width:=maxf(dock_width,1010.)
 	row.offset_left=-links_width*.5
 	row.offset_right=links_width*.5
 	row.offset_top=-108.
@@ -153,6 +153,8 @@ func _shortcuts() -> void:
 	for entry in [
 		["QuickDungeon","Dungeon    "+game.key_label(KEY_Q),"Five Wizards, one healer",game.quick_instance.bind(false)],
 		["QuickRaid","Raid    "+game.key_label(KEY_E),"Twenty Wizards, four healers",game.quick_instance.bind(true)],
+		["WavesFive","Waves 5    "+game.key_label(KEY_Y),"Endless Tide  ·  Five wizards. Survive the waves for seasonal XP.",game.endless.start.bind(game,5)],
+		["WavesTwenty","Waves 20    Shift+"+game.key_label(KEY_Y),"Endless Tide  ·  Twenty wizards. An elite rises every third wave.",game.endless.start.bind(game,20)],
 		["ArenaLobby","Arena    "+game.key_label(KEY_O),"Arena lobby and local leaderboard",game.arena_lobby],
 		["QuickDuo","2v2    "+game.key_label(KEY_K),"Enter the offline Arena with one ally",game.quick_arena.bind(2)],
 		["QuickTrio","3v3    Shift+"+game.key_label(KEY_K),"Enter the offline Arena with two allies",game.quick_arena.bind(3)],
@@ -164,8 +166,8 @@ func _shortcuts() -> void:
 		link.text=entry[1]
 		link.tooltip_text=entry[2]
 		link.add_theme_font_override("font",body)
-		link.add_theme_font_size_override("font_size",17)
-		link.add_theme_color_override("font_color",Color("#d4e4dc"))
+		link.add_theme_font_size_override("font_size",16)
+		link.add_theme_color_override("font_color",Color("#9befd8") if link.name.begins_with("Waves") else Color("#d4e4dc"))
 		link.add_theme_color_override("font_hover_color",Color("#eafcef"))
 		link.add_theme_color_override("font_outline_color",Color("#071220"))
 		link.add_theme_constant_override("outline_size",4)
@@ -313,6 +315,8 @@ func _draw():
 	draw_set_transform(Vector2(roundf(size.x*.5),size.y))
 	var half:=dock_width*.5
 	Enamel.plate(self,Rect2(-half-8.,-111.,dock_width+16.,91.),Color("#15363aef"),Color("#051216f7"),EDGE,9.)
+	var row_width:float=$QuickPlay.size.x
+	Enamel.plate(self,Rect2(-row_width*.5-7.,-111.,row_width+14.,35.),Color("#143639f5"),Color("#05161df5"),Enamel.ETCH,6.)
 	Enamel.plate(self,Rect2(-half-3.,-71.,dock_width+6.,50.),Color("#0a1f26"),Color("#102f33"),Enamel.ETCH,5.)
 	for s:float in [-1.,1.]:
 		var root:=Vector2((half+8.)*s,-57.)

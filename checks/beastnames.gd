@@ -24,7 +24,7 @@ func go():
 	var names:={}
 	for house in Citizens.HOUSES:
 		for person in house:known[person]=true
-	for site in range(18):
+	for site in range(21):
 		for leg in range(3):
 			for index in range(16):
 				var who:=Identity.first_name(site,leg,index)

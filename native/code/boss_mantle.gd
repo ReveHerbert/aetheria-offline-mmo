@@ -35,7 +35,7 @@ var _site:int
 var _serial:=0
 
 static func fit(figure:Node3D,asset:String,site:int)->void:
-	if site<0 or site>=18:return
+	if site<0 or site>=21:return
 	# These are the visible imported mesh nodes, not the shared rest meshes.
 	var anchors:Array
 	match asset:
@@ -70,7 +70,19 @@ func _forge(asset:String,site:int,joint:int)->ArrayMesh:
 	_iron=Color("#354b56")
 	_lip=Color("#ac976c")
 	_inlay=Color("#719e92")
-	if site in [1,4,14,16,17]:
+	if site==18:
+		_iron=Color("166064")
+		_lip=Color("eac581")
+		_inlay=Color("98fff1")
+	elif site==19:
+		_iron=Color("513758")
+		_lip=Color("ead7c0")
+		_inlay=Color("da9def")
+	elif site==20:
+		_iron=Color("442f2b")
+		_lip=Color("d9934c")
+		_inlay=Color("ffc45a")
+	elif site in [1,4,14,16,17]:
 		_iron=Color("#384c66")
 		_lip=Color("#b1beb9")
 		_inlay=Color("#6594a5")

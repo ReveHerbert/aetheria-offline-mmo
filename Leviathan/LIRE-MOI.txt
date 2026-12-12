@@ -1,0 +1,187 @@
+STILLWATER 7.0    /    LEVIATHAN RISING
+
+Ferme les autres versions avant de lancer Stillwater-7.0.exe.
+Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
+Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
+
+LEVIATHAN RISING
+
+Au collège, clique sur Waves 5 ou Waves 20 à côté d'Arena, ou utilise
+Y ou Maj+Y. Il n'y a pas de dernière vague. Un élite apparaît toutes
+les trois vagues. Profite de la pause pour relever tes alliés.
+
+Ouvre le journal avec J et descends en bas de la liste des donjons.
+Gagne sur l'un des deux itinéraires ou atteins le seuil d'XP pour
+débloquer la monture associée. Tu conserves toute ton XP.
+
+The Pearl Engine       Pearlcoil           450 XP   Évite les dents.
+The Moth Cathedral     Luna of the Veil  1 800 XP   Reste au centre.
+Kiln of the Sun        Ashen Jackal      3 300 XP   Évite les braises.
+
+Dans les écuries (B), les dragons Grand et Titan ont quintuplé de
+taille au collège. Le cavalier garde sa taille humaine. Les portails
+réduisent temporairement ces dragons pour le voyage. Choisis Classic
+pour une taille compacte partout. Avec Free Flight.cmd, tu peux essayer
+les 33 montures sans toucher à ta sauvegarde.
+
+EXPÉDITIONS
+
+J ouvre le journal. Choisis Direct avec D pour entrer dans la salle du
+boss et de ses gardes, ou Voyage avec V pour traverser les deux ponts.
+Les treize donjons et les huit raids disposent des deux itinéraires.
+Direct est le choix initial. Le jeu garde ton dernier choix pour les
+raccourcis Q et E, ou Maj+Q et Maj+E en MMO. Les chronos sont séparés.
+
+Tes compagnons choisissent leurs cibles, esquivent, lancent des sorts
+et avancent même si tu restes sur place. G les rassemble et V concentre
+leurs tirs pendant le combat. Si tu tombes, tu peux suivre le groupe.
+Un allié proche peut tenter une réanimation par salle. Si le groupe
+survit à la rencontre, tu te relèves. C'est la chute de toute l'équipe
+qui met fin au combat.
+
+En expédition, tes sorts gagnent 65 % de dégâts et tes soins directs
+gagnent 40 %. Les ennemis infligent 45 % de dégâts de plus. Toutes les
+équipes d'arène gagnent 35 % de dégâts. Les compagnons d'expédition
+déclenchent un sort de leur rôle toutes les trois attaques.
+
+Échap puis Music fait défiler Soft, Full et Off. Les sorts et le bruit
+de la mer restent audibles. Chaque lieu a son thème. Le salon d'arène
+et Endless Tide ont aussi leurs propres morceaux.
+
+TROIS DUOS EN ARÈNE
+
+Au collège, Maj+O lance une partie en 2v2v2. Pour voir la cote avant de
+jouer, ouvre le salon avec O, choisis 2v2v2 et appuie sur Entrée.
+Ton duo Tide affronte Ember et Moon. Les cinq autres sorciers sont
+pilotés par l'IA et les trois équipes peuvent se battre entre elles.
+Si tu tombes, tu peux suivre ton allié. Il peut encore gagner pour vous.
+Le dernier duo en vie gagne. Au bout de 90 secondes, le total des PV
+restants départage les équipes. Une égalité en tête donne un match nul.
+
+DESCENDRE EN VOL
+
+En vol, double-clique dans le décor avec le bouton gauche ou droit.
+Garde le deuxième clic enfoncé et tire la souris vers le bas. Plus tu
+tires, plus tu descends vite. Relâche ou remonte la souris pour garder
+ton altitude. Ctrl reste disponible. Le geste fonctionne dans les deux vues.
+
+LE GRIMOIRE DES TROIS CLASSES
+
+Appuie sur T et choisis 8, 9 ou 0. Tu peux aussi cliquer sur la classe.
+Les cinq sorts partent dès l'appui, même en mouvement. Essaie-les au
+collège avec les touches 1 à 5. En combat, la touche 5 demande une charge
+complète. Les icônes et les noms anglais figurent dans Grimoire.png.
+
+8    Rimewing    /    Givre
+Gèle un groupe avec 2 et vise un ennemi gelé avec 3 pour élargir le choc.
+Garde 4 pour une attaque dangereuse. Il protège ton groupe et soigne
+le membre le plus blessé. Avec 5, un wyrm de glace traverse la mêlée.
+
+9    Grovekeeper    /    Nature
+Fais surgir un saule sous les ennemis avec 2. Il frappe pendant quatre
+secondes. Fais éclater les racines avec 3 pour soigner un allié. Place
+ton chêne avec 4 près des blessés. Il soigne autour de lui pendant six
+secondes. La forêt invoquée par 5 immobilise les survivants.
+
+0    Astralist    /    Arcane
+Marque les ennemis avec 2 puis fais tomber la comète avec 3. Relie-les
+avec 4 pour poser de nouvelles marques, puis déclenche Supernova avec 5.
+La touche 1 suffit pour marquer une cible seule.
+
+Chaque classe utilise l'équipement et les pouvoirs légendaires de son
+école. Les touches 1 à 7 du menu T ramènent aux sept écoles classiques.
+Les sorts du joueur infligent trois fois leurs dégâts aux boss et aux
+élites des vagues. Cette règle ne s'applique pas en arène.
+
+L'ESCALIER MOBILE
+
+P puis Tideglass Hall. Près de la rose des vents en laiton, appuie sur
+F pour entrer dans la tour puis sur F pour monter à mi-hauteur. Laisse
+l'escalier pivoter. Quand la destination voulue s'affiche, appuie sur F
+pour terminer l'ascension puis sur F au palier pour franchir la porte.
+Les trois arrêts sont la cathédrale, l'observatoire et le banquet.
+
+LES EXPÉDITIONS
+
+En Voyage, vaincs une patrouille puis franchis le pont vers l'est avec ton
+groupe. Recommence une fois pour atteindre le boss. La victoire finale
+rapporte l'XP de l'expédition.
+
+Les dix premiers donjons traversent des cloîtres noyés. Regarde les navires dans
+les vitraux et la rosace de chaque sanctuaire. Pour voir les orgues,
+choisis Choir of Salt dans le journal et passe en vue MMO.
+
+À 70 % et à 35 % de vie, les boss appellent des renforts. Les losanges
+rouges sur la barre de vie indiquent ces seuils. Les sceaux au sol
+annoncent leur arrivée 1,8 seconde à l'avance. Chaque appel amène deux
+ennemis en donjon et trois en raid. Élimine un renfort pour interrompre
+son attaque. À la mort du boss, les invocations se dissipent. Les gardes
+présents au début du combat restent à vaincre. Les vagues de Y conservent
+leurs propres règles.
+
+J ouvre le journal. En soigneur, clique sur un allié en jeu ou sur son portrait, puis appuie sur 2. Un deuxième clic sur la même cible rétablit le choix automatique. Le clic droit garde sa fonction offensive.
+Surveille les sceaux qui annoncent les renforts du boss.
+Les anciens chronos ont été réalisés dans des conditions différentes.
+
+B ouvre les écuries. Clique sur Size pour choisir Classic, Grand ou Titan
+pour chaque monture. M pour monter, Espace pour voler, Ctrl pour descendre.
+En ville, à pied, X allume ou range la pipe de ton sorcier.
+
+P ouvre les portails. Dans Tideglass Hall, les deux portes latérales à
+mi-chemin mènent au banquet à l'ouest et à l'observatoire à l'est.
+Approche-toi de la porte et appuie sur F. Dans une aile, F indique le
+chemin du retour puis ouvre la porte sud. La cathédrale se trouve au nord.
+
+Échap ouvre le réglage de caméra. Le clic gauche déplace le sorcier en
+vue ARPG. En MMO, maintiens le clic et déplace la souris pour regarder.
+J ouvre le journal des donjons et raids.
+Free Flight.cmd permet de tout essayer sans sauvegarder ta progression.
+
+SURVIVRE AUX VAGUES
+
+Depuis le collège, utilise Y pour jouer à 5 ou Maj+Y pour jouer à 20.
+Avec J, choisis ton rôle puis l'un des deux boutons Endless Tide.
+Les cercles indiquent où les ennemis vont surgir. L'or annonce un élite.
+
+Au début, les dégâts augmentent de 16 % par vague. Après la vague 3,
+les PV cumulés des ennemis augmentent de 26 % par vague, même après
+un élite. Au-delà de 40 hausses, la progression continue sans plafond
+à un rythme proportionnellement plus lent. Chaque vague rapporte 5 XP
+de plus que la précédente, avec une hausse durable de 40 XP de plus à
+chaque élite. Les six premières rapportent 20, 25, 70, 75, 80 et 125 XP.
+Tu conserves les gains des vagues terminées.
+
+Si tu tombes, tes alliés peuvent finir la vague. Tu reviens alors avec
+30 % de ta vie. Entre deux vagues, maintiens F près d'un allié à terre
+pour le relever. La partie s'arrête lorsque tout le groupe est à terre.
+Appuie sur R pour réessayer. Chaque format conserve son propre record.
+
+SOIGNER
+
+Passe en Healer. Clique sur le sorcier ou son portrait et lance le soin
+avec 2. Ta cible ennemie reste verrouillée. Clique de nouveau sur le
+même allié pour réactiver le choix automatique. La touche 3 soigne le
+groupe. Essaie les six voies avec F1 à F6 en expédition.
+
+CHOISIR UN POUVOIR LÉGENDAIRE
+
+Au collège, appuie sur I. Ouvre un coffre gagné, choisis l'emplacement
+puis Legendaries. Sélectionne un pouvoir et valide avec Equip legendary.
+Les huit choix de chaque emplacement suivent ta classe et ta voie de
+soin. Tu peux changer de pouvoir sans perdre d'XP. Restore base rétablit
+la pièce d'origine. Ces pouvoirs s'appliquent aux combats hors arène.
+
+CLASSEMENT D'ARÈNE
+
+Clique sur Arena ou appuie sur O depuis le collège. Tab fait défiler
+les classements locaux 2v2, 3v3 et 2v2v2. Chaque sorcier commence à 1 000 dans
+chaque format. Les classements portent sur tes matchs contre l'IA.
+La cote n'influence ni les équipes ni la difficulté.
+
+Victoire +25   /   Défaite −15   /   Match nul 0
+Bonus +5 au meilleur cumul de dégâts et de soins effectifs de l'équipe
+victorieuse. En cas d'égalité, chaque premier reçoit le bonus.
+Les matchs rapides K, Maj+K et Maj+O comptent aussi. Une manche abandonnée
+ne rapporte ni cote ni XP. Depuis les résultats, K rouvre le classement.
+
+Le guide complet des commandes en anglais se trouve dans PLAY.txt.

@@ -40,6 +40,33 @@ static func next_code(game, enemy: Dictionary) -> String:
 static func kind_for(code: String, enemy: Dictionary) -> String:
 	return "toll" if code == "T" and enemy.bell_diver else KINDS[code]
 
+# The marked disks are the actual hit areas. Centers stay at least
+# two radii apart so one mistake cannot multiply a single strike.
+const SIGNATURES:={18:["claw","Clockwork Vice","Leave the line of teeth"],
+	19:["starburst","Lunar Silk","Hold the open center"],
+	20:["shards","Cinder Fan","Slip between the embers"]}
+
+static func atlas_name(site:int,kind:String)->String:
+	if SIGNATURES.has(site) and SIGNATURES[site][0]==kind:return SIGNATURES[site][1]
+	return ATTACKS[kind].name
+
+static func signature(site:int,kind:String,at:Vector3,facing:Vector3,cycle:int)->Array:
+	var out:=[]
+	if not SIGNATURES.has(site) or SIGNATURES[site][0]!=kind:return out
+	var side:=facing.cross(Vector3.UP).normalized()
+	match site:
+		18:
+			var axis:=side if cycle%2 else facing
+			for i in range(-2,3):out.append(at+axis*3.82*i)
+		19:
+			for i in 6:out.append(at+side.rotated(Vector3.UP,TAU*i/6.+cycle*.28)*4.06)
+		20:
+			out.append(at)
+			for s:float in [-1.,1.]:
+				var wing:=facing.rotated(Vector3.UP,s*.86)
+				for i in [1,2]:out.append(at+wing*3.96*i)
+	return out
+
 static func forecast(game, boss: Dictionary) -> Dictionary:
 	var code := next_code(game, boss)
 	var attack: Dictionary = ATTACKS[kind_for(code, boss)]
@@ -56,6 +83,8 @@ static func forecast(game, boss: Dictionary) -> Dictionary:
 	if boss.has("eclipse") and boss.phase > 0 and boss.eclipse.first_choir < 0:
 		return {"name":boss.eclipse.CHOIR, "code":code, "seconds":seconds, "hint":"Leave all circles to reflect"}
 	var hint:String=attack.prep
+	if SIGNATURES.has(game.site) and SIGNATURES[game.site][0]==kind_for(code,boss):
+		return {"name":SIGNATURES[game.site][1],"code":code,"seconds":seconds,"hint":SIGNATURES[game.site][2]}
 	if code=="G":
 		hint="Leave the circle" if game.profile.school==game.Schools.HEALER else "Ready "+game.schools.book(game.profile.school)[1].title
 	return {"name":attack.name, "code":code, "seconds":seconds, "hint":hint}
@@ -123,7 +152,7 @@ static func response(game, boss: Dictionary) -> Dictionary:
 		hint = "Hold the inner refuge"
 	if not threatened and first.has("chord") and first.chord.eligible:
 		hint = "Hold clear to answer"
-	var title: String = attack.name
+	var title: String = atlas_name(game.site,first.kind)
 	if first.has("moon"):
 		hint = boss.eclipse.hint(first.moon, threatened)
 		if first.moon == &"reflect": title = boss.eclipse.CHOIR

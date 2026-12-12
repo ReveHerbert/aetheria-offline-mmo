@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Sixteen places per room cover the escort and both waves of bound guards.
-# Permute all 18 × 3 × 16 places before choosing syllables, without RNG.
+# Permute all 21 × 3 × 16 places before choosing syllables, without RNG.
 const ROOTS:=["Ae","Au","Bae","Be","Bri","Ca","Ce","Da","Dru","Ei","Fa","Fe",
 	"Ga","Gre","Ha","He","Ia","Ja","Ka","Ke","La","Li","Ma","Me",
 	"Nae","Ne","Io","Pa","Ra","Ri","Sa","Sha","Ta","U","Ve","Za"]
@@ -27,6 +27,9 @@ static var _carvings:={}
 
 static func first_name(site:int,leg:int,index:int)->String:
 	var place:=(site*3+leg)*16+index
+	if site>=18:
+		var extra:=posmod((place-864)*29+7,144)
+		return ["Ost","Pha","Vil","Or","Thy","Lue"][extra%6]+ENDS[extra/6]
 	var key:=posmod(place*137+319,ROOTS.size()*ENDS.size())
 	return ROOTS[key%ROOTS.size()]+ENDS[key/ROOTS.size()]
 

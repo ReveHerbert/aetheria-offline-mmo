@@ -931,7 +931,7 @@ func _coronet(s:float)->void:
 # forward on two large feet, beneath the centre of its breast.
 func _dragon_leg(s:float,front:bool)->void:
 	var out:=Vector3.RIGHT*s
-	var z:=-.349 if _biped else (.614+_GIRDLE.SPAN if front else -.692-_GIRDLE.SPAN)
+	var z:=-.66 if _biped else (.614+_GIRDLE.SPAN if front else -.692-_GIRDLE.SPAN)
 	var x:=.268 if _biped else .346
 	var hip:=Vector3(s*x,1.338 if _biped else (1.315 if front else 1.395),z)
 	part(("leg_l" if s<0. else "leg_r")+("f" if front else "b"),hip)

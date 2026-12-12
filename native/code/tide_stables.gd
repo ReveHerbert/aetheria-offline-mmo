@@ -252,6 +252,7 @@ func frame() -> void:
 	size_button.text="Size    ·    %s    %d%%"%[Stature.LABELS[level],roundi(factor*100.)]
 	size_button.accessibility_name=Registry.NAMES[selected]+"    ·    "+size_button.text
 	var info:="Next size   ·   %s. Travel speed stays the same."%Stature.LABELS[(level+1)%3]
+	if selected in Stature.DRAGONS:info+="\nGrand and Titan unfold at full size in the hub. Portals use a compact form."
 	if g.free_flight:info+=" Session only."
 	size_button.tooltip_text=info
 	size_button.accessibility_description=info
@@ -343,6 +344,7 @@ func update_book() -> void:
 	else:
 		var threshold:int=Registry.UNLOCK_XP[selected]
 		status.text="%d seasonal XP to go. Riding never spends XP."%(threshold-g.season.xp)
+		if selected>=30:status.text="Clear %s or earn %d more XP."%[g.routes[selected-12].name,threshold-g.season.xp]
 		action.text="Unlock at %d XP"%threshold
 		action.disabled=true
 

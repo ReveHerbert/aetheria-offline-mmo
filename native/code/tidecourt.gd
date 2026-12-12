@@ -1,4 +1,5 @@
 extends Node3D
+const SeaRoutes=preload("res://code/sea_routes.gd")
 # New play surface shared by the encounter controller, the camera and both
 # input systems. The party and enemy formations stay in world coordinates.
 const Form=preload("res://code/legend_form.gd")
@@ -28,7 +29,7 @@ static func limit(p:Vector3)->Vector3:
 	return Vector3(x,0.,clampf(p.z,-z,z))
 
 func install(g)->void:
-	var id:int=g.site
+	var id:=SeaRoutes.coast(g.site)
 	var foundation:Node3D=g.world.stage
 	# These batches form the small 4.0 islands. Retain the animated boss
 	# mechanisms, water, sky, spotlight cues and the actual stage identity.
@@ -62,10 +63,10 @@ func install(g)->void:
 			o.set_instance_shader_parameter("tracery",float(preload("res://code/gothic_apse.gd").SECTORS[id]))
 		add_child(o)
 	var index:=0 if id<5 else 1 if id<10 else 2 if id<14 else 3
-	var silhouette:Node3D=CHARTS[index].new()
+	var silhouette:Node3D=preload("res://code/leviathan_court.gd").new() if g.site>=18 else CHARTS[index].new()
 	silhouette.name="Landmark"
 	add_child(silhouette)
-	silhouette.call("build",id)
+	silhouette.call("build",g.site)
 	# Cool bounce from the water and a warm side key, leaving the central
 	# field dark enough for damage circles and player trails.
 	for side in [-1,1]:

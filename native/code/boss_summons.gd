@@ -1,4 +1,5 @@
 extends RefCounted
+const SeaRoutes=preload("res://code/sea_routes.gd")
 
 # A call is attached to one boss, so restarts, abandoned runs and Endless
 # never inherit another room's timer or cast markers.
@@ -34,7 +35,7 @@ func advance(g,b:Dictionary,dt:float)->void:
 		return
 	rest=maxf(0.,rest-dt)
 	if wave>=LEVELS.size() or rest>0. or b.hp>b.max_hp*LEVELS[wave]:return
-	var raid:bool=g.site>=10
+	var raid:bool=g.site in SeaRoutes.RAIDS
 	var pack:String=g.Instances.PACKS[g.site]
 	# Draw from the native escort. Never layer two simultaneous tide casts.
 	_flock=""

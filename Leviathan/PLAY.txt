@@ -1,0 +1,262 @@
+STILLWATER 7.0    /    LEVIATHAN RISING
+
+Close other versions before you start Stillwater-7.0.exe. Keep all the
+files in this folder together. This edition continues your Moonwake save.
+Running an older version on that profile can overwrite newer settings.
+
+LEVIATHAN RISING
+
+At the hub, click Waves 5 or Waves 20 next to Arena. You can also press
+Y or Shift+Y. There is no final wave. Survive an elite every third wave
+and help up fallen allies during the break.
+
+Open J and scroll to the end of Dungeons. Win on either route to unlock
+the matching mount, or reach its seasonal XP threshold. XP stays yours.
+
+The Pearl Engine       Pearlcoil           450 XP   Step off the teeth.
+The Moth Cathedral     Luna of the Veil  1,800 XP   Hold the open center.
+Kiln of the Sun        Ashen Jackal      3,300 XP   Dodge between embers.
+
+In Stables (B), Grand and Titan dragons are five times their previous
+scale in the open hub. The rider stays human-sized. Portals temporarily
+shrink large dragons for travel. Classic keeps them compact everywhere.
+Try Free Flight.cmd to ride all 33 mounts without touching your save.
+
+EXPEDITIONS
+
+Open the journal with J. Choose Direct (D) to face the boss and guards
+in one room or Voyage (V) for both bridge crossings. All thirteen dungeons
+and eight raids support both routes. Direct is the initial setting.
+Quick entry remembers your choice. Each route keeps its own best times.
+
+Companions pick targets, cast spells, dodge and advance on their own.
+G rallies them and V calls focus fire during combat. If you fall,
+watch the fight through a teammate. One ally can perform a rescue per
+room if close enough. A surviving team can finish a room and revive you.
+
+Personal expedition spells hit 65% harder. Direct healing is up 40%.
+Enemies hit 45% harder. Companions cast a signature spell on every third
+attack. In the arena every team deals 35% more damage.
+
+Press Esc and click Music to cycle through Soft, Full and Off. This
+leaves spell effects and ambience alone. Each destination has a theme,
+including the arena lobby and Endless Tide.
+
+TRIAD
+
+Shift+O at college starts a quick 2v2v2. To check standings first,
+press O, select 2v2v2 and press Enter. You and one AI ally are Tide.
+Ember and Moon each have two wizards. All three teams fight each other.
+If you fall, watch your partner. A last survivor can win for both of you.
+At 90 seconds the team with the most combined health wins. A tie for
+first is a draw. The three formats keep separate local ratings.
+
+To dive while flying, double-click in the world with either mouse button.
+Hold the second press and pull down. Pull farther for a steeper descent.
+Release or move the mouse back up to level off. Ctrl still descends.
+
+The first ten dungeons lead past flooded cloisters and stained-glass
+galleys to a different rose window above each boss. Try Choir of Salt
+in MMO view. In ARPG view, look for the matching patterns in the stone.
+
+THREE NEW CLASSES
+
+Press T and choose 8, 9 or 0. The arena lobby offers the same choices.
+The first seven keys in that menu return you to the original schools.
+All fifteen spells cast instantly, even on the move. Try 1 through 5
+at college. In combat, 5 requires a full charge. Grimoire.png shows
+the spells in hotbar order.
+
+8   Rimewing  /  Frost
+Freeze a pack with 2. Cast 3 on a chilled enemy to widen the blast.
+Save 4 to shield the group and heal the most wounded ally. With 5,
+a frost wyrm flies through the pack, freezing survivors.
+
+9   Grovekeeper  /  Nature
+Use 2 to plant a striking willow, then 3 to burst roots and mend an ally.
+Place 4 beside injured teammates. Stay near the oak for six seconds of
+healing. Summon a whole grove with 5 to pin down the remaining enemies.
+
+0   Astralist  /  Arcane
+Mark a group with 2 and detonate the marks with 3. Link the survivors
+with 4 to mark them again before 5 ignites a supernova. Against one
+target, 1 also leaves a mark.
+
+Each class uses its parent school's gear and legendary powers. Personal
+spell damage is tripled against bosses and Endless Tide elites. This
+bonus does not apply to arena matches.
+
+THE MERIDIAN STAIR
+
+Press P and choose Tideglass Hall. At the brass compass near the entrance,
+press F to enter the tower, then F to board. Stay halfway up while the
+stairs turn. When the prompt names the landing you want, press F to
+climb, then F at the door. The stairs serve the cathedral, banquet and
+observatory. The original doors in the hall are still open.
+
+EXPEDITIONS
+
+In Voyage, clear a patrol and cross the lantern bridge east. Repeat to reach the
+boss with your party. The run pays out after the final battle.
+
+In dungeons and raids, two red diamonds mark the boss's summons at 70%
+and 35% health. Coral seals show the entry points for 1.8 seconds.
+Expect two reinforcements in a dungeon and three in a raid per call.
+Kill a summoned foe to interrupt its attack. Killing the boss dismisses
+its summons. The original guards still have to fall. Endless Tide keeps
+its own wave rules.
+
+J opens the journal. As a healer, click a party member in the world or on their portrait, then press 2. Click the same ally again for automatic selection. Right click still targets enemies.
+Bosses call in reinforcements. Watch for seals near the arena edges.
+Earlier record times were set under different conditions.
+
+B opens Stables. Choose a size for each mount with the Size button.
+X lights or puts away the churchwarden on foot at college or the quay.
+P takes you to Tideglass Hall. Use F at the midpoint doors for the west
+banquet or east observatory. Return through the south door of either
+room. The north door of the hall leads to the Time Cathedral.
+
+ENDLESS TIDE
+
+Press Y at college for five wizards or Shift+Y for twenty. You can also
+press J, choose a role and select either Endless Tide button.
+The party faces a new formation each wave. Look for the pale circles
+between waves. Gold marks the next elite, which comes every third wave.
+
+Enemies initially hit 16% harder each wave. After wave 3 the pack gains
+26% total health each wave, even after an elite. After 40 increases,
+growth continues at a slower percentage without a fixed ceiling.
+Each clear pays 5 XP more than the last, plus a permanent 40 XP step
+on every elite. The first six pay 20, 25, 70, 75, 80 and 125 XP.
+Every cleared wave banks its own XP and records your best for the selected group size.
+If you fall, watch your allies. Clear the wave and you return at 30%
+health. Hold F near a fallen ally to help them up during the break.
+The run ends when the entire group falls. Press R to try again.
+
+ARENA LEADERBOARD
+
+Click Arena or press O at college. Tab cycles through the 2v2, 3v3 and
+2v2v2 boards. Each tracks actual results from this profile against the
+computer. Each wizard starts at 1,000 in each format. Team assignments
+and opponent difficulty are independent of rating.
+
+Win +25, loss -15, draw 0. The winning wizard with the most damage plus
+effective healing earns another 5 points. Tied leaders share the bonus.
+A round left unfinished has no effect on rating. K and Shift+K still
+start a quick match, which counts too. The result screen shows your
+rating change. Press K there to see the updated leaderboard.
+
+LEGENDARIES
+
+Press I at college. Open an earned chest, select the slot and choose
+Legendaries. Choose one of eight powers and press Equip legendary.
+You can change it freely or restore the base item. Your nine choices
+follow your school or healer path when you switch. They work in
+expeditions and Endless Tide. Arena combat uses equal equipment.
+
+For example, the Ring of Lost Hours cuts your second spell's cooldown
+on every fourth basic spell. The Crown of Yesterday refreshes spells
+2, 3 and 4 when you cast your ultimate. Each also adds a class effect.
+
+SEASONAL XP
+
+Press I and choose Ways to earn XP for your live discovery checklist.
+Seasonal XP unlocks equipment, mounts and arcane foci. You keep all
+your XP when you open chests or ride. Earlier stable bonds carry over.
+Each full 500 of the old unspent balance converts to 150 XP once.
+
+  Activity                              Seasonal XP
+  Dungeon win                           150 or 225 on High Tide
+  Raid win                              225 or 300 on High Tide
+  Arena win                             150
+  Defeat or draw                         30
+  Leave before a result                   0
+  Endless Tide                            XP per cleared wave, as above
+
+Discoveries count once per wizard. Reach ten destinations beyond the
+court for 15 XP each. Walk, fly or take a portal. In the six outer
+worlds, collect the three seals in order for 30, 30 and 90 XP.
+Fly 3 m or higher over the centre of Stillwater Lake for another 75.
+Read three manuscripts in the Time Cathedral for 15 each. Solve the
+orrery lesson for 75. Trade a keepsake with each visitor for 15 and
+return a familiar gift for another 30.
+
+THE MOONWAKE COLLECTION
+
+Start with I and select Try full set. Drag your wizard to see the back.
+Press K for 2v2, Shift+K for 3v3 or Shift+O for 2v2v2. Matches use local AI.
+R replays the same arena. Return to college and enter again to visit
+the next of six arenas.
+
+Back at college, press I. Select a chest, choose Open chest, then Equip.
+Your gear strengthens you in dungeons and raids. Arena stats stay equal.
+Arcane Foci leads to your recovered expedition treasures.
+
+  XP     ITEM                    EXPEDITION BONUS
+  150    Moonwake Ring           100 armour
+  300    Duskweave Trousers      120 armour
+  450    Tidekeeper Boots        5% running speed
+  750    Sunken Admiral          240 armour
+ 1050    Brine Gauntlets         6% spell damage
+ 1500    Lantern Pendant         10% healing
+ 1950    Pale Meridian           12% spell damage
+ 2550    Abyssal Mantle          300 armour
+ 3150    Crown of Tides          8% spell damage and healing
+
+Epic items are purple, Legendary items orange and Mythical items white.
+Your staff casts spells while the sheathed sword empowers them.
+
+PLAY A HEALER
+
+Press J and choose Healer. Pick Classic, Nature, Holy, Mistweaver,
+Lifebloom or Water with the mouse or F1 through F6. Double-click a
+dungeon or select it and press Enter. In a dungeon of five, you are
+the only healer. In a raid of twenty, three other healers join you.
+Press T to switch schools. In a dungeon or raid you can use F1 to F6
+directly to switch to any healer path without leaving the group.
+
+Watch the front guard when the boss opens with a flash of amber.
+Click the ally or their portrait, even at full health, then use 2 to heal.
+Click that ally again for automatic selection. This works in
+arenas too. Your enemy target stays locked. Press 3 for group healing.
+Hold 1 to attack. Hold F near a fallen expedition ally to revive them.
+Press 4 for your path's shield. It reduces party damage by 38% for three seconds
+in a dungeon or raid. Arenas use an absorb shield instead.
+
+LIVE DAMAGE
+
+Your hits rise over the target. Large hits flash gold. The meter shows
+the team's damage, your damage per second and the leading players.
+Your row stays pinned even outside the top five. Shield absorption,
+overkill and boss backlash are excluded. In a crowd, figures can move
+aside or briefly disappear to keep spells and portraits readable.
+Your damage and rank are also on the expedition results screen.
+
+EXPLORE
+
+Press Esc and choose Camera View to switch between ARPG and MMO.
+In ARPG, left-click the ground to move. In MMO, use the keyboard to
+move and drag either mouse button to orbit. Double right-click to
+recenter or use Home for an instant reset. A and E strafe in MMO.
+Use WASD or arrows to move, ZQSD on AZERTY. Scroll to zoom.
+
+B opens the stable. M mounts or dismounts. Space climbs on a mount,
+Ctrl descends. On foot press Space to dash. Press it again while
+the dash is recharging to jump. Each jump needs a fresh press.
+A dash follows movement or your facing when standing still.
+In combat, 6 also dashes.
+Shift+L takes you to the lake, L crosses the bridge or returns home.
+P opens eleven destinations. At college, F approaches the doors, then
+F enters Tideglass Hall. Use the far door for the Time Cathedral and
+its library. In the six outer worlds, use F to reach three seals in
+order. Collect all three for a relic. The relic dial equips one at a time.
+
+Right-click to attack, Tab to change targets. Use 1 to 5 for spells,
+6 for Mist Step and H for a tonic. J opens Instances. Q and E start
+a dungeon or raid in ARPG. In MMO use Shift+Q and Shift+E. Follow the
+shortcut labels on your keyboard layout. C opens the wizard atelier.
+F11 switches window mode.
+
+Free Flight.cmd starts a temporary session on Vesperhart. All 30
+mounts are available. F7 cycles mounts, F8 changes the livery.
+No profile is loaded or saved in Free Flight. Use the .exe to keep XP.
