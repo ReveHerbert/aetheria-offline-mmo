@@ -41,6 +41,9 @@ var body: Font
 var rally_button := RallyOrder.new()
 var focus_button := FocusCommand.new()
 var mend_tip := DetailCard.new()
+const URGENT:=Color("#ffcd82")
+const GROUPS:=["I","II","III","IV"]
+var _group_buttons:Array[BaseButton]=[]
 var _mend_buttons: Array[MendPortrait] = []
 var _editing := false
 var _tip_button: Control
@@ -75,6 +78,20 @@ func setup(realm, heading_font: Font, body_font: Font):
 		_mend_buttons.append(hit)
 		add_child(hit)
 		hit.hide()
+	for group in 4:
+		var header:=BaseButton.new()
+		header.name="Group"+GROUPS[group]
+		header.position=Vector2(1.+group*RAID_STEP.x,18.)
+		header.size=Vector2(RAID_CELL.x,20.)
+		header.focus_mode=Control.FOCUS_ACCESSIBILITY
+		header.pressed.connect(pick_group.bind(group))
+		header.mouse_entered.connect(queue_redraw)
+		header.mouse_exited.connect(queue_redraw)
+		header.focus_entered.connect(queue_redraw)
+		header.focus_exited.connect(queue_redraw)
+		_group_buttons.append(header)
+		add_child(header)
+		header.hide()
 	arrange_roster(false)
 	mend_tip.name = "MendDetails"
 	mend_tip.z_index = 4
@@ -129,6 +146,7 @@ func set_layout_preview(on: bool) -> void:
 	_editing = on
 	if on:
 		for hit in _mend_buttons: hit.hide()
+		for header in _group_buttons:header.hide()
 		mend_tip.hide()
 		_tip_button = null
 	rally_button.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
@@ -260,7 +278,7 @@ func refresh():
 	var school: int = game.profile.get("school",3)
 	var current := [game.profile.hero_name, game.profile.look, school, school_title, direct_heal, _candidate.get("slot",-1),
 		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots, _whiteout_slots,
-		game.hp, game.mending.target_slot, game.mending.requested_slot, roundi(game.mending.remaining*60.),
+		game.hp, game.armour, game.mending.target_slot, game.mending.requested_slot, roundi(game.mending.remaining*60.),
 		game.town, game.run_finished, game.end_clock > 0., _editing, game.hud.page, game.rally.mode,
 		_key(KEY_T), _key(KEY_F)]
 	if school == 6:
@@ -299,6 +317,7 @@ func refresh():
 	if current != _last_state:
 		_last_state = current
 		update_mend_frames()
+		_update_groups()
 		queue_redraw()
 	refresh_mend_tip()
 
@@ -347,7 +366,7 @@ func _draw():
 func draw_wizard() -> void:
 	draw_portrait(Rect2(1,0,45,51),game.profile.look,Color.WHITE,BRASS)
 	inscription(heading,Vector2(56,24),195.,game.profile.hero_name,20,IVORY)
-	inscription(body,Vector2(57,44),190.,"Level 80  ·  %s  [%s]" % [school_title,_key(KEY_T)],14,school_color)
+	inscription(body,Vector2(57,44),190.,"Level 80  Â·  %s  [%s]" % [school_title,_key(KEY_T)],14,school_color)
 	var wizard := mend_button(-1)
 	if not game.town and (game.hp < game.armour or wizard.incoming or wizard.requested):
 		draw_health_rail(Rect2(57,49,116,6),game.hp,game.armour,wizard.incoming_amount)
@@ -355,22 +374,77 @@ func draw_wizard() -> void:
 	else:
 		draw_line(Vector2(57,51),Vector2(173,51),Color("#8b8473ad"),1.)
 
+# Group I starts with the player in slot -1. Never sort or move a
+# portrait while a healer is aiming. A steady selection wins exact ties.
+func group_patient(group:int)->int:
+	if group<0 or group>=4:return -2
+	var lowest:=1.
+	var result:=-2
+	for row in GROUP_SIZE:
+		var slot:=group*GROUP_SIZE+row-1
+		var hp:float=game.mending.health_fraction(game,slot)
+		if hp<=0. or hp>=1.:continue
+		if hp<lowest or (hp==lowest and game.heal_slot==slot):
+			lowest=hp
+			result=slot
+	return result
+
+func _can_triage()->bool:
+	return _raid and not _editing and game.profile.school==6 and game.hp>0. and not game.town and not game.run_finished and game.hud.page=="" and game.end_clock<=0. and game.rally.mode!="preview"
+
+func pick_group(group:int)->bool:
+	if not _can_triage():return false
+	var slot:=group_patient(group)
+	if slot< -1:return false
+	if slot!=game.heal_slot and not game.request_mend(slot):return false
+	refresh()
+	return true
+
+func cycle_group(forward:bool)->void:
+	if not _can_triage():return
+	var step:=1 if forward else -1
+	var current:int=floori((game.heal_slot+1)/float(GROUP_SIZE)) if game.heal_slot>=-1 else (-1 if forward else 0)
+	for i in range(1,5):
+		if pick_group(posmod(current+step*i,4)):return
+
+func _update_groups()->void:
+	var live:=_can_triage()
+	for group in 4:
+		var hit:=_group_buttons[group]
+		hit.visible=live
+		if not live:continue
+		var slot:=group_patient(group)
+		hit.disabled=slot< -1
+		hit.mouse_default_cursor_shape=Control.CURSOR_ARROW if hit.disabled else Control.CURSOR_POINTING_HAND
+		var note:="No wounded survivors" if hit.disabled else "Select "+str(game.profile.hero_name if slot==-1 else game.companions[slot].tag)+" for healing"
+		hit.accessibility_name="Group "+GROUPS[group]+"   Â·   "+note
+		hit.tooltip_text=hit.accessibility_name
+
 func draw_raid_header(party: Array) -> void:
 	var alive := int(game.hp > 0.)
-	var healers := int(game.profile.get("school",3) == 6)
+	var healers := int(game.hp>0. and game.profile.get("school",3)==6)
 	for ally in party:
-		alive += int(ally.hp > 0.)
-		healers += int(ally.role == "Mender")
+		alive+=int(ally.hp>0.)
+		healers+=int(ally.hp>0. and ally.role=="Mender")
 	inscription(body,Vector2(1,14),78.,"Raid  %d/%d" % [alive,party.size()+1],14,IVORY)
-	inscription(body,Vector2(83,14),63.,"%d healers" % healers,14,AID)
+	inscription(body,Vector2(83,14),63.,"%d healer%s" % [healers,"" if healers==1 else "s"],14,AID)
 	inscription(body,Vector2(148,14),105.,school_title+"  [%s]" % _key(KEY_T),14,school_color,HORIZONTAL_ALIGNMENT_RIGHT)
-	var group := 0
-	for numeral in ["I","II","III","IV"]:
-		var x := 1.+RAID_STEP.x*group
-		draw_line(Vector2(x,29),Vector2(x+16,29),Color("#8cb6bf72"))
-		draw_line(Vector2(x+45,29),Vector2(x+61,29),Color("#8cb6bf72"))
-		inscription(heading,Vector2(x,34),RAID_CELL.x,numeral,13,SILVER,HORIZONTAL_ALIGNMENT_CENTER)
-		group += 1
+	for group in 4:
+		var x:=1.+RAID_STEP.x*group
+		var hit:=_group_buttons[group]
+		var patient:=group_patient(group)
+		var hp:=health_percentage(game.mending.health_fraction(game,patient))
+		var pinned:bool=game.profile.school==6 and game.heal_slot>=-1 and floori((game.heal_slot+1)/float(GROUP_SIZE))==group and game.mending.health_fraction(game,game.heal_slot)>0.
+		var help:bool=hit.visible and not hit.disabled and (hit.is_hovered() or hit.has_focus())
+		var ink:=URGENT if hp>0 and hp<=25 else FALLEN if hp>0 and hp<=50 else SILVER
+		var color:=AID if pinned or help else ink
+		draw_rect(Rect2(x,19,61,18),Color("#235051") if help else Color("#102e32") if pinned else Color("#412d20") if hp>0 and hp<=25 else Color("#101d22ef"))
+		draw_line(Vector2(x,37),Vector2(x+61,37),color if pinned or help else color.darkened(.5),1.)
+		if patient< -1:
+			inscription(heading,Vector2(x,33),61.,GROUPS[group],13,color,HORIZONTAL_ALIGNMENT_CENTER)
+		else:
+			inscription(heading,Vector2(x+1,33),23.,GROUPS[group],13,color,HORIZONTAL_ALIGNMENT_CENTER)
+			inscription(body,Vector2(x+24,33),33.,"%d%%"%hp,13,ink,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func short_name(title: String) -> String:
 	if not _short_names.has(title):
@@ -381,45 +455,54 @@ func short_name(title: String) -> String:
 	return _short_names[title]
 
 func draw_raid_cell(slot: int,title: String,health: float,maximum: float,healer: bool) -> void:
-	var hit := mend_button(slot)
+	var hit:=mend_button(slot)
 	draw_set_transform(hit.position)
-	var percent := health_percentage(health/maximum)
-	var critical := percent <= 50
-	var down := percent == 0
-	var selected: bool = down and slot >= 0 and _candidate.get("slot",-1) == slot
-	var tint := AID if selected else FALLEN if critical else IVORY if slot == -1 else SILVER
-	draw_rect(Rect2(Vector2.ZERO,RAID_CELL),Color("#112b2fe8") if selected else Color("#211f1def") if critical else Color("#08151ddb"))
-	if critical or slot == -1:
-		draw_line(Vector2(0,0),Vector2(RAID_CELL.x,0),tint,1.)
-	inscription(body,Vector2(3,14),55.,short_name(title),13,IVORY if slot == -1 else tint)
-	draw_health_rail(Rect2(4,18,53,5),health,maximum,hit.incoming_amount)
+	var percent:=health_percentage(health/maximum)
+	var down:=percent==0
+	var danger:=not down and percent<=25
+	var low:=not down and percent<=50
+	var revive:bool=down and slot>=0 and _candidate.get("slot",-1)==slot
+	var edge:=AID if revive else URGENT if danger else FALLEN if low else IVORY if slot==-1 else SILVER
+	var fill:=Color("#102d32f5") if hit.selected_for_heal or revive else Color("#101317ee") if down else Color("#472b1cf7") if danger else Color("#2c2721ef") if low else Color("#0a181fee")
+	draw_rect(Rect2(Vector2.ZERO,RAID_CELL),fill)
+	if low or slot==-1 or revive:
+		draw_line(Vector2(1,1),Vector2(60,1),edge,2. if danger else 1.)
+	if hit.incoming or hit.requested:
+		draw_line(Vector2(1,2),Vector2(1,39),CURRENT if hit.incoming else QUEUED,2.)
+	inscription(body,Vector2(3,14),55.,short_name(title),13,IVORY if hit.selected_for_heal or slot==-1 else FALLEN.darkened(.18) if down else edge)
+	draw_health_rail(Rect2(4,18,53,6),health,maximum,hit.incoming_amount)
 	if down:
-		if slot < 0:
-			inscription(body,Vector2(3,37),55.,"Fallen",12,FALLEN)
+		if slot<0:inscription(body,Vector2(3,37),55.,"Fallen",12,FALLEN)
 		else:
-			var offset := ground_offset(game.companions[slot])
-			draw_needle(Vector2(51,32),screen_bearing(offset),tint)
-			inscription(body,Vector2(3,37),40.,"%.1f m" % (distance_in_tenths(offset)*.1),12,tint)
+			var offset:=ground_offset(game.companions[slot])
+			draw_needle(Vector2(51,32),screen_bearing(offset),AID if revive else FALLEN)
+			inscription(body,Vector2(3,37),40.,"%.1f m"%(distance_in_tenths(offset)*.1),12,FALLEN)
 		return
-	var status := "%d%%" % percent
+	# Keep this line quiet on healthy members. Never shift a name when
+	# health changes. Incoming aid stays visible even with a request queued.
+	var status:="%d%%"%percent if percent<100 else "You" if slot==-1 else ""
 	if hit.requested:
-		status = "Next"
-		tint = QUEUED
+		status="Next"
+		edge=QUEUED
 	elif hit.incoming:
-		status = "+%d" % ceili(hit.incoming_amount)
-		tint = CURRENT
-	inscription(body,Vector2(3,37),34.,status,12,tint)
+		status="+%d"%ceili(hit.incoming_amount)
+		edge=CURRENT
+	if not status.is_empty():inscription(body,Vector2(3,36),34.,status,13 if low else 12,edge)
 	if healer:
 		draw_line(Vector2(38,28),Vector2(38,36),AID,2.)
 		draw_line(Vector2(34,32),Vector2(42,32),AID,2.)
-	if hit.casting_progress >= 0.:
+	if hit.casting_progress>=0.:
 		draw_line(Vector2(3,25),Vector2(3.+55.*hit.casting_progress,25),CURRENT,1.)
 	if is_gaze_exposed(slot) or is_whiteout_exposed(slot):
 		draw_set_transform(hit.position+Vector2(52,32)-GAZE_BADGE_CENTER*.78,0.,Vector2(.78,.78))
-		if is_gaze_exposed(slot): draw_gaze_badge()
-		else: draw_whiteout_badge()
-	elif critical:
-		draw_polyline(PackedVector2Array([Vector2(49,28),Vector2(53,32),Vector2(49,36)]),FALLEN,1.4,true)
+		if is_gaze_exposed(slot):draw_gaze_badge()
+		else:draw_whiteout_badge()
+	elif danger:
+		draw_colored_polygon(PackedVector2Array([Vector2(51,25),Vector2(57,31),Vector2(51,37),Vector2(45,31)]),URGENT)
+		draw_line(Vector2(51,27.5),Vector2(51,32),INK,2.)
+		draw_circle(Vector2(51,34),1.,INK)
+	elif low:
+		draw_polyline(PackedVector2Array([Vector2(48,31),Vector2(51,34),Vector2(54,31)]),FALLEN,1.4,true)
 
 static func health_percentage(fraction: float) -> int:
 	if fraction <= 0.: return 0
@@ -645,19 +728,21 @@ class MendPortrait extends BaseButton:
 		if not direct_spell.is_empty():
 			state = "Healing target" if selected else "Select healing target" if available else "Fallen" if health <= 0. else "Unavailable"
 			description = direct_spell + "  [2]"
-			if not blocker.is_empty() and health > 0.: description += "  ·  " + blocker
+			if not blocker.is_empty() and health > 0.: description += "  Â·  " + blocker
 			instruction = ""
 			if available:
 				instruction = "Press 2 to heal. Click again for Auto." if selected else "Click the ally or portrait, then press 2 to heal."
 		if raid or not direct_spell.is_empty():
-			description = "%s  ·  %s / %s health\n%s" % [role,points(health),points(maximum),description]
+			description = "%s  Â·  %s / %s health\n%s" % [role,points(health),points(maximum),description]
 		if not casting_to.is_empty(): description += " Casting on " + casting_to + "."
 		if not instruction.is_empty(): description += (" " if direct_spell.is_empty() else "\n") + instruction
-		if whiteout_exposed: description += "\nWhiteout · Outside shelter"
-		if gaze: description += "\nPearl Gaze · Exposed"
+		if whiteout_exposed: description += "\nWhiteout Â· Outside shelter"
+		if gaze: description += "\nPearl Gaze Â· Exposed"
 		details = {"title":who, "binding":"LMB", "ready":available or underway, "state":state, "description":description}
-		accessibility_name = "Silver Current for " + who if direct_spell.is_empty() else state + "   ·   " + who + "   ·   " + direct_spell
+		accessibility_name = "Silver Current for " + who if direct_spell.is_empty() else state + "   Â·   " + who + "   Â·   " + direct_spell
 		accessibility_description = role + ". " + points(health) + " of " + points(maximum) + " health. " + state + ". " + description
+		if raid and health>0. and health<=maximum*.25:
+			accessibility_description="Critical. "+accessibility_description
 		tooltip_text = accessibility_name + "\n" + accessibility_description
 		queue_redraw()
 
@@ -669,6 +754,7 @@ class MendPortrait extends BaseButton:
 			var tint := Color("#73f7d6")
 			draw_rect(edge,Color("#051a20"),false,3.)
 			draw_rect(edge,tint,false,1.8,true)
+			if size.x<100.:return
 			var x := size.x*.5
 			draw_colored_polygon(PackedVector2Array([Vector2(x-6,1),Vector2(x+6,1),Vector2(x,6)]),Color("#09252b"))
 			draw_colored_polygon(PackedVector2Array([Vector2(x-4,1),Vector2(x+4,1),Vector2(x,4.5)]),Color("#fff0b8"))

@@ -1,10 +1,14 @@
-# Stillwater 7.0.7 · Leviathan Rising
+# Stillwater 7.0.11 · Leviathan Rising
 
 World of Wizard Gang is an offline Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
 
 ## The two veils
 
 Open **T** and press **F7** for **Shinigami** or **F8** for **Ninja**. Both also appear in the arena lobby. Bind souls with Pale Edge or Funeral Toll, then release them with Reaping Arc to recover health. Last Crossing hits harder against enemies below 35% health. As a Ninja, set Smoke Seal, dash, then cast Silk Guillotine or Night Parade within three seconds. Only the first successful finisher consumes Afterimage. Both styles use five instant spells and share equipment with their parent schools.
+
+## The four watches
+
+Each raid column shows the lowest remaining health of a living member. The amber diamond signals 25% health or less. As a healer, click the Roman numeral to select that ally or use **L2 / LT + D-pad Up or Down** to cycle between injured groups. Use spell 2 to heal, or click the selected portrait for Auto. You keep your enemy target.
 
 ## Reading a fight
 
@@ -22,7 +26,7 @@ Open `native/project.godot` with Godot 4.7.2 and press F5. For a Windows build, 
 ./native/Build-Windows.ps1 -Godot "C:/path/to/Godot_v4.7.2-stable_win64_console.exe"
 ```
 
-Launch `Leviathan/Stillwater-7.0.7.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
+Launch `Leviathan/Stillwater-7.0.11.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
 
 [English controls](Leviathan/PLAY.txt) · [Guide en français](Leviathan/LIRE-MOI.txt)
 

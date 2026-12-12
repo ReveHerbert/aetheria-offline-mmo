@@ -1,10 +1,25 @@
-STILLWATER 7.0.7    /    LEVIATHAN RISING
+STILLWATER 7.0.11    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.7.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.11.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
+
+LE GUET DES QUATRE GROUPES
+
+En raid à vingt, le pourcentage à côté du chiffre romain indique la vie
+du membre debout le plus blessé de cette colonne. À 25 % ou moins, un
+losange ambré signale le danger. Les barres pleines gardent leur nom.
+
+En soigneur, clique sur le chiffre pour choisir ce membre, puis sur le
+sort 2 pour le soigner. L2 / LT + Haut ou Bas passe d'un groupe blessé
+à l'autre. Le cadre turquoise indique ta cible. Cliquer sur son portrait
+rétablit Auto. Ces choix préservent ta cible ennemie.
+
+Au-dessus des sorts d'expédition, surveille les marques à portée, le temps
+restant et la charge ultime. En Arcane, la fenêtre de tir tient compte du
+trajet de l'étoile. Les soins indiquent la cible et les effets en cours.
 
 4K UHD
 

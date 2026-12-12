@@ -9,9 +9,13 @@ var _device:=-1
 var _left:=Vector2.ZERO
 var _right:=Vector2.ZERO
 const TRIGGER_REST:=.10
+# Use a fresh press after changing context. Flight stores curved pressure.
+const GROUP_PRESS:=.55
+const GROUP_THRESHOLD:=GROUP_PRESS*(.5+.5*GROUP_PRESS)
 const AXIS_EPSILON:=.00001
 var _triggers:=Vector2.ZERO
 var _block_flight:=false
+var _triage:=false
 var _dead:=DEFAULT*.01
 var _block_left:=false
 var _block_right:=false
@@ -68,6 +72,7 @@ func recalibrate(value:int)->void:
 	suspend()
 
 func suspend()->void:
+	_triage=false
 	hold_flight()
 	repeating=false
 	_end_revive()
@@ -122,7 +127,15 @@ func _motion(g,event:InputEventJoypadMotion)->bool:
 	if trigger:
 		var travel:=clampf((value-TRIGGER_REST)/(1.-TRIGGER_REST),0.,1.)
 		var pressure:=travel*(.5+.5*travel) if travel>AXIS_EPSILON else 0.
-		if event.axis==JOY_AXIS_TRIGGER_LEFT:_triggers.x=pressure
+		if event.axis==JOY_AXIS_TRIGGER_LEFT:
+			var ready:bool=fighting(g) and g.arena.state=="" and g.profile.school==6 and g.companions.size()==19
+			if not ready or travel<.25:_triage=false
+			elif travel>GROUP_PRESS and _triggers.x<=GROUP_THRESHOLD:_triage=true
+			_triggers.x=pressure
+			if _triage:
+				hold_flight()
+				using_pad=true
+				return true
 		else:_triggers.y=pressure
 		if _triggers==Vector2.ZERO:_block_flight=false
 		if not active(g) or not g.riding or g.hud.harbor_dock.pad_item or g.mount_motion.key_held():
@@ -240,6 +253,9 @@ func _battle_button(g,button:int)->void:
 			g.cycle_target(1 if button==JOY_BUTTON_DPAD_RIGHT else -1)
 		JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN:
 			if g.profile.school==g.schools.HEALER:
+				if _triage and g.companions.size()==19:
+					g.hud.fight_hud.party_frames.cycle_group(button==JOY_BUTTON_DPAD_DOWN)
+					return
 				var next:=ally_index(g.companions,g.companions.size(),g.heal_slot,button==JOY_BUTTON_DPAD_DOWN,true)
 				g.request_mend(g.heal_slot if next==-2 else next)
 			elif button==JOY_BUTTON_DPAD_DOWN:
