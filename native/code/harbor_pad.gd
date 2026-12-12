@@ -28,6 +28,12 @@ const SONY:=["Cross","O","Tri","L1","R1","Sq","L3"]
 func bindings()->Array:
 	return SONY if _sony else XBOX
 
+const MENU_SONY:=["Cross","Circle","Triangle","Square","Options"]
+const MENU_XBOX:=["A","B","Y","X","Start"]
+
+func menu_keys()->Array:
+	return MENU_SONY if _sony else MENU_XBOX
+
 func flight_keys()->Array:
 	return ["R2","L2","Tri"] if _sony else ["RT","LT","Y"]
 
@@ -105,7 +111,7 @@ func _motion(g,event:InputEventJoypadMotion)->bool:
 	if _device!=event.device:
 		if trigger and value<=TRIGGER_REST+AXIS_EPSILON:return false
 		if not _held.is_empty() or (_triggers!=Vector2.ZERO and not _block_flight) or _left.length()>_dead or _right.length()>_dead:
-			return g.hud.page=="finder" or g.hud.harbor_dock.pad_item!=null
+			return g.hud.page in ["finder","pause","layout"] or g.hud.harbor_dock.pad_item!=null
 		_left=Vector2.ZERO
 		_right=Vector2.ZERO
 		_triggers=Vector2.ZERO
@@ -133,6 +139,9 @@ func _motion(g,event:InputEventJoypadMotion)->bool:
 		JOY_AXIS_RIGHT_Y:_right.y=value
 	if (not active(g) and not fighting(g)) or g.hud.harbor_dock.pad_item:
 		suspend()
+		if g.hud.page in ["pause","layout"]:
+			if _focused and absf(value)>.5:using_pad=true
+			return true
 		return g.hud.page=="finder" or g.hud.harbor_dock.pad_item!=null
 	if absf(value)>_dead:using_pad=true
 	if _left.length()<=_dead:_block_left=false
@@ -153,7 +162,7 @@ func handle(g,event:InputEvent)->bool:
 	if event.device!=_device:
 		var dead:float=g.profile.stick_zone*.01
 		if not _held.is_empty() or (_triggers!=Vector2.ZERO and not _block_flight) or _left.length()>dead or _right.length()>dead:
-			return g.hud.page=="finder" or g.hud.harbor_dock.pad_item!=null
+			return g.hud.page in ["finder","pause","layout"] or g.hud.harbor_dock.pad_item!=null
 		connection(_device,false)
 		_use_device(event.device)
 	if _held.has(button):return true
@@ -162,9 +171,19 @@ func handle(g,event:InputEvent)->bool:
 		_held[button]=true
 		g.arena.pad_button(button)
 		return true
-	if button==JOY_BUTTON_START and g.hud.page=="pause":
+	if g.hud.page=="pause":
 		_held[button]=true
-		g.hud.close()
+		var menu=g.hud.modal.find_child("PauseMenu",true,false)
+		if menu:menu.pad_button_pressed(button)
+		return true
+	if g.hud.page=="layout":
+		_held[button]=true
+		g.hud.layout_editor.pad_button(button,_held.has(JOY_BUTTON_X))
+		return true
+	if g.hud.page=="settings" and button==JOY_BUTTON_B:
+		_held[button]=true
+		g.hud.open("pause")
+		g.hud.modal.find_child("GraphicsSettings",true,false).grab_focus()
 		return true
 	if g.hud.page=="finder":
 		var book=g.hud.modal.find_child("ExpeditionJournal",true,false)
@@ -192,6 +211,8 @@ func handle(g,event:InputEvent)->bool:
 			if not _deck.visible:g.hud.refresh(0.)
 			suspend()
 			_deck.begin_pad()
+		JOY_BUTTON_DPAD_LEFT:
+			g.hud.open("portals")
 		JOY_BUTTON_A:
 			if g.gates.action(g).is_empty():return false
 			suspend()

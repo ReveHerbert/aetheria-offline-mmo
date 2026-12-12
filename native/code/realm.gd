@@ -709,7 +709,7 @@ func city():
 		hud.flight_tip(true)
 	else:
 		var travel:="Move with the keyboard" if world.mmo else "Left-click to move"
-		hud.toast(travel+"   ·   Space dashes, then jumps during cooldown   ·   %s for portals"%key_label(KEY_P),7.)
+		hud.welcome(travel+"   ·   Space dashes, then jumps during cooldown   ·   %s for portals"%key_label(KEY_P))
 
 func visit_college(lake:=false) -> void:
 	if not town or hud.page!="" or not is_instance_valid(player):return

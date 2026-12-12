@@ -37,6 +37,12 @@ permet de monter en selle, d'atterrir ou de descendre de monture.
 Appuie sur Options ou Start pour ouvrir la pause. Stick dead zone
 permet de choisir 12, 18, 24 ou 30 %. Augmente ce réglage si un stick
 dérive. Relâche les sticks après une pause.
+En pause, Haut et Bas changent de ligne. Croix / A valide. Pour quitter
+le groupe ou le jeu, confirme avec un second appui ou annule avec Rond / B.
+Dans Edit HUD Layout, sélectionne un cadre avec L1 / R1 ou LB / RB.
+Déplace-le avec la croix directionnelle, en maintenant Carré / X pour
+avancer de 10 pixels. Croix / A applique, Rond / B annule. En exploration,
+Gauche sur la croix directionnelle ouvre les portails.
 
 Au collège, Haut sur la croix directionnelle ou Select ouvre les
 commandes. Navigue avec la croix, choisis avec Croix / A et reviens

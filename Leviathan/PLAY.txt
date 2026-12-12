@@ -34,6 +34,11 @@ dash recharges. Triangle / Y mounts, lands or dismounts.
 Open Pause with Start or Options. Select Stick dead zone to cycle
 through 12%, 18%, 24% and 30%. Increase it if either stick drifts.
 Let the sticks return to centre after a pause.
+In Pause, move with Up / Down and press Cross / A to choose. Confirm
+a departure or quit with a second press, or cancel with Circle / B.
+In Edit HUD Layout, L1 / R1 or LB / RB selects a frame. Move it with
+the D-pad, holding Square / X for steps of 10 pixels. Cross / A applies
+and Circle / B discards. While exploring, D-pad Left opens Portals.
 
 In the hub, press D-pad Up or Select to bring up Commands. Navigate
 with the D-pad, choose with Cross / A and go back with Circle / B.

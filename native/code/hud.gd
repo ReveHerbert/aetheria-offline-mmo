@@ -24,6 +24,7 @@ var gold=Enamel.LIGHT
 var notice_clock=0.
 var _flight_tip:=false
 var _flight_intro:=false
+var _on_foot_tip:=""
 var _flight_control:=""
 var page=""
 var category=0
@@ -102,7 +103,12 @@ func refresh_spell_tip(dt:float):
 	if top<6.:top=key_rect.end.y+9.
 	var corner:=Vector2(key_rect.get_center().x-card_size.x*.5,top)
 	spell_tip.position=corner.clamp(Vector2(6.,6.),(base.size-card_size-Vector2(6.,6.)).max(Vector2(6.,6.))).round()
+func welcome(text:String):
+	toast(text,7.)
+	_on_foot_tip=text
+
 func flight_tip(intro:=false):
+	_on_foot_tip=""
 	_flight_intro=intro
 	_flight_tip=true
 	_flight_control=""
@@ -127,6 +133,7 @@ func _refresh_flight_tip():
 	position_notice()
 
 func toast(text:String,seconds=3.0):
+	_on_foot_tip=""
 	_flight_tip=false
 	notice_label.text=text;notice_clock=seconds;notice_label.visible=page==""
 	position_notice()
@@ -157,6 +164,14 @@ func set_combat_scale(index:int):
 
 func refresh(dt):
 	notice_clock-=dt
+	if not _on_foot_tip.is_empty() and notice_clock>0.:
+		var caption:=_on_foot_tip
+		if game.harbor_pad.using_pad:
+			var pad_keys:Array=game.harbor_pad.menu_keys()
+			caption="%s   Dash / jump    ·    %s   Mount    ·    D-pad left   Portals    ·    D-pad up   Commands"%[pad_keys[3],pad_keys[2]]
+		if caption!=notice_label.text:
+			notice_label.text=caption
+			position_notice()
 	if _flight_tip and notice_clock>0.:_refresh_flight_tip()
 	if notice_clock<=0:
 		_flight_tip=false
@@ -308,6 +323,8 @@ func open(which:String):
 			var graphics_menu = load("res://code/graphics_menu.gd").new()
 			content.add_child(graphics_menu)
 			graphics_menu.setup(self)
+			if game.get("harbor_pad")!=null and game.harbor_pad.using_pad:
+				graphics_menu.presets[0].grab_focus()
 		"result":
 			var debrief = load("res://code/expedition_result.gd").new()
 			content.add_child(debrief)

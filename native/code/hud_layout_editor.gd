@@ -29,6 +29,9 @@ var _dock := Button.new()
 var _chart := Control.new()
 var _position_label: Label
 var _hint: Label
+var _select_help:Label
+var _failed:=false
+var _input_mode:=""
 var _choices := {}
 var _tabs := {}
 
@@ -47,6 +50,7 @@ func setup(hud, combat, saved: Dictionary, on_apply: Callable, on_cancel: Callab
 	_combat.resized.connect(_refresh)
 	_fit()
 	select_region("party")
+	_device_hints()
 
 func _metal(bg: Color, edge: Color, inset: float) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -153,7 +157,7 @@ func _build_panel() -> void:
 		_choices[id] = choice
 	_rule(body)
 	_hint = _caption(body, "Drag a frame or move it with the arrow keys.", 15)
-	_caption(body, "Tab selects   ·   Shift + arrows move 10 px", 14, false, PEWTER)
+	_select_help=_caption(body, "Tab selects   ·   Shift + arrows move 10 px", 14, false, PEWTER)
 	var reset := _button(Button.new(), "RestoreDefaults", "Restore defaults", restore_defaults)
 	reset.tooltip_text = "Restore the original frame positions (Delete)"
 	body.add_child(reset)
@@ -171,6 +175,7 @@ func _switch_dock() -> void:
 	_fit()
 
 func _fit() -> void:
+	if not is_inside_tree():return
 	var extent := _panel.get_combined_minimum_size().ceil()
 	_panel.size = extent
 	_panel.position = Vector2(maxf(size.x - extent.x - 18., 0.) if _dock_right else 18., maxf((size.y - extent.y) * .5, 0.)).round()
@@ -222,7 +227,9 @@ func apply_layout() -> void:
 	var saved = _on_apply.call(draft.duplicate(true))
 	if saved is bool and not saved:
 		_finished = false
-		_hint.text = "Save failed. Press Enter to retry."
+		_failed=true
+		_input_mode=""
+		_device_hints()
 		_hint.add_theme_color_override("font_color", Color("#ffda92"))
 
 func cancel_layout() -> void:
@@ -446,3 +453,34 @@ func _draw_tab(id: String, tag: Rect2) -> void:
 		var tick := tag.position + Vector2(7.5 + 2.8*i, 7.)
 		draw_line(tick, tick + Vector2(0., 7.), tint, 1.)
 	draw_string(_hud.words, tag.position + Vector2(21., 15.), CAPTIONS[id], HORIZONTAL_ALIGNMENT_LEFT, tag.size.x - 24., 15, BONE if active else PEWTER)
+
+func _process(_dt):
+	if is_visible_in_tree() and not _finished:_device_hints()
+
+func _device_hints():
+	var pad=_hud.game.get("harbor_pad")
+	var mode:String=pad.menu_keys()[0] if pad and pad.using_pad else "keyboard"
+	if mode==_input_mode:return
+	_input_mode=mode
+	_fit.call_deferred()
+	if mode=="keyboard":
+		_hint.text="Save failed. Press Enter to retry." if _failed else "Drag a frame or move it with the arrow keys."
+		_select_help.text="Tab selects   ·   Shift + arrows move 10 px"
+	else:
+		var labels:Array=pad.menu_keys()
+		var keys:Array=pad.bindings()
+		_hint.text="Save failed. Press %s to retry."%mode if _failed else "%s / %s   Frame    ·    D-pad   Move"%[keys[3],keys[4]]
+		_select_help.text="%s   Apply    %s   Back    Hold %s   ×10"%[mode,labels[1],labels[3]]
+
+func pad_button(code:int,fast:bool):
+	if _finished:return
+	_device_hints()
+	var directions:={JOY_BUTTON_DPAD_LEFT:Vector2.LEFT,JOY_BUTTON_DPAD_RIGHT:Vector2.RIGHT,
+		JOY_BUTTON_DPAD_UP:Vector2.UP,JOY_BUTTON_DPAD_DOWN:Vector2.DOWN}
+	if directions.has(code):
+		nudge(directions[code]*(10. if fast else 1.))
+	elif code==JOY_BUTTON_B:cancel_layout()
+	elif code==JOY_BUTTON_A:apply_layout()
+	elif code in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
+		var step:=1 if code==JOY_BUTTON_RIGHT_SHOULDER else -1
+		select_region(REGIONS[posmod(REGIONS.find(selected)+step,REGIONS.size())])

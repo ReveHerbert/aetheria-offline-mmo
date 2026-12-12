@@ -39,6 +39,11 @@ var pad_item:BaseButton
 var _return_item:BaseButton
 var opening_from_pad:=false
 var _pad_hint:=false
+var _face:=""
+
+var _travel_pad:=false
+var _back:=""
+var _dash:=""
 var _hold:=0.
 var _fade:=0.
 var _practice:=0.
@@ -142,8 +147,8 @@ func _lettering(button:Button,align:HorizontalAlignment)->void:
 		button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 
 func _command_hint()->void:
-	if pad_item:commands.text="Circle / B    ·    Back"
-	elif pinned:commands.text="Tab    ·    Close"
+	if pad_item:commands.text=_back+"    ·    Back"
+	elif pinned and not _pad_hint:commands.text="Tab    ·    Close"
 	else:commands.text="D-pad up    ·    Menu" if _pad_hint else "Tab    ·    Commands"
 
 func toggle_commands()->void:
@@ -246,15 +251,8 @@ func _present(amount:float)->void:
 # Follow the actual viewport event. Desktop coordinates differ from the
 # canvas with letterboxing or display scaling. Never consume a world drag.
 func _input(event:InputEvent)->void:
-	if is_visible_in_tree():
-		if (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
-			if pad_item:finish_pad(false)
-			if _pad_hint:
-				_pad_hint=false
-				_command_hint()
-		elif not _pad_hint and (event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value)>.45)):
-			_pad_hint=true
-			_command_hint()
+	if is_visible_in_tree() and pad_item and (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
+		finish_pad(false)
 	if not event is InputEventMouse:return
 	_dragging=(event.button_mask&(MOUSE_BUTTON_MASK_LEFT|MOUSE_BUTTON_MASK_RIGHT))!=0
 	if not is_visible_in_tree() or Input.mouse_mode!=Input.MOUSE_MODE_VISIBLE:
@@ -293,6 +291,7 @@ class HubKey extends BaseButton:
 	var font:Font
 	var number:int
 	var remaining:=0
+	var controller:=false
 
 	func _ready()->void:
 		mouse_entered.connect(queue_redraw)
@@ -310,8 +309,8 @@ class HubKey extends BaseButton:
 			draw_rect(face,Color("#051121ab"))
 			draw_string_outline(font,Vector2(0,25),"%.1f"%(remaining*.1),HORIZONTAL_ALIGNMENT_CENTER,43.,16,3,INK)
 			draw_string(font,Vector2(0,25),"%.1f"%(remaining*.1),HORIZONTAL_ALIGNMENT_CENTER,43.,16,PAPER)
-		draw_string_outline(font,Vector2(4,39),str(number),HORIZONTAL_ALIGNMENT_LEFT,15.,14,4,INK)
-		draw_string(font,Vector2(4,39),str(number),HORIZONTAL_ALIGNMENT_LEFT,15.,14,PAPER)
+		if not controller:draw_string_outline(font,Vector2(4,39),str(number),HORIZONTAL_ALIGNMENT_LEFT,15.,14,4,INK)
+		if not controller:draw_string(font,Vector2(4,39),str(number),HORIZONTAL_ALIGNMENT_LEFT,15.,14,PAPER)
 		if has_focus():draw_style_box(get_theme_stylebox("focus"),Rect2(Vector2.ZERO,size))
 
 func _shortcuts() -> void:
@@ -340,6 +339,7 @@ func _shortcuts() -> void:
 		var link:=Button.new()
 		link.name=entry[0]
 		link.text=entry[1]
+		link.set_meta("shortcut",entry[1])
 		link.tooltip_text=entry[2]
 		link.add_theme_font_override("font",body)
 		link.add_theme_font_size_override("font_size",16)
@@ -367,8 +367,30 @@ func _fit_links()->void:
 
 func _sync_quick_keys() -> void:
 	var shoulder:bool=game.world.mmo
-	if displayed_mmo==int(shoulder):return
+	var pad=game.get("harbor_pad")
+	var face:String=pad.menu_keys()[0] if pad and pad.using_pad else ""
+	if displayed_mmo==int(shoulder) and face==_face:return
+	_face=face
+	_pad_hint=not face.is_empty()
+
+	_back=pad.menu_keys()[1] if _pad_hint else ""
+	_dash=pad.menu_keys()[3] if _pad_hint else "Space"
+	_command_hint()
+	for item in items:
+		item.controller=_pad_hint
+		item.queue_redraw()
+	for key in spell_keys:
+		key.controller=_pad_hint
+		key.queue_redraw()
+	for link in $QuickPlay.get_children():
+		var caption:String=link.get_meta("shortcut")
+		link.text=caption.get_slice("    ",0) if _pad_hint else caption
+		link.add_theme_font_size_override("font_size",18 if _pad_hint else 16)
+	portals.text="Portals" if pad_item else "Portals    ·    "+("D-pad left" if _pad_hint else game.key_label(KEY_P))
 	displayed_mmo=int(shoulder)
+	if _pad_hint:
+		queue_redraw()
+		return
 	var prefix:="Shift+" if shoulder else ""
 	$QuickPlay/QuickDungeon.text="Dungeon    "+prefix+game.key_label(KEY_Q)
 	$QuickPlay/QuickRaid.text="Raid    "+prefix+game.key_label(KEY_E)
@@ -395,8 +417,11 @@ func refresh(dt:=0.):
 		district=location
 		queue_redraw()
 	var action:String=game.gates.action(game)
+	if _travel_pad!=(pad_item!=null):
+		_travel_pad=pad_item!=null
+		portals.text="Portals" if _travel_pad else "Portals    ·    "+("D-pad left" if _pad_hint else game.key_label(KEY_P))
 	station.visible=not action.is_empty()
-	if station.visible:station.text=action+"    ·    "+game.key_label(KEY_F)
+	if station.visible:station.text=action if pad_item else action+"    ·    "+(_face if _pad_hint else game.key_label(KEY_F))
 	if _return_item:
 		var previous:=_return_item
 		_return_item=null
@@ -405,7 +430,7 @@ func refresh(dt:=0.):
 	if pad_item and not pad_item.is_visible_in_tree():_focus_pad(items[0])
 	portals.disabled=game.gates.pending>=0
 	var link:Button=$QuickPlay/College
-	link.text=("Quay    " if location in [0,2] else "College    ")+game.key_label(KEY_L)
+	link.text=("Quay" if location in [0,2] else "College")+("" if _pad_hint else "    "+game.key_label(KEY_L))
 	_explore(dt)
 	var look = int(game.profile.look)
 	var mount = int(game.profile.mount)
@@ -480,9 +505,9 @@ func _draw():
 		var px:=16
 		while px>12 and body.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>room:px-=1
 		inscription(body,Vector2(25.,88.),room,title,px,PAPER)
-		inscription(body,Vector2(25.,108.),room,"Level 80    ·    %d seasonal XP    ·    %s   Schools"%[displayed_xp,game.key_label(KEY_T)],15,HIGHLIGHT)
+		inscription(body,Vector2(25.,108.),room,"Level 80    ·    %d seasonal XP"%displayed_xp+("" if _pad_hint else "    ·    %s   Schools"%game.key_label(KEY_T)),15,HIGHLIGHT)
 		var line:=128. if game.gates.timeless() else 182.
-		var move:=_flight_hint if not _flight_hint.is_empty() else FLIGHT_KEYS if _recharge<0 else "Space  ·  Dash" if _recharge==0 else "Space  ·  Jump    /    Dash in %.1f s"%(_recharge*.1)
+		var move:=_flight_hint if not _flight_hint.is_empty() else FLIGHT_KEYS if _recharge<0 else _dash+"  ·  Dash" if _recharge==0 else "%s  ·  Jump    /    Dash in %.1f s"%[_dash,_recharge*.1]
 		inscription(body,Vector2(25,line),287.,move,15,PAPER)
 		if _recharge<0:inscription(body,Vector2(25,line+20.),287.,"Squeeze gently to trim altitude" if not _flight_hint.is_empty() else DIVE_HINT,15,PAPER)
 		inscription(body,Vector2(25,line+(42. if _recharge<0 else 21.)),330.,_place[1],15,MUTED)
@@ -495,8 +520,9 @@ func _draw():
 		draw_line(Vector2(center-w+18.,y+3.),Vector2(center+w-18.,y+3.),Color(EDGE,.26*_last_alpha),1.,true)
 		for p in [center-w,center+w]:Enamel.gem(self,Vector2(p,y),4.5,HIGHLIGHT)
 		if pad_item:
-			inscription(body,Vector2(center-dock_width*.5,size.y-116.),dock_width,"D-pad    Navigate       ·       Cross / A    Choose       ·       Circle / B    Back",16,HIGHLIGHT,HORIZONTAL_ALIGNMENT_CENTER)
-		elif displayed_mmo==1 and _last_alpha>.2:
+			var verb:="Cast "+pad_item.accessibility_name if pad_item in spell_keys else "Choose"
+			inscription(body,Vector2(center-dock_width*.5,size.y-116.),dock_width,"D-pad    Navigate       ·       %s    %s       ·       %s    Back"%[_face,verb,_back],18,HIGHLIGHT,HORIZONTAL_ALIGNMENT_CENTER)
+		elif not _pad_hint and displayed_mmo==1 and _last_alpha>.2:
 			inscription(body,Vector2(center-dock_width*.5,size.y-116.),dock_width,MMO_HINT,16,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		var p:=Vector2(center,size.y-17.)
@@ -509,6 +535,7 @@ class DockAction extends BaseButton:
 	const TITLE_INSETS = 44.
 	var title: String
 	var binding: String
+	var controller:=false
 	var heading: Font
 	var body: Font
 
@@ -525,12 +552,14 @@ class DockAction extends BaseButton:
 			var rim:=get_theme_stylebox("focus")
 			draw_style_box(rim,Rect2(Vector2.ZERO,size))
 		var span:=heading.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,TITLE_SIZE).x
-		var x:=roundf((w-span-32.)*.5)
+		var space:=0. if controller else 31.
+		var x:=roundf((w-span-space)*.5)
 		var pen:=Enamel.FOAM if active else HIGHLIGHT
 		if active:
 			draw_line(Vector2(6,43),Vector2(w-6,43),pen,1.4,true)
-		draw_string_outline(heading,Vector2(x+31,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-31.,TITLE_SIZE,3,INK)
-		draw_string(heading,Vector2(x+31,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-31.,TITLE_SIZE,pen if active else PAPER)
+		draw_string_outline(heading,Vector2(x+space,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-space,TITLE_SIZE,3,INK)
+		draw_string(heading,Vector2(x+space,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-space,TITLE_SIZE,pen if active else PAPER)
+		if controller:return
 		var key:=Rect2(x,12,21,21)
 		draw_rect(key,Color("#090f15b9"))
 		draw_rect(key,pen,false,1.,true)

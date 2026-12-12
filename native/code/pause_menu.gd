@@ -19,6 +19,17 @@ var pad_button:Button
 var quick_keys:Dictionary = {}
 var travel_keys:Label
 var mmo_hints:Array[Label] = []
+var _keys:GridContainer
+var _tonic
+var _chart:VBoxContainer
+var _rows:Array[Label]=[]
+var _spell_keys:Array[Label]=[]
+var _casts:Array[Label]=[]
+var _footer:Label
+var _resume:Label
+var _layout:Label
+var _control_style:=-1
+var _confirm:Button
 
 func setup(owner_hud) -> void:
 	hud = owner_hud
@@ -72,6 +83,8 @@ func setup(owner_hud) -> void:
 	var tonic := preload("res://code/tonic_binding.gd").new()
 	bindings.add_child(tonic)
 	tonic.setup(hud)
+	_tonic=tonic
+	_controller_chart(bindings)
 	actions.append(tonic.bind_button)
 	actions.append(tonic.reset)
 	for i in actions.size():
@@ -82,6 +95,7 @@ func setup(owner_hud) -> void:
 		actions[i].focus_neighbor_bottom = after
 		actions[i].focus_next = after
 	actions[0].grab_focus()
+	_refresh_style()
 
 func _show_view()->void:
 	var shoulder:bool=game.world.mmo
@@ -102,6 +116,7 @@ func _sync_movement_keys() -> void:
 
 func _toggle_camera()->void:
 	game.set_camera_view(not game.world.mmo)
+	_control_style=-1
 	_show_view()
 
 func _wave_save_note() -> String:
@@ -296,6 +311,8 @@ func action(parent: VBoxContainer, id: String, caption: String, callback: Callab
 		shortcut.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		shortcut.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		button.add_child(shortcut)
+		if id=="ResumeGame":_resume=shortcut
+		elif id=="EditCombatLayout":_layout=shortcut
 		shortcut.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		shortcut.offset_right = -12.
 	parent.add_child(button)
@@ -349,8 +366,14 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		key.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		image.add_child(key)
+		_spell_keys.append(key)
 		key.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		key.offset_right = -2.
+		var cast:Label=hud.label("",16,false,Enamel.LIGHT)
+		cast.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		slot.add_child(cast)
+		_casts.append(cast)
+		cast.hide()
 		var spell: Label = hud.label(game.schools.book(game.profile.school)[i].title,15,false,IVORY)
 		spell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		slot.add_child(spell)
@@ -362,6 +385,7 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 	grid.add_theme_constant_override("h_separation",10)
 	grid.add_theme_constant_override("v_separation",1 if game.town and game.riding else 2)
 	parent.add_child(grid)
+	_keys=grid
 	var controls := [["","Move"],["RMB","Interact" if game.town else "Auto-attack"]]
 	if game.town:
 		controls.append_array([[game.key_label(KEY_J),"Instances"],[game.key_label(KEY_T),"Change school"],
@@ -380,15 +404,6 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 		controls.append_array([["Space","Dash"],["On cooldown","Space to jump"]])
 	if game.town:
 		controls.append_array([[game.key_label(KEY_X),"Smoke Churchwarden"],[game.key_label(KEY_B),"Stables"]])
-	var controller:bool=(not game.town or game.riding) and game.get("harbor_pad")!=null and game.harbor_pad.using_pad
-	if controller and game.town:
-		var keys:Array=game.harbor_pad.flight_keys()
-		controls=[["Left stick","Steer"],["Right stick","Look / zoom"],[keys[0],"Climb"],[keys[1],"Descend / dive"],
-			["Release","Hold altitude"],[keys[2],"Land / dismount"],["D-pad up","Commands"],[game.harbor_pad.bindings()[0],"Interact"],["R3","Reset camera"],["Start","Resume"]]
-	elif controller:
-		var labels:Array=game.harbor_pad.bindings()
-		controls=[["Left stick","Walk"],["Right stick","Look / zoom"],["D-pad L / R","Cycle enemy"],["D-pad U / D","Heal target" if game.profile.school==6 else "Focus / Mend"],
-			["Hold "+labels[0],"Repeat spell"],[labels[5],"Dash / jump"],[labels[6],"Crimson Tonic"],["Hold Select","Revive ally"],["R3","Reset camera"],["Start","Resume"]]
 	for pair in controls:
 		var key:Label=hud.label(pair[0],15,false,SILVER)
 		if pair[1]=="Move":travel_keys=key
@@ -397,10 +412,130 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 		var meaning: Label = hud.label(pair[1],16,false,PEWTER)
 		meaning.size_flags_horizontal = SIZE_EXPAND_FILL
 		grid.add_child(meaning)
-	if controller:return
+
 	# Strafe uses logical letters on both AZERTY and QWERTY.
 	for pair in [["A / E","Strafe"],["Drag LMB","Rotate camera"],["Wheel","Zoom"],["Double RMB","Recenter camera"]]:
 		mmo_hints.append(hud.label(pair[0],15,false,SILVER))
 		mmo_hints.append(hud.label(pair[1],16,false,PEWTER))
 	for hint in mmo_hints:grid.add_child(hint)
 	_sync_movement_keys()
+
+# Keep the focus owners in place. Changing device only changes the reference
+# chart, including when a controller reconnects while the menu is open.
+func _controller_chart(parent:VBoxContainer):
+	_chart=VBoxContainer.new()
+	_chart.name="ControllerChart"
+	_chart.add_theme_constant_override("separation",10)
+	parent.add_child(_chart)
+	var blocks:=GridContainer.new()
+	blocks.columns=4
+	blocks.add_theme_constant_override("h_separation",12)
+	blocks.add_theme_constant_override("v_separation",9)
+	_chart.add_child(blocks)
+	var inset:=Enamel.style(Color("#142525ee"),Color("#746345"),2)
+	inset.content_margin_left=6
+	inset.content_margin_right=6
+	inset.border_width_bottom=2
+	for i in 10:
+		var key:Label=hud.label("",17,false,SILVER)
+		key.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		key.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		key.custom_minimum_size=Vector2(98,31)
+		key.add_theme_stylebox_override("normal",inset)
+		blocks.add_child(key)
+		var action:Label=hud.label("",18,false,IVORY)
+		action.size_flags_horizontal=SIZE_EXPAND_FILL
+		blocks.add_child(action)
+		_rows.append_array([key,action])
+	_chart.add_child(HSeparator.new())
+	_footer=hud.label("",17,false,Enamel.FOAM)
+	_footer.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_chart.add_child(_footer)
+	_chart.hide()
+
+func _process(_dt:float):
+	if not is_visible_in_tree():return
+	_refresh_style()
+	if _confirm and (_confirm!=get_viewport().gui_get_focus_owner() or not game.harbor_pad._focused):
+		_confirm=null
+		_confirm_note()
+
+func _refresh_style():
+	var pad=game.get("harbor_pad")
+	var style:=0
+	if pad and pad.using_pad:style=2 if pad.menu_keys()[0]=="Cross" else 1
+	if _control_style==style:return
+	_control_style=style
+	_confirm=null
+	var on:=style>0
+	_chart.visible=on
+	_keys.visible=not on
+	if on and _tonic.listening:_tonic._finish()
+	if on and get_viewport().gui_get_focus_owner() in [_tonic.bind_button,_tonic.reset]:
+		actions[0].grab_focus()
+	_tonic.visible=not on
+	_layout.visible=not on
+	_resume.text=pad.menu_keys()[4] if on else "Esc"
+	var names:Array=pad.bindings() if on else ["1","2","3","4","5"]
+	for i in _spell_keys.size():
+		_spell_keys[i].visible=not on
+		_spell_keys[i].text=str(i+1)
+		_casts[i].visible=on and not game.town
+		if on:_casts[i].text=pad.menu_keys()[i] if i<3 else names[i]
+	if not on:return
+	var labels:Array=pad.menu_keys()
+	var look:="Look around" if game.world.mmo else "Zoom"
+	var entries:Array=["Left stick","Steer" if game.riding else "Move","Right stick",look]
+	if game.town:
+		if game.riding:
+			var axes:Array=pad.flight_keys()
+			entries.append_array([axes[0],"Climb",axes[1],"Dive","Release","Hover",labels[2],"Land / dismount"])
+		else:
+			entries.append_array([labels[3],"Dash","Recharging","Jump with "+labels[3],labels[2],"Mount","D-pad left","Portals"])
+		entries.append_array([labels[0],"Interact","D-pad up","Commands"])
+	else:
+		entries.append_array(["D-pad L/R","Cycle enemy","D-pad U/D","Heal target" if game.profile.school==6 else "Focus / Mend",
+			"Hold "+labels[0],"Repeat spell",labels[3],"Dash / jump",names[6],"Crimson Tonic","Hold Select","Revive ally"])
+	entries.append_array(["R3","Reset camera",labels[4],"Resume"])
+	for i in entries.size():_rows[i].text=entries[i]
+	_confirm_note()
+
+func _confirm_note():
+	var labels:Array=game.harbor_pad.menu_keys()
+	if _confirm:
+		_footer.text="%s   Confirm %s      ·      %s   Cancel"%[labels[0],"quit" if _confirm.name=="QuitToDesktop" else "departure",labels[1]]
+	else:
+		_footer.text="D-pad   Navigate      ·      %s   Choose      ·      %s   Resume"%[labels[0],labels[1]]
+	_footer.add_theme_color_override("font_color",SILVER if _confirm else Enamel.FOAM)
+
+func pad_button_pressed(code:int):
+	_refresh_style()
+	var owner=get_viewport().gui_get_focus_owner()
+	if code==JOY_BUTTON_START:
+		hud.close()
+		return
+	if code==JOY_BUTTON_B:
+		if not _confirm:hud.close()
+		else:
+			_confirm=null
+			_confirm_note()
+		return
+	# Mouse bindings are hidden on a controller. Never send a confirm to
+	# an invisible button or to a previously focused modal.
+	var count:=actions.size()-2
+	var index:=actions.find(owner)
+	if index<0 or index>=count:
+		actions[0].grab_focus()
+		return
+	if code in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
+		_confirm=null
+		_confirm_note()
+		actions[posmod(index+(-1 if code==JOY_BUTTON_DPAD_UP else 1),count)].grab_focus()
+	elif code==JOY_BUTTON_A and not owner.disabled:
+		if owner.name in ["QuitToDesktop","ReturnToLysmer"] and _confirm!=owner:
+			_confirm=owner
+			_confirm_note()
+			return
+		_confirm=null
+		_confirm_note()
+		owner.pressed.emit()
