@@ -45,6 +45,7 @@ var score_display: StringName:
 var bell_card: Dictionary = {}
 var rime_card: Dictionary = {}
 var watchfire_card: Dictionary = {}
+var starfall_card: Dictionary = {}
 var tooltip_focus = -1
 var spell_facts: Array[Dictionary] = []
 
@@ -207,6 +208,15 @@ func spell_detail(slot: int) -> Dictionary:
 	if slot == 6 and blocker != "No tonics left":
 		state += " · %d %s left" % [game.potions, "tonic" if game.potions == 1 else "tonics"]
 	detail.state = state
+	if slot == 2 and not starfall_card.is_empty():
+		# Quantize the card timer so the tooltip only reshapes when a displayed
+		# value changes. Round a casting window down and an arrival time up.
+		var tenths := maxf(0.,float(starfall_card.remaining))*10.
+		detail.starfall = {"state":starfall_card.state,"eligible":starfall_card.eligible,
+			"marked":starfall_card.marked,"hits":starfall_card.hits,"bonus":starfall_card.bonus,
+			"descent":game.FALLING_STAR_FLIGHT,
+			"remaining":(ceilf(tenths) if starfall_card.state == "flight" else floorf(tenths))/10.,
+			"reason":starfall_card.get("reason","")}
 	if slot == 3 and not game.town:
 		detail.chain_limit = game.chain_target_limit()
 		detail.chain_count = game.chain_target_count(game.selected_enemy)
@@ -235,30 +245,7 @@ func spell_detail(slot: int) -> Dictionary:
 	return detail
 
 func cast_blocker(slot: int, preview_layout := false) -> String:
-	if game.town:
-		return "Expeditions only"
-	if game.hud.page != "" and not (preview_layout and game.hud.page == "layout"):
-		return "Paused"
-	if game.hp <= 0.:
-		return "Wizard is down"
-	var seconds: float = game.cooldowns[slot+1]
-	if seconds > 0.:
-		return "Ready in %.1f s" % (ceilf(seconds*10.)/10.)
-	if game.dodge_time > 0.:
-		return "Mist Step in progress"
-	var missing_mana := ceili(game.SPELL_COSTS[slot+1] - game.mana)
-	if missing_mana > 0:
-		return "Need %d more mana" % missing_mana
-	if slot < 5 and game.selected_enemy.is_empty() and not game.enemies.any(func(e): return e.hp > 0.):
-		return "No living target"
-	if slot == 4 and game.charge < 100.:
-		return "Charging"
-	if slot == 6:
-		if game.potions <= 0:
-			return "No tonics left"
-		if game.hp >= 320.:
-			return "Health is full"
-	return ""
+	return game.spell_blocker(slot+1,preview_layout)
 
 func refresh():
 	party_frames.refresh()
@@ -297,7 +284,9 @@ func refresh():
 	var can_break: bool = open_eye and (harbor_sample or (game.cooldowns[2]<=0. and game.mana>=game.SPELL_COSTS[2]))
 	bell_card = bell_cue()
 	spells[1].set_opportunity(can_break or bell_card.get("spell",0)==2)
-	spells[2].set_opportunity(bell_card.get("spell",0)==3)
+	starfall_card = game.starfall_reading()
+	spells[2].set_opportunity(bell_card.get("spell",0)==3 or starfall_card.get("state","")=="ready")
+	spells[2].set_starfall(starfall_card.get("state",&""),starfall_card.get("eligible",0))
 	rime_card = rime_cue()
 	spells[3].set_opportunity(rime_card.get("actionable", false))
 	watchfire_card = watchfire_cue()
@@ -595,6 +584,8 @@ class SpellKey extends BaseButton:
 	var charge = -1
 	var count = -1
 	var opportunity := false
+	var starfall_state: StringName = &""
+	var starfall_count := 0
 
 	func _get_tooltip(_at_position: Vector2) -> String:
 		# The combat overlay presents this button's live detail card.
@@ -604,6 +595,12 @@ class SpellKey extends BaseButton:
 		if opportunity != on:
 			opportunity = on
 			queue_redraw()
+
+	func set_starfall(next_state: StringName, eligible: int) -> void:
+		if starfall_state == next_state and starfall_count == eligible: return
+		starfall_state = next_state
+		starfall_count = eligible
+		queue_redraw()
 
 	func _ready():
 		mouse_entered.connect(queue_redraw)
@@ -645,6 +642,40 @@ class SpellKey extends BaseButton:
 			draw_colored_polygon(points,tint)
 			draw_line(box.get_center(),edge,Color("#a3b6b88a"),1.,true)
 
+	func starfall_badge_rect() -> Rect2:
+		return Rect2(size.x-37.,size.x-17.,34.,14.)
+
+	func draw_starfall() -> void:
+		var box := starfall_badge_rect()
+		var p := box.position
+		var end := box.end
+		var metal := Color("#b5d7dc")
+		if starfall_state in [&"late",&"blocked"]: metal = Color("#99a6ae")
+		elif starfall_state == &"spent": metal = Color("#c2bba4")
+		var cut := PackedVector2Array([p+Vector2(5,0),Vector2(end.x,p.y),end,
+			Vector2(p.x,end.y),p+Vector2(0,5)])
+		draw_colored_polygon(cut,Color("#0c1a24f5"))
+		draw_polyline(cut+PackedVector2Array([cut[0]]),metal.darkened(.37),1.,true)
+		var s := p+Vector2(9,7)
+		match starfall_state:
+			&"flight":
+				# The descending streak replaces the standing crystal while the star travels.
+				draw_line(s+Vector2(-4,-5),s+Vector2(1,2),metal,1.5,true)
+				draw_line(s+Vector2(0,-5),s+Vector2(4,1),metal,1.,true)
+				draw_colored_polygon(PackedVector2Array([s+Vector2(1,-1),s+Vector2(5,2),
+					s+Vector2(4,5),s+Vector2(0,3)]),metal)
+			&"spent":
+				draw_polyline(PackedVector2Array([s+Vector2(-2,-4),s+Vector2(-5,0),s+Vector2(-2,3)]),metal,1.5,true)
+				draw_polyline(PackedVector2Array([s+Vector2(2,-3),s+Vector2(5,0),s+Vector2(2,4)]),metal,1.5,true)
+			_:
+				var stone := PackedVector2Array([s+Vector2(0,-5),s+Vector2(4,0),
+					s+Vector2(0,5),s+Vector2(-4,0),s+Vector2(0,-5)])
+				draw_polyline(stone,metal,1.45,true)
+				if starfall_state == &"ready": draw_line(s+Vector2(0,-3),s+Vector2(0,3),metal,1.6,true)
+				elif starfall_state == &"blocked": draw_line(s+Vector2(-5,0),s+Vector2(5,0),metal,1.5,true)
+				else: draw_line(s+Vector2(-5,4),s+Vector2(5,-4),metal,1.35,true)
+		draw_string(figures,p+Vector2(16,12.),str(starfall_count),HORIZONTAL_ALIGNMENT_CENTER,15.,15,IVORY)
+
 	func _draw():
 		if lettering == null or art == null:return
 		var w = size.x
@@ -670,6 +701,7 @@ class SpellKey extends BaseButton:
 		if count >= 0:
 			draw_rect(Rect2(w-17,w-18,14,15),Color("#0c1016d9"))
 			draw_string(figures,Vector2(w-17,w-5),str(count),HORIZONTAL_ALIGNMENT_CENTER,14.,14,IVORY)
+		if not starfall_state.is_empty(): draw_starfall()
 		var plaque_w = 24. if primary else 37.
 		var left = (w-plaque_w)*.5
 		var y = w+1.

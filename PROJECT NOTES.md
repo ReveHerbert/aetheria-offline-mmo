@@ -1,5 +1,17 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — Falling Star
+
+Frostbind (2) marks every enemy it catches. Look at Falling Star (3) before you commit its 40 mana. A small silver engraving on the spell shows how many marks at the aim point will survive its 0.57-second descent. Hover over the spell for the launch window, projected bonus damage, and a reason if you cannot cast. A fresh mark gives you 2.93 seconds to launch. The display follows the spell’s usual targeting, including Tab selection. Tracking a debuff alongside its spell takes a cue from the [World of Warcraft Cooldown Manager](https://worldofwarcraft.blizzard.com/en-us/news/24223311). [The launch window in the native game](Previews/Native-Starfall-Window.png)
+
+Once you cast, a four-part metal astrolabe marks the stone where the meteor will land. A pitted iron core turns as it descends. Its shadow retracts across the dial. The star stays over the original stone when you move or select a different enemy. Enemy nameplates leave room for the falling iron. The belt counts the marked creatures inside the circle, and a marked bystander's nameplate can identify the incoming impact. After the strike the engraving briefly shows how many marks actually shattered. [The meteor in flight](Previews/Native-Starfall-Impact.png) · [The result on the spell bar](Previews/Native-Starfall-Shattered.png)
+
+In the staged moving-target trial, three marks were initially eligible. One marked enemy reached the edge of the circle and escaped, two took 212 damage each, and a fourth, unmarked enemy entered and took 106. The bonus was 212. A late star dealt 106 after the mark expired. The trial also checked insufficient mana, recharge, switching targets, pausing in flight and changing rooms. A separate 3.2-second capture used physical 2 and 3 inputs and four live companions. That cast shattered 3 marks for 318 bonus damage. [Watch the cast with game audio](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Falling-Star.mp4)
+
+With The Last Star equipped, a marked target took 265 damage. Velis took 397.5 when the exposed iris stayed open until impact. When it closed during the descent, the forecast and the actual hit both gave 265. Marks applied at different times also dropped out of the spell's count individually.
+
+The Windows export passed the combat and tooltip trial in native 1280 × 720 and 1920 × 1080 windows under Vulkan Forward+ and desktop OpenGL on a GeForce GTX 1650. The seven-chamber, three-expedition Vulkan playthrough returned to Lysmer at 720p. The headless campaign cleared all 18 destinations on Standard and High Tide, covering 96 chambers. The exposed-iris shatter and the Mourner's pearl counter also passed. Godot continues to report retained objects on graphical shutdown. Frame rate on RTX 4080 and hardware ray tracing remain unmeasured.
+
 ## 12 December 2026 — The Pearl Beneath the Claw
 
 In the last chamber of The Pearl Ossuary, look for a blue-black pearl in the leviathan’s skull. Stand beside it to bait the Mourner. When Breaking Shell locks in, leave the circle before impact. The claw fractures the pearl, dealing 120 damage to the boss and leaving it unable to move or cast for 2.4 seconds. The pearl can break once per attempt. A missed lure leaves it intact for the next claw. Mist Step protects the Wizard inside the strike. The pearl breaks if the Wizard actually clears the circle. [The pearl and the approaching Mourner](Previews/Native-Mourner-Lure.png)

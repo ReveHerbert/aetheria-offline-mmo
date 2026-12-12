@@ -15,6 +15,7 @@ const PassageRecord = preload("res://code/passage_record.gd")
 const AurelFlight = preload("res://code/aurel_flight.gd")
 const EncounterScore = preload("res://code/encounter_score.gd")
 const LeviathanFossil = preload("res://code/leviathan_fossil.gd")
+const FallingStar = preload("res://code/falling_star.gd")
 const MournerEncounter = preload("res://code/mourner_encounter.gd")
 const OssuaryPearl = preload("res://code/ossuary_pearl.gd")
 const ORGAN_PITCHES = {"U":1.0, "K":1.12246, "F":1.33484, "X":1.49831, "T":2.0}
@@ -104,6 +105,7 @@ var ossuary_fossil: LeviathanFossil
 var mourner_pearl: OssuaryPearl
 var bolts=[]
 var meteors=[]
+var starfall_result: Dictionary = {}
 var chain_casts: Array[Dictionary] = []
 var allies_root:Node3D
 var player:Node3D
@@ -318,7 +320,9 @@ func reset_stage(asset, actor_models:=PackedStringArray()):
 	selected_enemy={};inspected={};pick_shapes.clear();target_plate.refresh()
 	AurelFlight.stop(self, true)
 	chain_casts.clear()
-	hud.close();hazards.clear();bolts.clear();meteors.clear();magic.clear()
+	FallingStar.cancel_flights(self)
+	starfall_result.clear()
+	hud.close();hazards.clear();bolts.clear();magic.clear()
 	hud.toast("",0)
 	walk_target=null;primary_keys.clear();held_basic=false;input_mouse=false;cast_time=0.;dodge_time=0.;invulnerable=0.;end_clock=0.
 	companions.clear();travelers.clear();enemies.clear()
@@ -696,6 +700,25 @@ func spell_target(slot: int, locked: Dictionary) -> Dictionary:
 			if not under_cursor.is_empty():return under_cursor
 	return nearest(player.position, enemies)
 
+func starfall_reading() -> Dictionary:
+	return FallingStar.reading(self)
+
+func spell_blocker(slot: int, preview_layout := false) -> String:
+	if town: return "Expeditions only"
+	if hud.page != "" and not (preview_layout and hud.page == "layout"): return "Paused"
+	if hp <= 0.: return "Wizard is down"
+	if cooldowns[slot] > 0.: return "Ready in %.1f s" % (ceilf(cooldowns[slot]*10.)/10.)
+	if dodge_time > 0.: return "Mist Step in progress"
+	var missing := ceili(SPELL_COSTS[slot] - mana)
+	if missing > 0: return "Need %d more mana" % missing
+	if slot <= 5 and selected_enemy.is_empty() and not enemies.any(func(enemy): return enemy.hp > 0.):
+		return "No living target"
+	if slot == 5 and charge < 100.: return "Charging"
+	if slot == 7:
+		if potions <= 0: return "No tonics left"
+		if hp >= 320.: return "Health is full"
+	return ""
+
 func chain_target_limit() -> int:
 	return 5 if profile.focus == 1 else 3
 
@@ -759,9 +782,7 @@ func cast(slot:int, from_belt:bool=false):
 						recharged=true
 			if recharged:hud.toast("Tideglass Prism   ·   Mist Step ready",1.3)
 		3:
-			magic.ring(target_pos,FALLING_STAR_RADIUS,magic.palette.star,.63)
-			var body=magic.group(.70);body.position=target_pos+Vector3(-1.1,7.2,-.4);magic.shard(body,Vector3.ZERO,.78,.26,magic.palette.star,-.3)
-			meteors.append({"left":FALLING_STAR_FLIGHT,"pos":target_pos,"body":body,"target":target_enemy});sound("star")
+			FallingStar.launch(self,target_pos,target_enemy)
 		4:
 			sound("arc")
 			var chain := {"seen":[], "limit":chain_target_limit(), "wait":CHAIN_JUMP_DELAY}
@@ -1317,25 +1338,7 @@ func fight(dt):
 				mana=minf(100,mana+(5 if profile.focus==0 else 3))
 			if is_instance_valid(b.body):b.body.visible=false
 			bolts.remove_at(i)
-	for i in range(meteors.size()-1,-1,-1):
-		var m=meteors[i];m.left-=dt;var factor=maxf(0,m.left/FALLING_STAR_FLIGHT)
-		if is_instance_valid(m.body):m.body.position=m.pos+Vector3(-1.1,7.2,-.4)*factor
-		if m.left>0:continue
-		var shattered := false
-		for e in enemies:
-			if e.hp>0 and e.node.position.distance_to(m.pos)<FALLING_STAR_RADIUS:
-				var shatter=2.5 if e.mark>0 and profile.focus==2 else 2.0 if e.mark>0 else 1.0
-				var exposed: bool = (e.bell_diver and e.shell_open_until>clock) or (e.velis and e.exposed_until>clock)
-				if e.mark>0 and exposed and hp>0:
-					shatter*=EXPOSED_SHATTER_MULTIPLIER
-					if e.velis:e.iris_shatter_until = clock + IRIS_SHATTER_GLEAM_TIME
-				if e.mark>0:
-					shattered = true
-					release_shatter_sigil(e,true,exposed and hp>0)
-				hit(e,106*shatter)
-		magic.star_impact(m.pos,FALLING_STAR_RADIUS)
-		sound("shatter" if shattered else "star")
-		meteors.remove_at(i)
+	FallingStar.advance(self,dt)
 	if not dragon_pass.is_empty():
 		AurelFlight.advance(self, dt)
 	if rally.mode!="held" and site==17 and not enemies.is_empty() and enemies[0].hp>0:
@@ -1430,6 +1433,8 @@ func fight(dt):
 	if high_tide:tide_wave.step(self,dt)
 	if not focus_order.target.is_empty():sync_focus_standard()
 	if hp<=0:
+		FallingStar.cancel_flights(self)
+		starfall_result.clear()
 		chain_casts.clear()
 		AurelFlight.stop(self, true)
 		mending.reset(self)
@@ -1441,6 +1446,7 @@ func fight(dt):
 		run_finished=true
 		reward_note="Your discoveries are safe. Regroup in Lysmer or try the expedition again.";hud.open("result");return
 	if nearest(player.position,enemies).is_empty():
+		FallingStar.cancel_flights(self)
 		chain_casts.clear()
 		if not dragon_pass.is_empty():AurelFlight.stop(self, false)
 		mending.reset(self)

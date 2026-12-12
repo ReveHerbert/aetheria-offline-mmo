@@ -23,6 +23,7 @@ var state_mark: Vector2
 var state_color: Color
 var header_rule := 0.0
 var chain_center_y := 0.0
+var shatter_band := Rect2()
 var metrics_top := 0.0
 var metrics_bottom := 0.0
 var two_metrics := false
@@ -90,6 +91,9 @@ func arrange() -> void:
 		var label_height := add_text(count_label, Vector2(MARGIN, y), INNER_WIDTH - 89, body_font, 15, SEA)
 		chain_center_y = roundf(y + label_height * 0.5)
 		y += label_height
+	shatter_band = Rect2()
+	if details.has("starfall"):
+		y = shatter_reading(details.starfall,y+9.)
 	var cost := str(details.get("cost", ""))
 	var recharge := str(details.get("recharge", ""))
 	metrics_top = 0.0
@@ -118,6 +122,40 @@ func arrange() -> void:
 
 	size = Vector2(CARD_WIDTH, ceilf(y + 14))
 	queue_redraw()
+
+func shatter_reading(card: Dictionary, top: float) -> float:
+	var eligible := int(card.eligible)
+	var marked := int(card.marked)
+	var hits := int(card.hits)
+	var bonus := String.num(float(card.bonus),1).trim_suffix(".0")
+	var summary := "%d of %d %s" % [eligible,marked,"mark" if marked == 1 else "marks"]
+	var seconds := "%.1f s" % float(card.remaining)
+	var cue := ""
+	match card.state:
+		"blocked":
+			cue = "%s. The launch window closes in %s." % [card.reason,seconds] if card.remaining > 0. else "%s. The launch window is closing." % card.reason
+		"ready":
+			if card.remaining > 0.:
+				cue += "Cast within %s to land before the marks fade." % seconds
+			else:
+				cue += "Cast now. Less than 0.1 s remains before the window closes."
+		"late": cue = "The marks will fade during the %.2f s descent. Reapply Frostbind (2)." % card.descent
+		"flight":
+			cue = "Impact in %s at the locked point. " % seconds
+			if hits == 0: cue += "No enemies are in the circle."
+			elif eligible < marked: cue += "Some marks will expire before impact."
+			elif marked == 0: cue += "No marks are in the circle."
+			else: cue += "Marks still in the circle will shatter."
+		"spent":
+			summary = "%d %s shattered" % [eligible,"mark" if eligible == 1 else "marks"]
+			cue = "The star struck %d %s at impact." % [hits,"enemy" if hits == 1 else "enemies"]
+	var left := MARGIN + 9.
+	var width := INNER_WIDTH - 18.
+	var y := top + 5.
+	y += add_text(summary+"   ·   +"+bonus+" bonus damage",Vector2(left,y),width,body_font,16,IVORY)
+	y += add_text(cue,Vector2(left,y+2.),width,body_font,15,SILVER)+7.
+	shatter_band = Rect2(MARGIN,top,INNER_WIDTH,y-top)
+	return y
 
 func metric(label: String, value: String, x: float, width: float) -> float:
 	var y := metrics_top + 5
@@ -155,6 +193,9 @@ func _draw() -> void:
 	draw_line(Vector2(MARGIN, header_rule), Vector2(CARD_WIDTH - MARGIN, header_rule), RULE, 1)
 	if chain_center_y > 0.0:
 		draw_chain_links(int(details.chain_count), int(details.chain_limit))
+	if shatter_band.has_area():
+		draw_rect(shatter_band,Color("#16262f"))
+		draw_line(shatter_band.position+Vector2(1,4),Vector2(shatter_band.position.x+1,shatter_band.end.y-4),SEA.darkened(.29),2.)
 	if metrics_top > 0:
 		var band := Rect2(MARGIN, metrics_top, INNER_WIDTH, metrics_bottom - metrics_top)
 		draw_rect(band, Color("#182329"))

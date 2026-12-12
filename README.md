@@ -4,6 +4,14 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 
 ## Winterglass preview for Windows
 
+### Falling Star
+
+Mark a group with **Frostbind (2)**. The engraving on **Falling Star (3)** shows how many marks will last through the descent. Cast before they fade. Once the star falls, its landing point stays fixed. Enemies that escape the circle avoid the impact, and enemies that enter can still be hit. Hover over **3** to read the casting window and the extra damage your marks can deal.
+
+![A marked group and the Falling Star spell card](Previews/Native-Starfall-Window.png)
+
+[Watch the Wizard shatter the marks with game audio](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/preview/winterglass/Previews/Native-Falling-Star.mp4) · [The star in flight](Previews/Native-Starfall-Impact.png) · [The impact](Previews/Native-Starfall-Shattered.png)
+
 ### The Pearl Beneath the Claw
 
 At the end of The Pearl Ossuary, a black pearl sits in the fossil skull. Stand beside it until the Mourner locks Breaking Shell onto the stone, then leave the circle. The fracture deals 120 damage and staggers the boss for 2.4 seconds. The pearl can break once per attempt. Read the boss frame for the moment to move. In Lysmer, press **J**, choose **The Pearl Ossuary** and expand **Mourner in Pearl** to study its opening.

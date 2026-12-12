@@ -77,6 +77,11 @@ class PlateFace extends Node2D:
 		launch_threshold = game.FALLING_STAR_FLIGHT / game.FROSTBIND_MARK_TIME
 		for star in game.meteors:
 			if not is_same(star.get("target"), target):
+				if game.FallingStar.in_circle(game, target, star.pos):
+					var fading: bool = target.mark < star.left
+					set_shatter("flight_late" if fading else "in_blast",
+							"Mark fades first" if fading else "Inside impact circle", seconds(star.left))
+					return
 				continue
 			flight_left = star.left
 			var arrival := seconds(flight_left)
@@ -251,7 +256,7 @@ class PlateFace extends Node2D:
 
 	func draw_shatter(y: float, width: float):
 		var tint := Color("#bac4ca")
-		if shatter_state in ["ready", "in_flight"]:
+		if shatter_state in ["ready", "in_flight", "in_blast"]:
 			tint = ICE
 		elif shatter_state in ["too_late", "off_target", "flight_late"]:
 			tint = LATE
@@ -310,6 +315,10 @@ func refresh():
 				continue
 			var region: Rect2 = to_view * hud.region_rect(section)
 			reserved.append(region.grow(4.))
+	for star in game.meteors:
+		if is_instance_valid(star.body):
+			var path: Rect2 = star.body.plate_clearance(game.world.camera)
+			if path.has_area(): reserved.append(path)
 	var same := not selected.is_empty() and is_same(selected, order.target)
 	place_plate(face, selected, order.remaining if same else 0., reserved)
 	if same:

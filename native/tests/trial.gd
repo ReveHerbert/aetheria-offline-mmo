@@ -320,6 +320,19 @@ func run(game):
 	g=game
 	var layout_trial=preload("res://tests/layout_trial.gd").new(self)
 	var layout_args=OS.get_cmdline_user_args()
+	if "--constellation-qa" in layout_args:
+		var sample:Dictionary={}
+		if await layout_trial.prepare_window(layout_args):
+			var constellation=preload("res://tests/constellation_trial.gd").new(self,layout_trial)
+			sample=await constellation.run()
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["renderer"]=RenderingServer.get_current_rendering_method()
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("CONSTELLATION_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--mourner-qa" in layout_args:
 		var sample:Dictionary={}
 		if await layout_trial.prepare_window(layout_args):
