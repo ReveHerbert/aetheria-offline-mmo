@@ -36,8 +36,15 @@ permet de monter en selle, d'atterrir ou de descendre de monture.
 
 Appuie sur Options ou Start pour ouvrir la pause. Stick dead zone
 permet de choisir 12, 18, 24 ou 30 %. Augmente ce réglage si un stick
-dérive. Relâche les sticks après une pause. Garde le clavier et la
-souris pour les menus, l'altitude en vol et les combats.
+dérive. Relâche les sticks après une pause.
+
+Au collège, Haut sur la croix directionnelle ou Select ouvre les
+commandes. Navigue avec la croix, choisis avec Croix / A et reviens
+avec Rond / B. Dans Instances, L1 / R1 ou LB / RB passe des donjons
+aux raids. Sur une destination, Droite mène à Direct ou Voyage,
+Gauche aux onglets. Appuie sur Croix / A dans la liste pour vérifier
+le départ, puis confirme sur le bouton d'entrée. Garde le clavier et
+la souris pour les autres menus, l'altitude en vol et les combats.
 
 Au collège, Tab ou le bouton Commands affiche les commandes. Appuie à
 nouveau sur Tab pour les masquer. Place le pointeur en bas de l'écran

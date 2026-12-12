@@ -34,6 +34,10 @@ var portals:=Button.new()
 var station:=Button.new()
 var commands:=Button.new()
 var pinned:=false
+var pad_item:BaseButton
+var _return_item:BaseButton
+var opening_from_pad:=false
+var _pad_hint:=false
 var _hold:=0.
 var _fade:=0.
 var _practice:=0.
@@ -136,13 +140,96 @@ func _lettering(button:Button,align:HorizontalAlignment)->void:
 	for state in ["normal","hover","pressed","disabled"]:
 		button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 
+func _command_hint()->void:
+	if pad_item:commands.text="Circle / B    ·    Back"
+	elif pinned:commands.text="Tab    ·    Close"
+	else:commands.text="D-pad up    ·    Menu" if _pad_hint else "Tab    ·    Commands"
+
 func toggle_commands()->void:
+	if pad_item:finish_pad(false)
 	pinned=not pinned
 	_hold=0.
-	commands.text="Tab    ·    Close" if pinned else "Tab    ·    Commands"
+	_command_hint()
 	# Mouse users can pin the shelf, move to any command, then release
 	# it without affecting their camera or the selection in the journal.
 	queue_redraw()
+
+# The shelf has no keyboard stops during normal exploration. Temporarily
+# focus only the selected button so the controller and pointer share actions.
+func _focus_pad(item:BaseButton)->void:
+	if pad_item and pad_item!=item:pad_item.focus_mode=Control.FOCUS_NONE
+	pad_item=item
+	if not item.has_theme_stylebox_override("focus"):
+		var frame:=StyleBoxFlat.new()
+		frame.draw_center=false
+		frame.border_color=Enamel.LIGHT
+		frame.set_border_width_all(2)
+		frame.set_corner_radius_all(4)
+		item.add_theme_stylebox_override("focus",frame)
+	item.focus_mode=Control.FOCUS_ALL
+	item.grab_focus()
+	queue_redraw()
+
+func begin_pad(item:BaseButton=null)->void:
+	_pad_hint=true
+	if not pinned:toggle_commands()
+	game.harbor_pad.suspend()
+	game.leap.release(true)
+	game.walk_target=null
+	game.step_mark.clear()
+	_fade=1.
+	_practice=1.
+	_present(1.)
+	refresh(0.)
+	modulate.a=1.
+	_focus_pad(item if item and item.is_visible_in_tree() and not item.disabled else items[0])
+	_command_hint()
+
+func finish_pad(fold:=true)->void:
+	_return_item=null
+	if not pad_item:return
+	pad_item.focus_mode=Control.FOCUS_NONE
+	pad_item=null
+	commands.text="Tab    ·    Close"
+	if fold and pinned:toggle_commands()
+	queue_redraw()
+
+func pad_button(key:int)->void:
+	if key in [JOY_BUTTON_B,JOY_BUTTON_BACK]:
+		finish_pad()
+		return
+	if key==JOY_BUTTON_A:
+		var selected:=pad_item
+		if not selected.is_visible_in_tree() or selected.disabled:
+			_focus_pad(items[0])
+			return
+		if selected in spell_keys:
+			selected.pressed.emit()
+			return
+		finish_pad()
+		opening_from_pad=true
+		selected.pressed.emit()
+		opening_from_pad=false
+		if game.town and game.hud.page in ["finder","equipment","stable","wizard","portals"]:
+			_return_item=selected
+		return
+	var actions:Array=[portals]
+	if station.visible:actions.append(station)
+	var rows:Array=[items,$QuickPlay.get_children()]
+	if not game.gates.timeless():rows.append(spell_keys)
+	rows.append(actions)
+	for i in rows.size():
+		var column:int=rows[i].find(pad_item)
+		if column<0:continue
+		if key in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
+			var step:=1 if key==JOY_BUTTON_DPAD_RIGHT else -1
+			_focus_pad(rows[i][posmod(column+step,rows[i].size())])
+		elif key in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
+			var step:=1 if key==JOY_BUTTON_DPAD_UP else -1
+			var next:Array=rows[posmod(i+step,rows.size())]
+			_focus_pad(next[mini(column,next.size()-1)])
+		return
+	_focus_pad(items[0])
 
 func _present(amount:float)->void:
 	if is_equal_approx(_last_alpha,amount):return
@@ -158,6 +245,15 @@ func _present(amount:float)->void:
 # Follow the actual viewport event. Desktop coordinates differ from the
 # canvas with letterboxing or display scaling. Never consume a world drag.
 func _input(event:InputEvent)->void:
+	if is_visible_in_tree():
+		if (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
+			if pad_item:finish_pad(false)
+			if _pad_hint:
+				_pad_hint=false
+				_command_hint()
+		elif not _pad_hint and (event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value)>.45)):
+			_pad_hint=true
+			_command_hint()
 	if not event is InputEventMouse:return
 	_dragging=(event.button_mask&(MOUSE_BUTTON_MASK_LEFT|MOUSE_BUTTON_MASK_RIGHT))!=0
 	if not is_visible_in_tree() or Input.mouse_mode!=Input.MOUSE_MODE_VISIBLE:
@@ -215,6 +311,7 @@ class HubKey extends BaseButton:
 			draw_string(font,Vector2(0,25),"%.1f"%(remaining*.1),HORIZONTAL_ALIGNMENT_CENTER,43.,16,PAPER)
 		draw_string_outline(font,Vector2(4,39),str(number),HORIZONTAL_ALIGNMENT_LEFT,15.,14,4,INK)
 		draw_string(font,Vector2(4,39),str(number),HORIZONTAL_ALIGNMENT_LEFT,15.,14,PAPER)
+		if has_focus():draw_style_box(get_theme_stylebox("focus"),Rect2(Vector2.ZERO,size))
 
 func _shortcuts() -> void:
 	# One quiet line above the dock, with no confirmation or queue modal.
@@ -277,6 +374,8 @@ func _sync_quick_keys() -> void:
 	queue_redraw()
 
 func refresh(dt:=0.):
+	if not game.town or game.gates.pending>=0:
+		if pad_item or _return_item:finish_pad()
 	if not game.town or not visible:
 		if pinned:toggle_commands()
 		_pointer=Vector2.INF
@@ -297,6 +396,12 @@ func refresh(dt:=0.):
 	var action:String=game.gates.action(game)
 	station.visible=not action.is_empty()
 	if station.visible:station.text=action+"    ·    "+game.key_label(KEY_F)
+	if _return_item:
+		var previous:=_return_item
+		_return_item=null
+		begin_pad(previous)
+		return
+	if pad_item and not pad_item.is_visible_in_tree():_focus_pad(items[0])
 	portals.disabled=game.gates.pending>=0
 	var link:Button=$QuickPlay/College
 	link.text=("Quay    " if location in [0,2] else "College    ")+game.key_label(KEY_L)
@@ -383,7 +488,9 @@ func _draw():
 		draw_line(Vector2(center-w,y),Vector2(center+w,y),rc,1.,true)
 		draw_line(Vector2(center-w+18.,y+3.),Vector2(center+w-18.,y+3.),Color(EDGE,.26*_last_alpha),1.,true)
 		for p in [center-w,center+w]:Enamel.gem(self,Vector2(p,y),4.5,HIGHLIGHT)
-		if displayed_mmo==1 and _last_alpha>.2:
+		if pad_item:
+			inscription(body,Vector2(center-dock_width*.5,size.y-116.),dock_width,"D-pad    Navigate       ·       Cross / A    Choose       ·       Circle / B    Back",16,HIGHLIGHT,HORIZONTAL_ALIGNMENT_CENTER)
+		elif displayed_mmo==1 and _last_alpha>.2:
 			inscription(body,Vector2(center-dock_width*.5,size.y-116.),dock_width,MMO_HINT,16,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		var p:=Vector2(center,size.y-17.)
@@ -406,8 +513,11 @@ class DockAction extends BaseButton:
 		button_up.connect(queue_redraw)
 
 	func _draw():
-		var active:=is_hovered() or button_pressed
+		var active:=has_focus() or is_hovered() or button_pressed
 		var w:=size.x
+		if has_focus():
+			var rim:=get_theme_stylebox("focus")
+			draw_style_box(rim,Rect2(Vector2.ZERO,size))
 		var span:=heading.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,TITLE_SIZE).x
 		var x:=roundf((w-span-32.)*.5)
 		var pen:=Enamel.FOAM if active else HIGHLIGHT

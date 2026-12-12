@@ -33,8 +33,15 @@ dash recharges. Triangle / Y mounts, lands or dismounts.
 
 Open Pause with Start or Options. Select Stick dead zone to cycle
 through 12%, 18%, 24% and 30%. Increase it if either stick drifts.
-Let the sticks return to centre after a pause. Keep your mouse and
-keyboard handy for menus, flight altitude and combat.
+Let the sticks return to centre after a pause.
+
+In the hub, press D-pad Up or Select to bring up Commands. Navigate
+with the D-pad, choose with Cross / A and go back with Circle / B.
+In Instances, L1 / R1 or LB / RB switches dungeons and raids. From
+a destination, press Right for Direct or Voyage and Left for the tabs.
+Press Cross / A in the list to review the entry button, then confirm
+to leave. Keep your mouse and keyboard for other menus, flight altitude
+and combat.
 
 At the hub, press Tab or click Commands to open and pin the action bar.
 Press Tab again to close it. For a quick look, move the pointer to the

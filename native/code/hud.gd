@@ -165,6 +165,7 @@ func close_journal():
 	if page!="finder":return
 	if not is_instance_valid(journal_result):
 		close()
+		refresh(0.)
 		return
 	var result:=journal_result
 	journal_result=null

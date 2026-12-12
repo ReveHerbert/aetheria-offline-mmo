@@ -21,6 +21,8 @@ var _hud
 var _game
 var _plates: Array[AtlasTexture] = []
 var _list := ItemList.new()
+var _index_hint: Label
+var _boss_detail: Button
 var _dungeons := Button.new()
 var _raids := Button.new()
 var _direct := Button.new()
@@ -128,7 +130,7 @@ func setup(hud, initial_high_tide := false) -> void:
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tabs.add_child(tab)
 	_setup_list(index)
-	_text(index,"Double-click or press Enter to join.",15,false,PEWTER)
+	_index_hint = _text(index,"Double-click or press Enter to join.",15,false,PEWTER)
 	var right := _vertical(body,10)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_setup_hero(right)
@@ -172,6 +174,7 @@ func setup(hud, initial_high_tide := false) -> void:
 	get_viewport().size_changed.connect(_fit_window)
 	_fit_window()
 	_focus_initial.call_deferred()
+	if hud.get("harbor_dock") and hud.harbor_dock.opening_from_pad: _pad_hint()
 
 func _focus_initial() -> void:
 	if not is_visible_in_tree() or _hud.page != "finder" or not is_instance_valid(_hud.modal): return
@@ -616,7 +619,8 @@ func _show_destination(id: int) -> void:
 	var boss_label := _text(boss,"Boss",16,false,PEWTER)
 	boss_label.custom_minimum_size.x = 54
 	boss_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	stops.append(_boss_row(boss,id,room))
+	_boss_detail = _boss_row(boss,id,room)
+	stops.append(_boss_detail)
 	var pack := String(room.roster).substr(1)
 	if not pack.is_empty():
 		var row := _horizontal(_encounters,12)
@@ -682,8 +686,80 @@ func _enter_expedition() -> void:
 func _close_journal() -> void:
 	_hud.close_journal()
 
+func _pad_hint() -> void:
+	_index_hint.text = "L1 / R1   Tabs     ·     Cross / A   Select"
+	_close.text = "Back   Circle / B"
+
+func pad_button(key: int) -> bool:
+	if not is_visible_in_tree() or _hud.page != "finder": return false
+	_pad_hint()
+	var current := get_viewport().gui_get_focus_owner()
+	if not current or not is_ancestor_of(current): current = _list
+	match key:
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			select_category(10 if _category == 0 else 0)
+			_list.grab_focus()
+			_list.ensure_current_is_visible.call_deferred()
+		JOY_BUTTON_B, JOY_BUTTON_BACK:
+			_close_journal()
+		JOY_BUTTON_A:
+			# Review the entry button before committing to a trip. In particular,
+			# an extra press while choosing a healer must never start a fight.
+			if current == _list: _enter.grab_focus()
+			elif current == _tide_toggle: _set_high_tide(not selected_high_tide)
+			elif current == _boss_detail: _boss_detail.button_pressed = not _boss_detail.button_pressed
+			elif current is Button and not current.disabled:
+				current.pressed.emit()
+				if is_visible_in_tree() and current in [_dungeons,_raids]: _list.grab_focus()
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN:
+			_pad_step(current,key)
+		_: return false
+	return true
+
+func _pad_step(current: Control, key: int) -> void:
+	var horizontal := key in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]
+	var step := 1 if key in [JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_DPAD_RIGHT] else -1
+	if current == _list:
+		if horizontal:
+			if step > 0: (_direct if _game.direct_mode else _voyage).grab_focus()
+			else: (_dungeons if _category == 0 else _raids).grab_focus()
+			return
+		var ids := SeaRoutes.tab(_category)
+		var row := ids.find(selected_id) + step
+		if row < 0: (_dungeons if _category == 0 else _raids).grab_focus()
+		elif row >= ids.size(): _enter.grab_focus()
+		else: select_destination(ids[row])
+		return
+	# Traverse by section, independent of scroll position and monitor aspect.
+	# Top links and Endless Tide only exist when opened from town.
+	var rows: Array = [_arena_buttons + [_close], [_damage,_healer] + _paths]
+	if not _endless_buttons.is_empty(): rows.append(_endless_buttons)
+	rows.append_array([[_dungeons,_raids],[_list],[_direct,_voyage],[_boss_detail],[_tide_toggle],[_enter]])
+	for i in rows.size():
+		var column: int = rows[i].find(current)
+		if column < 0: continue
+		var target: Control
+		if horizontal:
+			if current in [_direct,_voyage,_boss_detail,_tide_toggle,_enter] and column == 0 and step < 0:
+				target = _list
+			else:
+				target = rows[i][posmod(column+step,rows[i].size())]
+		else:
+			var group: Array = rows[posmod(i+step,rows.size())]
+			target = group[mini(column,group.size()-1)]
+			if _direct in group: target = _direct if _game.direct_mode else _voyage
+		target.grab_focus()
+		if target == _list: _list.ensure_current_is_visible()
+		return
+	_list.grab_focus()
+
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or _hud==null or _hud.page!="finder": return
+	if (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
+		_index_hint.text = "Double-click or press Enter to join."
+		_close.text = "Close   Esc"
+	# Controller input is routed through HarborPad to track held buttons.
+	if event is InputEventJoypadButton: return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_close_journal()

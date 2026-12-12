@@ -4,6 +4,7 @@ extends RefCounted
 # scene cannot make a joystick carry an old walk order into another map.
 const ZONES:=[12,18,24,30]
 const DEFAULT:=18
+var _deck:Control
 var _device:=-1
 var _left:=Vector2.ZERO
 var _right:=Vector2.ZERO
@@ -33,11 +34,13 @@ func suspend()->void:
 func focus(active:bool)->void:
 	_focused=active
 	if not active:
+		if is_instance_valid(_deck):_deck.finish_pad()
 		suspend()
 		_held.clear()
 
 func connection(device:int,connected:bool,leap=null)->void:
 	if not connected and device==_device:
+		if is_instance_valid(_deck):_deck.finish_pad()
 		if leap!=null and _held.has(JOY_BUTTON_X):leap.release(true)
 		_device=-1
 		_held.clear()
@@ -53,7 +56,8 @@ func _motion(g,event:InputEventJoypadMotion)->bool:
 	var value:=clampf(event.axis_value,-1.,1.)
 	_dead=g.profile.stick_zone*.01
 	if _device!=event.device:
-		if not _held.is_empty() or _left.length()>_dead or _right.length()>_dead:return false
+		if not _held.is_empty() or _left.length()>_dead or _right.length()>_dead:
+			return g.hud.page=="finder" or g.hud.harbor_dock.pad_item!=null
 		_left=Vector2.ZERO
 		_right=Vector2.ZERO
 		_device=event.device
@@ -64,9 +68,9 @@ func _motion(g,event:InputEventJoypadMotion)->bool:
 		JOY_AXIS_LEFT_Y:_left.y=value
 		JOY_AXIS_RIGHT_X:_right.x=value
 		JOY_AXIS_RIGHT_Y:_right.y=value
-	if not active(g):
+	if not active(g) or g.hud.harbor_dock.pad_item:
 		suspend()
-		return false
+		return g.hud.page=="finder" or g.hud.harbor_dock.pad_item!=null
 	if _left.length()<=_dead:_block_left=false
 	if _right.length()<=_dead:_block_right=false
 	return true
@@ -79,10 +83,11 @@ func handle(g,event:InputEvent)->bool:
 		if event.device!=_device or not _held.erase(button):return false
 		if button==JOY_BUTTON_X:g.leap.release(not active(g))
 		return true
-	if not _focused or not g.town or g.arena.state!="" or g.arena.choosing or g.ending_session:return false
+	if not _focused or (not g.town and g.hud.page!="finder") or g.arena.state!="" or g.arena.choosing or g.ending_session:return false
 	if event.device!=_device:
 		var dead:float=g.profile.stick_zone*.01
-		if not _held.is_empty() or _left.length()>dead or _right.length()>dead:return false
+		if not _held.is_empty() or _left.length()>dead or _right.length()>dead:
+			return g.hud.page=="finder" or g.hud.harbor_dock.pad_item!=null
 		connection(_device,false)
 		_device=event.device
 	if _held.has(button):return true
@@ -90,8 +95,27 @@ func handle(g,event:InputEvent)->bool:
 		_held[button]=true
 		g.hud.close()
 		return true
+	if g.hud.page=="finder":
+		var book=g.hud.modal.find_child("ExpeditionJournal",true,false)
+		if book and book.pad_button(button):
+			_held[button]=true
+			return true
+		return false
+	if g.town and button==JOY_BUTTON_B and g.hud.page in ["stable","wizard","equipment","portals"]:
+		g.hud.close()
+		g.hud.refresh(0.)
+		_held[button]=true
+		return true
 	if not active(g):return false
+	_deck=g.hud.harbor_dock
+	if _deck.pad_item and button!=JOY_BUTTON_START:
+		_held[button]=true
+		_deck.pad_button(button)
+		return true
 	match button:
+		JOY_BUTTON_BACK,JOY_BUTTON_DPAD_UP:
+			if not _deck.visible:g.hud.refresh(0.)
+			_deck.begin_pad()
 		JOY_BUTTON_A:
 			if g.gates.action(g).is_empty():return false
 			suspend()
@@ -111,7 +135,7 @@ func handle(g,event:InputEvent)->bool:
 	return true
 
 func steer(g,dt:float)->Vector2:
-	if not active(g):
+	if not active(g) or g.hud.harbor_dock.pad_item:
 		suspend()
 		return Vector2.ZERO
 	_dead=g.profile.stick_zone*.01

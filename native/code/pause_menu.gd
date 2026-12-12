@@ -208,7 +208,7 @@ func _navigation_chart(c:Control)->void:
 
 func _zone_text()->void:
 	pad_button.text="Stick dead zone    %d%%"%game.profile.stick_zone
-	pad_button.tooltip_text="Increase to prevent stick drift. Both sticks use this setting.\nLeft stick    Move      Right stick    Look or zoom      R3    Recenter\nSouth    Interact      West    Dash or jump      North    Mount      Start    Pause"
+	pad_button.tooltip_text="Increase to prevent stick drift. Both sticks use this setting.\nLeft stick    Move      Right stick    Look or zoom      R3    Recenter\nSouth    Interact      West    Dash or jump      North    Mount      Start    Pause\nD-pad up / Select    Commands      L1 / R1    Journal tabs"
 	if game.free_flight:pad_button.tooltip_text+="\nFree Flight    This session only"
 	pad_button.accessibility_name=pad_button.text
 	pad_button.accessibility_description=pad_button.tooltip_text
