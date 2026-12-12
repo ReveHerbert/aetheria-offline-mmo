@@ -320,6 +320,18 @@ func run(game):
 	g=game
 	var layout_trial=preload("res://tests/layout_trial.gd").new(self)
 	var layout_args=OS.get_cmdline_user_args()
+	if "--chain-qa" in layout_args:
+		var chain_trial=preload("res://tests/chain_trial.gd").new(self,layout_trial)
+		var sample:Dictionary={}
+		if await layout_trial.prepare_window(layout_args):
+			sample=await chain_trial.run()
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("CHAIN_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--graphics-qa" in layout_args:
 		var graphics_trial=preload("res://tests/graphics_trial.gd").new(self,layout_trial)
 		var sample:Dictionary={}

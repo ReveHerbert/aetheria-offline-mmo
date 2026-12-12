@@ -7,7 +7,8 @@ import zipfile
 
 root = Path(__file__).resolve().parents[2]
 files = {name: root/"Windows"/name for name in (
-    "Aetheria.exe", "Aetheria.pck", "Play Portable.cmd", "PLAY.txt", "Godot-LICENSE.txt", "Godot-COPYRIGHT.txt")}
+    "Aetheria.exe", "Aetheria.pck", "Play Portable.cmd", "Play OpenGL.cmd", "PLAY.txt",
+    "Godot-LICENSE.txt", "Godot-COPYRIGHT.txt")}
 files["licenses/Hardware-Ray-Tracing.txt"] = root/"native/addons/True_Ray_Tracing/LICENSE.txt"
 for name in ("cinzel.txt", "sourcesans3.txt"):
     files["licenses/"+name] = root/"native/art"/name

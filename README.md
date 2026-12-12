@@ -4,6 +4,12 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 
 ## Winterglass preview for Windows
 
+### Chain Lightning
+
+Press **4** to strike your target. Each return stroke searches for its next enemy when it lands. Position your opener to connect up to three enemies, or five with the Bellkeeper’s Silver. Hover over the spell to see how many enemies it can reach from your current target. Launch **Play OpenGL.cmd** in the extracted folder for the tested desktop OpenGL renderer and a portable save.
+
+[Watch the game footage with audio](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/preview/winterglass/Previews/Native-Chain-Lightning.mp4) · [The discharge in the Ossuary](Previews/Native-Chain-Lightning-Path.png) · [The live spell card](Previews/Native-Chain-Lightning-Reach.png)
+
 The Wizard you choose in Lysmer now has a painted portrait throughout the party interface. Inspect an ally or hover over one of the five numbered spells during combat. The native Windows preview completed three consecutive expeditions on a GeForce GTX 1650 at 720p and 1080p using desktop OpenGL. To use that renderer, open PowerShell in the extracted folder and run `.\Aetheria.exe --rendering-method gl_compatibility`. Vulkan is the default renderer. Its full expedition run is still in testing.
 
 [Arrival in Lysmer](Previews/Native-Winterglass-Arrival.png) · [Party frames and spell bar in Glasswater Vault](Previews/Native-Winterglass-Spellbar.png)

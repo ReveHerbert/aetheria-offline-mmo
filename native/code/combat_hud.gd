@@ -18,7 +18,7 @@ const DESCRIPTIONS = [
 	"Hit one enemy for 31 damage and recover %d mana on impact. Hold 1 to keep casting.",
 	"Hit enemies around your target for 47 damage. Freeze them briefly and mark them for 3.5 s.",
 	"Call down a star for 106 area damage. It consumes Frostbind marks to deal %s damage on impact.",
-	"Strike up to %d enemies, starting at your target. The first hit deals 76 damage. Each jump deals 15%% less.",
+	"Strike your target for 76 damage. Lightning then jumps to the nearest unstruck enemy, hitting up to %d targets. Each jump deals 15%% less damage.",
 	"Aurel sweeps a line of frost through your selected enemy, dealing %d damage to each enemy in its path once. With no target, press 5 to aim at the cursor or click this spell to aim at the nearest enemy. Party damage rebuilds charge.",
 	"Dash in your direction of travel. You are immune to damage for 0.52 s.",
 	"Drink a tonic to restore up to 160 health. You start each expedition with two tonics.",
@@ -206,6 +206,9 @@ func spell_detail(slot: int) -> Dictionary:
 	if slot == 6 and blocker != "No tonics left":
 		state += " · %d %s left" % [game.potions, "tonic" if game.potions == 1 else "tonics"]
 	detail.state = state
+	if slot == 3 and not game.town:
+		detail.chain_limit = game.chain_target_limit()
+		detail.chain_count = game.chain_target_count(game.selected_enemy)
 	if slot == 0 and not watchfire_card.is_empty():
 		if watchfire_card.state == "charged":
 			if blocker.is_empty():

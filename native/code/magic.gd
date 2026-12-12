@@ -178,6 +178,12 @@ func rod(parent,a:Vector3,b:Vector3,width:float,color:Color):
 	var o=mesh(parent,cylinder,material(color),a+delta*.5);o.quaternion=Quaternion(Vector3.UP,delta.normalized())
 func group(life:float):
 	var o=Node3D.new();add_child(o);flashes.append({"node":o,"left":life,"max":life});return o
+func chain_strike(start: Vector3, finish: Vector3, hop_index: int) -> void:
+	var stroke := preload("res://code/chain_stroke.gd").new()
+	add_child(stroke)
+	stroke.setup(start, finish, hop_index, get_parent().world.camera)
+	flashes.append({"node":stroke,"left":INF,"chain_stroke":true})
+
 func arc(a:Vector3,b:Vector3,color:Color,width=.033):
 	var o=group(.19);var prev=a
 	var span=b-a;var lateral=Vector3(span.z,0,-span.x).normalized()
@@ -253,6 +259,8 @@ func advance(dt:float):
 		if f.has("shatter") and f.node.advance_burst(dt):
 			f.left = 0.
 		if f.has("rime_filament") and f.node.advance(dt):
+			f.left = 0.
+		if f.has("chain_stroke") and f.node.advance(dt):
 			f.left = 0.
 		if f.has("mending") and f.node.advance(dt):
 			f.left = 0.

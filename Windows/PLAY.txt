@@ -5,7 +5,10 @@ Keep Aetheria.exe and Aetheria.pck together. Launch Aetheria.exe.
 For a portable installation, run Play Portable.cmd from the extracted game folder.
 It stores the Wizard save, Godot cache and temporary files in its own Player data folder.
 On the first portable launch it seeds the portable profile from an existing standard save.
+Play OpenGL.cmd starts the desktop OpenGL renderer with the same portable Wizard save.
 The game starts in Lysmer with your level 80 Wizard.
+Chain Lightning (4) hits your target and jumps through nearby enemies one at a time.
+Hover over the spell to see the number of enemies currently within reach.
 In The Last Constellation, step out of Vaelora's White Breath before it lands.
 Her jaw plates open for 2.8 seconds after the evade. Hit the exposed Rimeheart
 with Chain Lightning (4) for 96 extra damage and 24 points of Dragonsong charge.

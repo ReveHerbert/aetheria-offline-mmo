@@ -1,5 +1,17 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — Chain Lightning
+
+Press **4** to strike the selected enemy for 76 damage. Every 0.14 seconds, the discharge seeks the nearest living enemy within 7.3 world units of its previous conductor. Each jump loses 15% damage. A retreating Warden can break the path, and an enemy moving in can extend it. A fallen conductor leaves the discharge at the point where it was struck. Bellkeeper’s Silver extends the spell from three enemies to five. Vaelora’s exposed Rimeheart still responds to a lightning strike. [The discharge in the Pearl Ossuary](Previews/Native-Chain-Lightning-Path.png)
+
+Hover over Chain Lightning to read how many enemies the spell can reach from the current target. The text and linked silver diamonds update while the card stays open. Each jump carries a forked white-blue stroke, a brief ground contact and its own short ice-crack sound. [The spell card in combat](Previews/Native-Chain-Lightning-Reach.png)
+
+A six-second gameplay clip follows two casts against four Wardens. The native Godot movie recorder loaded the exported game content and recorded its own audio. The first path went through the pack from left to right. After the Wizard moved and changed targets, the second discharge reached the same four enemies in a different order. [Watch the two casts with sound](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/preview/winterglass/Previews/Native-Chain-Lightning.mp4)
+
+The Windows build cleared all 18 destinations on Standard and High Tide in headless testing, covering 96 chambers. With four companions present in the Pearl Ossuary, the dedicated combat test used the physical 4 key, paused between impacts, moved an enemy across the gap and changed chambers during a cast. The basic spell registered 76, 64.6 and 54.91 damage. The equipped focus reached two more targets. Separate checks covered Vaelora’s Rimeheart. On a GeForce GTX 1650 with a local OpenGL driver cache, the native test at 1280 × 720 and 1920 × 1080 also sampled the rendered card as four, one and zero diamonds lit up.
+
+The Windows preview uses Vulkan by default. Double-click **Play OpenGL.cmd** in the extracted folder to use the desktop OpenGL renderer with the same portable Wizard save. The 720p Vulkan trial on this VM stopped when available Windows commit fell to 36 MiB. RTX 4080 performance and hardware ray tracing remain unmeasured. Godot reported 26 objects still registered when the OpenGL test exited.
+
 ## 12 December 2026 — Winterglass
 
 The six Wizard appearances now have dedicated painted portraits. The same face follows the Wizard from the harbor dock to the atelier, pause menu, party frames and Mending Current card. The blind oracle wears an ivory veil. The Stargazer carries an astrolabe clasp. The Faceless Exile wears a hammered silver mask. Each painting keeps its own crop as the HUD changes size. [Six Wizard portraits](native/art/party_portraits.png)

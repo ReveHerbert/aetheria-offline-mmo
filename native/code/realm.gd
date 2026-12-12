@@ -28,6 +28,8 @@ const SPELL_COOLDOWNS = [0.,.29,3.8,5.2,3.6,2.,2.15,.65]
 const FROSTBIND_MARK_TIME = 3.5
 const FALLING_STAR_FLIGHT = 0.57
 const FALLING_STAR_RADIUS = 3.38
+const CHAIN_JUMP_DELAY := 0.14
+const CHAIN_REACH := 7.3
 const VAELORA_PHASES = [.67,.32]
 const BOSS_PHASES = [.48]
 const NAMES = ["Aveline","Corven","Miriel","Theon","Isolde","Silas","Lirien","Edran","Yvaine","Rowan","Veyra","Berenice"]
@@ -96,6 +98,7 @@ var organ_voice: AudioStreamPlayer
 var tidal_organ
 var bolts=[]
 var meteors=[]
+var chain_casts: Array[Dictionary] = []
 var allies_root:Node3D
 var player:Node3D
 var mounted
@@ -152,7 +155,7 @@ func _ready():
 	focus_order.changed.connect(sync_focus_standard)
 	sync_focus_standard()
 	add_child(tide_wave)
-	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","toll_recoil","tidal_organ","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard","mending_arrival","watchfire_draw","watchfire_break","cinderbolt","focus_call"]:
+	for key in ["bolt","frost","star","shatter","arc","chain_return","dragon","step","tonic","chime","first_toll","return_toll","toll_recoil","tidal_organ","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard","mending_arrival","watchfire_draw","watchfire_break","cinderbolt","focus_call"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -303,6 +306,7 @@ func reset_stage(asset, actor_models:=PackedStringArray()):
 	tide_wave.reset(high_tide and chamber>0)
 	selected_enemy={};inspected={};pick_shapes.clear();target_plate.refresh()
 	AurelFlight.stop(self, true)
+	chain_casts.clear()
 	hud.close();hazards.clear();bolts.clear();meteors.clear();magic.clear()
 	hud.toast("",0)
 	walk_target=null;primary_keys.clear();held_basic=false;input_mouse=false;cast_time=0.;dodge_time=0.;invulnerable=0.;end_clock=0.
@@ -428,7 +432,7 @@ func enter_room():
 func nearest(pos,list,reach=INF,skip=[]):
 	var best={};var d=reach
 	for a in list:
-		if a.hp<=0 or a.node in skip:continue
+		if a.hp<=0 or not is_instance_valid(a.node) or a.node in skip:continue
 		var distance=pos.distance_to(a.node.position)
 		if distance<d:d=distance;best=a
 	return best
@@ -644,17 +648,36 @@ func _physics_process(dt):
 	if held_basic or input_mouse:cast(1)
 	fight(dt)
 
+func spell_target(slot: int, locked: Dictionary) -> Dictionary:
+	if not locked.is_empty() and locked.hp > 0. and is_instance_valid(locked.node) and enemies.has(locked):
+		return locked
+	if slot != 5 and not held_basic:
+		var cursor = world.ground_point(get_viewport().get_mouse_position())
+		if cursor != null:
+			var under_cursor: Dictionary = nearest(cursor, enemies, 3.8)
+			if not under_cursor.is_empty():return under_cursor
+	return nearest(player.position, enemies)
+
+func chain_target_limit() -> int:
+	return 5 if profile.focus == 1 else 3
+
+func chain_target_count(target: Dictionary = {}) -> int:
+	if town or run_finished or not is_instance_valid(player):return 0
+	var enemy: Dictionary = spell_target(4, selected_enemy if target.is_empty() else target)
+	var seen: Array = []
+	var limit := chain_target_limit()
+	while not enemy.is_empty():
+		seen.append(enemy.node)
+		if seen.size() >= limit:break
+		enemy = nearest(enemy.node.position, enemies, CHAIN_REACH, seen)
+	return seen.size()
+
 func cast(slot:int, from_belt:bool=false):
 	if town or run_finished or hud.page!="" or hp<=0 or slot<1 or slot>7 or cooldowns[slot]>0 or dodge_time>0:return
 	if slot==5 and (end_clock>0.0 or not dragon_pass.is_empty()):return
-	var target_enemy=selected_enemy
-	if not target_enemy.is_empty() and (target_enemy.hp<=0 or not enemies.has(target_enemy)):
+	var target_enemy := spell_target(slot, selected_enemy)
+	if not selected_enemy.is_empty() and not is_same(target_enemy, selected_enemy):
 		selected_enemy={}
-		target_enemy={}
-	if target_enemy.is_empty() and slot!=5:
-		var cursor=world.ground_point(get_viewport().get_mouse_position())
-		if cursor!=null and not held_basic:target_enemy=nearest(cursor,enemies,3.8)
-	if target_enemy.is_empty():target_enemy=nearest(player.position,enemies)
 	var target_pos:Vector3=target_enemy.node.position if not target_enemy.is_empty() else player.position+aim_last*5
 	if slot==5 and not from_belt and selected_enemy.is_empty():
 		var pointer := spell_pointer if spell_pointer.is_finite() else get_viewport().get_mouse_position()
@@ -703,22 +726,9 @@ func cast(slot:int, from_belt:bool=false):
 			meteors.append({"left":FALLING_STAR_FLIGHT,"pos":target_pos,"body":body,"target":target_enemy});sound("star")
 		4:
 			sound("arc")
-			var seen=[];var e=target_enemy
-			for i in (5 if profile.focus==1 else 3):
-				if e.is_empty():break
-				var end:Vector3=e.node.position+Vector3.UP*.89
-				var damage := 76. * pow(.85,i)
-				if e.vaelora and e.rime_open_until>clock:
-					end=e.rime_fx.strike_point()
-					RimeEncounter.ground(e,self)
-					damage+=RIME_DAMAGE
-					magic.ground_rime(start,end,world.camera)
-				else:
-					magic.arc(start,end,magic.palette.arc,.052 if i==0 else .03)
-				seen.append(e.node)
-				hit(e,damage)
-				start=end
-				e=nearest(e.node.position,enemies,7.3,seen)
+			var chain := {"seen":[], "limit":chain_target_limit(), "wait":CHAIN_JUMP_DELAY}
+			chain_hit(chain, target_enemy, start)
+			chain_casts.append(chain)
 		5:
 			charge=0.;sound("dragon");hud.toast("Dragonsong   ·   Aurel answers",1.8)
 			dragon_pass = AurelFlight.launch(self, target_pos, target_enemy if from_belt else selected_enemy)
@@ -728,6 +738,48 @@ func cast(slot:int, from_belt:bool=false):
 			face(player,aim_last);walk_target=null;magic.ring(player.position,.85,magic.palette.ice,.38);sound("step")
 		7:
 			hp=minf(320,hp+160);potions-=1;magic.ring(player.position,.7,Color("#c88580"),.4);sound("tonic")
+
+func chain_hit(chain: Dictionary, enemy: Dictionary, start: Vector3) -> void:
+	var jump: int = chain.seen.size()
+	var ground: Vector3 = enemy.node.position
+	var impact := ground + Vector3.UP * .89
+	var damage := 76. * pow(.85, jump)
+	if enemy.vaelora and enemy.rime_open_until > clock:
+		impact = enemy.rime_fx.strike_point()
+		RimeEncounter.ground(enemy, self)
+		damage += RIME_DAMAGE
+		magic.ground_rime(start, impact, world.camera)
+	else:
+		magic.chain_strike(start, impact, jump)
+		if jump > 0:
+			var echo := sound("chain_return", true, 1.12 - 0.06 * jump)
+			if echo:
+				echo.volume_db -= 1.3 * jump
+	chain.seen.append(enemy.node)
+	chain.previous = enemy
+	chain.ground = ground
+	chain.offset = impact - ground
+	hit(enemy, damage)
+
+func advance_chain_lightning(dt: float) -> void:
+	for index in range(chain_casts.size()-1, -1, -1):
+		var chain: Dictionary = chain_casts[index]
+		chain.wait -= dt
+		while chain.wait <= 0.:
+			var previous: Dictionary = chain.previous
+			# A fallen or departed conductor leaves its discharge at the last impact.
+			var ground: Vector3 = chain.ground
+			if previous.hp > 0. and is_instance_valid(previous.node) and enemies.has(previous):
+				ground = previous.node.position
+			var next: Dictionary = nearest(ground, enemies, CHAIN_REACH, chain.seen)
+			if next.is_empty():
+				chain_casts.remove_at(index)
+				break
+			chain_hit(chain, next, ground + chain.offset)
+			if chain.seen.size() >= chain.limit:
+				chain_casts.remove_at(index)
+				break
+			chain.wait += CHAIN_JUMP_DELAY
 
 func aim_cinder(projectile: Node3D, impact: Vector3) -> void:
 	var heading := impact - projectile.global_position
@@ -1185,6 +1237,7 @@ func fight(dt):
 	if run_finished:return
 	if is_instance_valid(tidal_organ):tidal_organ.advance(dt)
 	focus_order.advance(self,dt)
+	advance_chain_lightning(dt)
 	for i in range(bolts.size()-1,-1,-1):
 		var b=bolts[i];b.time-=dt
 		var bonus: float = b.get("bonus",0.)
@@ -1313,6 +1366,7 @@ func fight(dt):
 	if high_tide:tide_wave.step(self,dt)
 	if not focus_order.target.is_empty():sync_focus_standard()
 	if hp<=0:
+		chain_casts.clear()
 		AurelFlight.stop(self, true)
 		mending.reset(self)
 		cancel_revive()
@@ -1323,6 +1377,7 @@ func fight(dt):
 		run_finished=true
 		reward_note="Your discoveries are safe. Regroup in Lysmer or try the expedition again.";hud.open("result");return
 	if nearest(player.position,enemies).is_empty():
+		chain_casts.clear()
 		if not dragon_pass.is_empty():AurelFlight.stop(self, false)
 		mending.reset(self)
 		cancel_revive()

@@ -22,6 +22,7 @@ var keycap: Rect2
 var state_mark: Vector2
 var state_color: Color
 var header_rule := 0.0
+var chain_center_y := 0.0
 var metrics_top := 0.0
 var metrics_bottom := 0.0
 var two_metrics := false
@@ -82,6 +83,13 @@ func arrange() -> void:
 
 	var y := header_rule + 9
 	y += add_text(str(details.get("description", "")), Vector2(MARGIN, y), INNER_WIDTH, body_font, 17, SILVER)
+	chain_center_y = 0.0
+	if details.has("chain_count"):
+		y += 6
+		var count_label := "%d of %d targets in reach" % [details.chain_count, details.chain_limit]
+		var label_height := add_text(count_label, Vector2(MARGIN, y), INNER_WIDTH - 89, body_font, 15, SEA)
+		chain_center_y = roundf(y + label_height * 0.5)
+		y += label_height
 	var cost := str(details.get("cost", ""))
 	var recharge := str(details.get("recharge", ""))
 	metrics_top = 0.0
@@ -145,6 +153,8 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([state_mark + Vector2.UP * 3, state_mark + Vector2.RIGHT * 3,
 			state_mark + Vector2.DOWN * 3, state_mark + Vector2.LEFT * 3]), state_color)
 	draw_line(Vector2(MARGIN, header_rule), Vector2(CARD_WIDTH - MARGIN, header_rule), RULE, 1)
+	if chain_center_y > 0.0:
+		draw_chain_links(int(details.chain_count), int(details.chain_limit))
 	if metrics_top > 0:
 		var band := Rect2(MARGIN, metrics_top, INNER_WIDTH, metrics_bottom - metrics_top)
 		draw_rect(band, Color("#182329"))
@@ -156,3 +166,17 @@ func _draw() -> void:
 	for block in text_blocks:
 		var paragraph: TextParagraph = block.paragraph
 		paragraph.draw(get_canvas_item(), block.origin, block.tint)
+
+func draw_chain_links(count: int, limit: int) -> void:
+	var cursor := Vector2(CARD_WIDTH - MARGIN - 5 - 17 * (limit - 1), chain_center_y)
+	for i in limit:
+		var active := i < count
+		if i > 0:
+			draw_line(cursor - Vector2(12, 0), cursor - Vector2(5, 0), SEA if active else RULE, 1)
+		var diamond := PackedVector2Array([cursor + Vector2.UP * 4, cursor + Vector2.RIGHT * 4,
+				cursor + Vector2.DOWN * 4, cursor + Vector2.LEFT * 4])
+		if active:
+			draw_colored_polygon(diamond, SEA)
+		diamond.append(diamond[0])
+		draw_polyline(diamond, IVORY if active else RULE, 1, true)
+		cursor.x += 17
