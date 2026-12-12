@@ -39,6 +39,12 @@ try {
     Invoke-NocturneTest nocturne nocturne --free-flight
     Invoke-NocturneTest leviathan leviathan --free-flight
     Invoke-NocturneTest hub_commands hubcmd --free-flight
+    Invoke-NocturneTest pad_travel hubpad --free-flight
+    $padId=[guid]::NewGuid().ToString('N')
+    Invoke-NocturneTest pad_settings padcfg --study $padId
+    $env:MODE_LEDGER_RELOAD='1'
+    Invoke-NocturneTest pad_settings padcfg --study $padId
+    $env:MODE_LEDGER_RELOAD='0'
     Invoke-NocturneTest personal personal
     Invoke-NocturneTest beastnames beastnames
     Invoke-NocturneTest regalia regalia

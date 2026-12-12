@@ -98,7 +98,7 @@ func stop_at_bank(game) -> void:
 			if legend and legend.has_method("motion"):legend.call("motion",0.,0.,0.)
 	reset()
 
-func advance(game, direction: Vector3, dt: float) -> void:
+func advance(game, direction: Vector3, dt: float, pace:=1.) -> void:
 	if dt <= 0.:return
 	var player: Node3D = game.player
 	var species := 0 if game.profile.mount>=5 else int(game.Registry.RIG[game.profile.mount])
@@ -138,6 +138,7 @@ func advance(game, direction: Vector3, dt: float) -> void:
 		player.rotation.y += turn
 		game.aim_last = player.basis.z
 		requested = gait.speed * clampf(player.basis.z.dot(wish) * 1.4, 0., 1.)
+		if not ordered:requested*=pace
 	if ordered:
 		# Reserve the distance needed to stop, including this physics tick.
 		var brake_step: float = gait.brake * dt

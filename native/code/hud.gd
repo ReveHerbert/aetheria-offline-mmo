@@ -204,6 +204,7 @@ func layout_button():
 func paragraph(parent,text,size=18):
 	var l=label(text,size);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;parent.add_child(l);return l
 func open(which:String):
+	if game.get("harbor_pad")!=null:game.harbor_pad.suspend()
 	game.leap.release(true)
 	game.meter.hide()
 	var previous: String = page

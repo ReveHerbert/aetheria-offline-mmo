@@ -1,10 +1,23 @@
-STILLWATER 7.0.1    /    LEVIATHAN RISING
+STILLWATER 7.0.2    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.1.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.2.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
+
+EXPLORER À LA MANETTE
+
+Marche avec le stick gauche. Le stick droit tourne la caméra en MMO
+et règle le zoom en ARPG. Appuie sur R3 pour rétablir le cadrage.
+Croix / A active l'interaction à proximité. À pied, Carré / X fait
+une ruée puis permet de sauter pendant la recharge. Triangle / Y
+permet de monter en selle, d'atterrir ou de descendre de monture.
+
+Appuie sur Options ou Start pour ouvrir la pause. Stick dead zone
+permet de choisir 12, 18, 24 ou 30 %. Augmente ce réglage si un stick
+dérive. Relâche les sticks après une pause. Garde le clavier et la
+souris pour les menus, l'altitude en vol et les combats.
 
 Au collège, Tab ou le bouton Commands affiche les commandes. Appuie à
 nouveau sur Tab pour les masquer. Place le pointeur en bas de l'écran

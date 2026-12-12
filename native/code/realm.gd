@@ -148,6 +148,7 @@ var player:Node3D
 var mounted
 var riding=false
 var mount_motion := preload("res://code/mount_motion.gd").new()
+var harbor_pad:=preload("res://code/harbor_pad.gd").new()
 var armour:=Balance.WIZARD
 var hp=armour
 var mana=100.
@@ -189,6 +190,8 @@ func _ready():
 	for chart in routes:
 		direct_routes.append({"name":chart.name,"rooms":[chart.rooms.back()]})
 	profile.camera_view="arpg"
+	profile.stick_zone=harbor_pad.DEFAULT
+	Input.joy_connection_changed.connect(harbor_pad.connection.bind(leap))
 	profile.music_level=1
 	profile.tidemarks={}
 	profile.season={}
@@ -216,6 +219,8 @@ func _ready():
 			load_profile()
 	season.setup(self)
 	profile.music_level=clampi(profile.music_level,0,2) if profile.music_level is int else 1
+	profile.stick_zone=harbor_pad.zone(profile.stick_zone)
+	harbor_pad.recalibrate(profile.stick_zone)
 	profile.look=clampi(int(profile.look),0,5)
 	if not profile.mount is int or not owns("stable",profile.mount):profile.mount=0
 	profile.focus=clampi(int(profile.focus),0,FOCI.size()-1)
@@ -1135,6 +1140,9 @@ func movement_hit(screen:Vector2):
 	return Plane(Vector3.UP,player.position.y).intersects_ray(lens.project_ray_origin(screen),lens.project_ray_normal(screen))
 
 func _input(event):
+	if (event is InputEventJoypadMotion or event is InputEventJoypadButton) and harbor_pad.handle(self,event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and not event.pressed and (event.physical_keycode==KEY_SPACE or event.keycode==KEY_SPACE):
 		leap.release(town and (hud.page!="" or gates.pending>=0))
 	if town and gates.pending>=0 and (event is InputEventMouseButton or event is InputEventScreenTouch or (event is InputEventKey and event.pressed)):
@@ -1403,9 +1411,11 @@ func pick_traveler(screen:Vector2) -> Dictionary:
 	return found
 
 func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_IN:harbor_pad.focus(true)
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
 		end_session()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		harbor_pad.focus(false)
 		leap.release(true)
 		world.view.release()
 		mount_motion.release_controls()
@@ -1416,6 +1426,7 @@ func _notification(what):
 		held_basic=false;primary_keys.clear();auto_attack=false
 func _physics_process(dt):
 	if not is_instance_valid(player):return
+	if not town or hud.page!="" or gates.pending>=0 or arena.choosing:harbor_pad.suspend()
 	if arena.state!="":
 		arena.tick(dt)
 		meter.advance(arena.ROUND-arena.time_left)
@@ -1467,9 +1478,15 @@ func _physics_process(dt):
 		invulnerable=maxf(0,invulnerable-dt);cast_time=maxf(0,cast_time-dt)
 	var direction=Vector3(int(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),0,int(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-int(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
 	var sideways:bool=world.mmo and world.view.strafing()
+	var pace:=1.
+	var stick:=harbor_pad.steer(self,dt) if town else Vector2.ZERO
 	if sideways:
 		direction.x=world.view.strafe_axis()
 		walk_target=null
+	elif direction.is_zero_approx() and not stick.is_zero_approx():
+		pace=stick.length()
+		direction=Vector3(stick.x,0.,stick.y)
+		if walk_target!=null:step_mark.clear()
 	if direction.length_squared()>0:
 		direction=world.view_direction(direction)
 		walk_target=null
@@ -1478,7 +1495,7 @@ func _physics_process(dt):
 		else:direction=player.position.direction_to(travel_aim(walk_target))
 	var foot_origin:Vector3=player.position
 	if riding and town:
-		mount_motion.advance(self,direction,dt)
+		mount_motion.advance(self,direction,dt,pace)
 		if not gates.away() and player.position.y>=3. and player.position.slide(Vector3.UP).distance_to(Airspace.LAKE)<3. and not profile.discoveries.has("lake"):
 			hud.toast("First flight over Stillwater Lake"+season.discover("lake",75),3.)
 	elif town and leap.hub.advance(self,dt,direction,sideways):
@@ -1495,7 +1512,7 @@ func _physics_process(dt):
 			face(player,aim_last)
 		var run_speed:=5.48 if journey.active(4) else 4.65
 		if not town and season.wearing(1):run_speed*=1.05
-		player.position=walk_step(player.position+travel*run_speed*dt)
+		player.position=walk_step(player.position+travel*run_speed*pace*dt)
 		if is_instance_valid(ossuary_fossil) and hp > 0. and not run_finished:
 			ossuary_fossil.walk_contact(before_step, player.global_position)
 	if town and gates.on_stairs():gates.stair.contact(player.position)

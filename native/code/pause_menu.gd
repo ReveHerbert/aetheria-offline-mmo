@@ -15,6 +15,7 @@ var game
 var actions: Array[Button] = []
 var camera_button:Button
 var music_button:Button
+var pad_button:Button
 var quick_keys:Dictionary = {}
 var travel_keys:Label
 var mmo_hints:Array[Label] = []
@@ -46,6 +47,10 @@ func setup(owner_hud) -> void:
 		action(commands,"MusicLevel","Music",_toggle_music)
 		music_button=actions.back()
 		_music_label()
+	if game.town and game.get("harbor_pad")!=null:
+		action(commands,"StickZone","Stick dead zone",_toggle_zone)
+		pad_button=actions.back()
+		_zone_text()
 	if not game.town:
 		action(commands,"ReturnToLysmer","Leave party" if game.endless.active else "Return to College",game.city)
 		if game.endless.active:
@@ -178,7 +183,7 @@ func location_banner() -> void:
 	words.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	words.offset_left = 101.
 	words.offset_right = -20.
-	words.add_child(hud.label("Game Paused     /     Stillwater   7.0.1",16,false,SILVER))
+	words.add_child(hud.label("Game Paused     /     Stillwater   7.0.2",16,false,SILVER))
 	words.add_child(hud.label(title,32,true,IVORY))
 	words.add_child(hud.label(detail,17,false,PEWTER))
 	if not game.town and game.endless.active:
@@ -200,6 +205,25 @@ func _navigation_chart(c:Control)->void:
 		c.draw_line(at+v*34.,at+v*115.,Color("#d8e6bf1b"),1.,true)
 	Enamel.rose(c,at,36.)
 	c.draw_line(Vector2(15.,c.size.y-6.),Vector2(c.size.x-15.,c.size.y-6.),Color("#efdba16c"),1.)
+
+func _zone_text()->void:
+	pad_button.text="Stick dead zone    %d%%"%game.profile.stick_zone
+	pad_button.tooltip_text="Increase to prevent stick drift. Both sticks use this setting.\nLeft stick    Move      Right stick    Look or zoom      R3    Recenter\nSouth    Interact      West    Dash or jump      North    Mount      Start    Pause"
+	if game.free_flight:pad_button.tooltip_text+="\nFree Flight    This session only"
+	pad_button.accessibility_name=pad_button.text
+	pad_button.accessibility_description=pad_button.tooltip_text
+
+func _toggle_zone()->void:
+	var old:int=game.profile.stick_zone
+	var choices:Array=game.harbor_pad.ZONES
+	game.profile.stick_zone=choices[(choices.find(old)+1)%choices.size()]
+	if game.save()!=OK:
+		game.profile.stick_zone=old
+		_zone_text()
+		pad_button.text="Save failed   ·   Retry"
+	else:
+		game.harbor_pad.recalibrate(game.profile.stick_zone)
+		_zone_text()
 
 func _music_label():
 	music_button.text="Music   ·   "+game.music.LEVELS[game.profile.music_level]
@@ -228,6 +252,10 @@ func _command_mark(c:Button)->void:
 			for x in [-4,4]:
 				for y in [-4,4]:
 					c.draw_rect(Rect2(p+Vector2(x-2.5,y-2.5),Vector2(5,5)),hue,x==y,-1. if x==y else 1.)
+		&"StickZone":
+			c.draw_arc(p,8.,0.,TAU,32,hue,1.3,true)
+			c.draw_line(p,p+Vector2(4.,-4.),hue,2.,true)
+			c.draw_circle(p+Vector2(4.,-4.),3.,hue,true,-1.,true)
 		&"MusicLevel":
 			c.draw_polyline(PackedVector2Array([p+Vector2(-4,6),p+Vector2(-4,-5),p+Vector2(6,-8),p+Vector2(6,3)]),hue,1.7,true)
 			for q in [p+Vector2(-6,6),p+Vector2(4,3)]:c.draw_circle(q,2.7,hue,true,-1,true)

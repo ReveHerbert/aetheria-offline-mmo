@@ -1,11 +1,11 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if not exist "Stillwater-7.0.1.exe" goto incomplete
-if not exist "Stillwater-7.0.1.pck" goto incomplete
-start "" "%~dp0Stillwater-7.0.1.exe" -- --free-flight
+if not exist "Stillwater-7.0.2.exe" goto incomplete
+if not exist "Stillwater-7.0.2.pck" goto incomplete
+start "" "%~dp0Stillwater-7.0.2.exe" -- --free-flight
 exit /b
 :incomplete
-echo Extract the entire Stillwater-7.0.1 folder before starting Free Flight.
+echo Extract the entire Stillwater-7.0.2 folder before starting Free Flight.
 pause
 exit /b 1

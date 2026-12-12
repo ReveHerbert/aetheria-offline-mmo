@@ -101,6 +101,17 @@ func _recenter(g)->void:
 	_idle_return=false
 	_follow_delay=0.
 
+func recenter_pad(g)->void:
+	if not _pressed:_recenter(g)
+
+func orbit_pad(stick:Vector2,dt:float)->void:
+	if _pressed:return
+	_returning=false
+	_idle_return=false
+	_follow_delay=2.2
+	yaw=wrapf(yaw+stick.x*2.85*dt,-PI,PI)
+	pitch=clampf(pitch+stick.y*1.72*dt,-.38,1.01)
+
 func _active(g)->bool:
 	if not is_instance_valid(g.player) or g.ending_session:return false
 	if g.arena.choosing:return false
