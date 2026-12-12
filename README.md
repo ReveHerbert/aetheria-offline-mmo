@@ -90,6 +90,14 @@ On a clean evade, the scales beneath her jaw open for 2.8 seconds. Hit the expos
 
 [Watch the raid sequence](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Rimeheart.mp4) · [See the open Rimeheart](Previews/Native-Rimeheart-Open.png)
 
+### The Wyrm Stair
+
+Harrow draws a Whiteout on the landing between two old watchfires. Watch for the flame and the **West** or **East** call beneath his health bar. You have 3.2 seconds to cross the lit boundary. The call changes to **Sheltered** as soon as you step inside. A sleet mark beside a companion’s name means they are still exposed. Your four companions leave their rally positions to seek cover and return after the blast.
+
+Catch the blast inside the watchfire and your next **Starbolt (1)** becomes **Cinderbolt** for four seconds. The extra 70 damage lands when the bolt reaches its target. Mist Step can carry you through the blast elsewhere, but only the watchfire kindles the spell. Harrow alternates fires between his other attacks.
+
+[Watch the party take shelter and counterattack](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/main/Previews/Native-Whiteout.mp4) · [See the watchfire alert](Previews/Native-Whiteout-Kindling.png)
+
 ### Glasswater Vault
 
 Select **Glasswater Vault** in the Expedition Journal. The last chamber opens onto a flooded observatory where Velis, Unblinking, guards a brass tidal instrument. Watch the pearl eye as the boss starts **Pearl Gaze**. When the lids part and the **2** key lights up, cast **Frostbind** to interrupt. Follow with **Falling Star (3)** while the iris is exposed for a stronger shatter.

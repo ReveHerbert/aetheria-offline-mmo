@@ -7,6 +7,7 @@ var toll_surface: PlaneMesh
 var toll_material: ShaderMaterial
 var star_surface: PlaneMesh
 var lane_surface: PlaneMesh
+var whiteout_surface: PlaneMesh
 var mend_thread: MendingThread
 
 func mend_draw(caster: Node3D, recipient: Node3D) -> void:
@@ -72,6 +73,42 @@ func pearl_gaze(pos: Vector3, radius: float) -> Node3D:
 	sigil.setup(pos,radius)
 	flashes.append({"node":sigil,"left":INF,"pearl":true})
 	return sigil
+
+func whiteout_pulse(center:Vector3) -> void:
+	if not whiteout_surface:
+		var finish := ShaderMaterial.new()
+		finish.shader = preload("res://code/whiteout_ground.gdshader")
+		whiteout_surface = PlaneMesh.new()
+		whiteout_surface.size = Vector2(44.,44.)
+		whiteout_surface.material = finish
+	var drift := MeshInstance3D.new()
+	drift.mesh = whiteout_surface
+	drift.position = center+Vector3.UP*.085
+	drift.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(drift)
+	flashes.append({"node":drift,"left":.78,"max":.78,"floor_flash":true})
+
+func cinder_projectile() -> Node3D:
+	var spark:Node3D = group(1.7)
+	var frost := Color("#d7eef6")
+	var ember := Color("#d19d69")
+	rod(spark,Vector3(0,0,.32),Vector3(0,0,-.25),.064,frost)
+	for i in 3:
+		var angle := TAU*i/3.
+		var barb := Vector3(cos(angle)*.095,sin(angle)*.095,.13)
+		var tail := Vector3(cos(angle+.8)*.047,sin(angle+.8)*.047,.53)
+		rod(spark,Vector3(0,0,-.12),barb,.031,frost)
+		rod(spark,barb,tail,.026,ember)
+		rod(spark,tail,Vector3(0,0,.8),.017,ember)
+	return spark
+
+func cinder_impact(pos:Vector3) -> void:
+	var burst:Node3D = group(.19)
+	burst.position = pos
+	for i in 9:
+		var angle := i*2.399963
+		var ray := Vector3(cos(angle),.64*sin(1.6*i),sin(angle))
+		rod(burst,ray*.10,ray*(.49+.17*sin(i*3.2)),.037,Color("#d3e2e8") if i%3 else Color("#bc895a"))
 
 func _toll_mark(pos: Vector3, radius: float, inner: float, life: float, impact: bool) -> MeshInstance3D:
 	if toll_surface == null:
@@ -179,7 +216,7 @@ func advance(dt:float):
 			f.left = 0.
 		if f.has("mending") and f.node.advance(dt):
 			f.left = 0.
-		if f.has("star_impact"):
+		if f.has("star_impact") or f.has("floor_flash"):
 			f.node.set_instance_shader_parameter("elapsed",clampf(1.-f.left/f.max,0.,1.))
 		if f.has("rime_lane"):
 			f.node.set_instance_shader_parameter("inhale",clampf(1.-f.left/f.max,0.,1.))

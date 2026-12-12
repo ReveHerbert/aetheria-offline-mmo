@@ -327,6 +327,18 @@ func run(game):
 	var rally_trial=preload("res://tests/rally_trial.gd").new(self,layout_trial)
 	var mending_trial=preload("res://tests/mending_trial.gd").new(self,layout_trial)
 	var crown_trial=preload("res://tests/velis_crown_trial.gd").new(self,layout_trial)
+	var whiteout_trial=preload("res://tests/whiteout_trial.gd").new(self,layout_trial)
+	if "--whiteout-qa" in layout_args:
+		if await layout_trial.prepare_window(layout_args):
+			await whiteout_trial.run("--whiteout-film" in layout_args)
+		var sample=whiteout_trial.report
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("WHITEOUT_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--crown-qa" in layout_args or "--crown-reference" in layout_args:
 		if await layout_trial.prepare_window(layout_args):
 			await crown_trial.run("--crown-reference" in layout_args)
@@ -442,6 +454,13 @@ func run(game):
 		g.end_session(0 if errors.is_empty() else 1)
 		return
 	var args = OS.get_cmdline_user_args()
+	if "--whiteout-frames" in args:
+		if await layout_trial.prepare_window(args):
+			await measure_encounter(2,false,layout_trial)
+		else:
+			print("WHITEOUT_FRAME_SAMPLE ",JSON.stringify({"failures":errors}))
+			g.end_session(1)
+		return
 	if "--bell-frames" in args or "--tide-frames" in args or "--gaze-frames" in args:
 		await measure_encounter(1 if "--gaze-frames" in args else 0,"--tide-frames" in args)
 		return
@@ -550,6 +569,7 @@ func run(game):
 	await rally_trial.run()
 	await mending_trial.run()
 	await crown_trial.run()
+	await whiteout_trial.run()
 	print("NATIVE_QA ",JSON.stringify({"gpu":RenderingServer.get_video_adapter_name(),"rt_supported":g.world.rt_supported,"cleared":standard.routes,"rooms_checked":standard.rooms,"high_tide":challenges.routes,"high_tide_rooms":challenges.rooms,"routes_with_crossing":challenges.crossings,"captures":captured,"failures":errors}))
 	g.end_session(0 if errors.is_empty() else 1)
 
@@ -753,7 +773,7 @@ func revive_live()->Dictionary:
 	if frame!=null:save_frame(frame,capture)
 	return sample
 
-func measure_encounter(route_id:int,challenge:bool):
+func measure_encounter(route_id:int,challenge:bool,viewport_input=null):
 	if challenge:g.profile.clears["0"]=1
 	g.join(route_id,challenge)
 	g.chamber=g.route().rooms.size()-1
@@ -761,8 +781,25 @@ func measure_encounter(route_id:int,challenge:bool):
 	g.walk_target=Vector3(.3,0,.4)
 	var boss: Dictionary = g.boss_actor()
 	if route_id == 1: boss.wait = 3.5
+	var wizard_start := Vector3(.70,0.,2.52)
+	var shelter := Vector3.ZERO
+	var ground_click := false
+	var charge_at_cast := 0.
+	var counter: Dictionary = {}
+	var hp_at_cast := 0.
+	var resolved := false
+	var landed := false
+	if route_id == 2:
+		g.walk_target = null
+		g.player.position = wizard_start
+		boss.node.position = Vector3(2.45,0.,-1.68)
+		boss.wait = 3.5
+		g.world.distance = 16.
+		g.world.follow(g.player.position,1.,false)
+		shelter = g.watchfire.CENTERS[0] + Vector3(.15,0.,1.96)
 	await get_tree().create_timer(2.5).timeout
 	var frame_ms=PackedFloat64Array()
+	var physics_start := Engine.get_physics_frames()
 	var start=Time.get_ticks_usec()
 	var last=start
 	while last-start<7000000:
@@ -773,6 +810,26 @@ func measure_encounter(route_id:int,challenge:bool):
 		if route_id==1 and boss.gaze_breaks==0 and g.hud.fight_hud.spells[1].opportunity:
 			key(KEY_2)
 			key(KEY_3)
+		if route_id == 2:
+			if not ground_click and g.watchfire.mode == "warning" and g.watchfire.remaining < 2.65:
+				check(g.watchfire.active_index == 0 and not g.watchfire.is_sheltered(g.player.position),
+						"The timed opening sends the unsheltered Wizard west")
+				viewport_input.click(g.world.camera.unproject_position(shelter),MOUSE_BUTTON_RIGHT)
+				ground_click = g.walk_target != null and g.walk_target.distance_to(shelter) < .05
+				check(ground_click,"The live combat viewport accepts the ground click into shelter")
+			if charge_at_cast == 0. and g.watchfire.charge_left > 0.:
+				charge_at_cast = g.watchfire.charge_left
+				hp_at_cast = boss.hp
+				viewport_input.press_key(KEY_1)
+				if not g.bolts.is_empty():
+					var bolt: Dictionary = g.bolts.back()
+					if is_same(bolt.target,boss) and is_equal_approx(bolt.get("bonus",0.),g.watchfire.BONUS_DAMAGE):
+						counter = bolt
+				check(not counter.is_empty() and g.watchfire.charge_left == 0.,"Physical 1 releases the live Cinderbolt at Harrow")
+			if not resolved and not counter.is_empty() and not g.bolts.has(counter):
+				resolved = true
+				landed = hp_at_cast-boss.hp >= 31.+g.watchfire.BONUS_DAMAGE
+	var physics_elapsed := Engine.get_physics_frames()-physics_start
 	frame_ms.sort()
 	var sample={"gpu":RenderingServer.get_video_adapter_name(),"rt":g.world.raytracing_active(),"rt_supported":g.world.rt_supported,
 		"size":str(get_viewport().get_texture().get_size()),"window":str(DisplayServer.window_get_size()),
@@ -781,7 +838,31 @@ func measure_encounter(route_id:int,challenge:bool):
 		"fps":snappedf(frame_ms.size()*1000000.0/(last-start),.1),
 		"median_ms":snappedf(frame_ms[frame_ms.size()/2],.01),
 		"p95_ms":snappedf(frame_ms[ceili(.95*frame_ms.size())-1],.01)}
-	if route_id==1:
+	if route_id == 2:
+		sample.physics_hz = Engine.physics_ticks_per_second
+		sample.physics_ticks = physics_elapsed
+		sample.ground_click = ground_click
+		sample.walked_m = snappedf(g.player.position.distance_to(wizard_start),.01)
+		sample.charge_at_cast_s = snappedf(charge_at_cast,.001)
+		sample.cast_bonus = counter.get("bonus",0.)
+		sample.counter_landed = landed
+		check(ground_click and charge_at_cast > 0. and landed,
+				"The live sample includes movement into the watchfire and a landed empowered Starbolt")
+		# GPU readback waits for the renderer. Keep it outside the frame-time sample.
+		sample.render_px = null
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			var frame: Image = get_viewport().get_texture().get_image()
+			if frame != null and not frame.is_empty():
+				var pixels := frame.get_size()
+				sample.render_px = [pixels.x,pixels.y]
+				check(expected_capture_pixels == Vector2i.ZERO or expected_capture_pixels == pixels,
+						"The live trial reads back its requested pixel dimensions")
+		check(sample.render_px != null,"The live performance sample requires a rendered game window")
+		sample.failures = errors
+		print("WHITEOUT_FRAME_SAMPLE ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+	elif route_id==1:
 		sample.gaze_breaks=boss.gaze_breaks
 		sample.failures=[] if boss.gaze_breaks>0 else ["Pearl Gaze did not open during sample"]
 		print("VELIS_FRAME_SAMPLE ",JSON.stringify(sample))

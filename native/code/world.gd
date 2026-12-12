@@ -13,6 +13,7 @@ var stage_asset=""
 var moon:DirectionalLight3D
 var sky_light:OmniLight3D
 const FieldRevival = preload("res://code/field_revival.gd")
+const WyrmLanding = preload("res://code/wyrm_landing.gd")
 
 func setup() -> void:
 	var sky=Sky.new()
@@ -74,7 +75,8 @@ func place(asset:String):
 			cached_scenes.erase(key)
 	chamber_assets.clear()
 	stage_asset=asset
-	stage=instance(asset);add_child(stage);initialized=false
+	stage=WyrmLanding.new() if asset=="wyrm_landing" else instance(asset)
+	add_child(stage);initialized=false
 	for batch in stage.find_children("*","MultiMeshInstance3D",true,false):
 		var geometry:MultiMesh=batch.multimesh
 		if batch.has_meta("instance_buffer"):

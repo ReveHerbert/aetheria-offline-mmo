@@ -6,6 +6,7 @@ const TargetPlate = preload("res://code/target_plate.gd")
 const ShatterSigil = preload("res://code/shatter_sigil.gd")
 const HighTide = preload("res://code/high_tide.gd")
 const RimeEncounter = preload("res://code/rime_encounter.gd")
+const WatchfireEncounter = preload("res://code/watchfire_encounter.gd")
 const VelisOptics = preload("res://code/velis_optics.gd")
 const RallyOrder = preload("res://code/rally_order.gd")
 const MenderCurrent = preload("res://code/mender_current.gd")
@@ -51,6 +52,7 @@ var magic=Magic.new()
 var hud=Hud.new()
 var target_plate=TargetPlate.new()
 var tide_wave=HighTide.new()
+var watchfire=WatchfireEncounter.new()
 var rally=RallyOrder.new()
 var mending=MenderCurrent.new()
 var high_tide=false
@@ -124,7 +126,7 @@ func _ready():
 	add_child(world);world.setup();add_child(magic);add_child(hud);hud.setup(self)
 	add_child(target_plate);target_plate.setup(self)
 	add_child(tide_wave)
-	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard","mending_arrival"]:
+	for key in ["bolt","frost","star","shatter","arc","dragon","step","tonic","chime","first_toll","return_toll","surge_draw","surge_break","companion_falls","companion_returns","pearl_draw","pearl_break","pearl_impact","rime_inhale","rime_open","rime_ground","rally_standard","mending_arrival","watchfire_draw","watchfire_break","cinderbolt"]:
 		var path="res://art/%s.wav"%key
 		if ResourceLoader.exists(path):sfx[key]=load(path)
 	if ResourceLoader.exists("res://art/lysmer_tide.wav"):
@@ -224,6 +226,7 @@ func boss_actor():
 	return {}
 
 func reset_stage(asset):
+	watchfire.reset()
 	mending.reset(self)
 	set_revive_held(false)
 	clear_pearl_gazes()
@@ -278,9 +281,11 @@ func enter_room():
 	var r=room()
 	var bell_crypt = site == 0 and r.get("name","") == "The Bell Diver"
 	var glasswater_vault = site == 1 and r.get("name","") == "Velis, Unblinking"
+	var wyrm_landing = site == 2 and chamber == route().rooms.size()-1 and r.get("name","") == "Harrow of the Stair"
 	var stage_asset: String = MAPS[int(r.map)]
 	if bell_crypt:stage_asset="bellcrypt"
 	elif glasswater_vault:stage_asset="glassvault"
+	elif wyrm_landing:stage_asset="wyrm_landing"
 	elif site==17:stage_asset="sanctum"
 	reset_stage(stage_asset)
 	for i in 4:
@@ -314,12 +319,14 @@ func enter_room():
 			a.gaze_breaks = 0
 			a.gaze_phase = -1
 		a.sounding = false
+		a.harrow = is_boss and wyrm_landing
 		a.vaelora = asset == "vaelora"
 		if a.vaelora:RimeEncounter.setup(a)
 		a.shatter_sigil = null
 		a.boss=is_boss;a.kind=kind;a.phase=0;a.cycle=0;a.mark=0.;a.frozen=0.;a.wait=.9+.46*i
 		a.max_hp=(3900. if site==17 else 1950. if site>=10 else 935.) if is_boss else (220.+12.*site)
 		a.hp=a.max_hp;enemies.append(a)
+		if a.harrow:watchfire.setup(self,a)
 func nearest(pos,list,reach=INF,skip=[]):
 	var best={};var d=reach
 	for a in list:
@@ -471,6 +478,7 @@ func _physics_process(dt):
 	if not is_instance_valid(player):return
 	# Held encounter sounds follow the paused cast clock.
 	var paused: bool = hud.page != ""
+	watchfire.set_paused(paused)
 	if is_instance_valid(pearl_voice) and pearl_voice.stream_paused != paused:
 		pearl_voice.stream_paused = paused
 	if is_instance_valid(rime_voice) and rime_voice.stream_paused != paused:
@@ -511,8 +519,11 @@ func _physics_process(dt):
 	fight(dt)
 
 func cast(slot:int):
-	if town or hud.page!="" or hp<=0 or slot<1 or slot>7 or cooldowns[slot]>0 or dodge_time>0:return
+	if town or run_finished or hud.page!="" or hp<=0 or slot<1 or slot>7 or cooldowns[slot]>0 or dodge_time>0:return
 	var target_enemy=selected_enemy
+	if not target_enemy.is_empty() and (target_enemy.hp<=0 or not enemies.has(target_enemy)):
+		selected_enemy={}
+		target_enemy={}
 	if target_enemy.is_empty():
 		var cursor=world.ground_point(get_viewport().get_mouse_position())
 		if cursor!=null and not held_basic:target_enemy=nearest(cursor,enemies,3.8)
@@ -530,10 +541,18 @@ func cast(slot:int):
 	var start:Vector3=player.position+Vector3.UP*1.48
 	match slot:
 		1:
-			var spark=magic.group(1.7)
-			magic.shard(spark,Vector3.ZERO,.21,.062,Color("#d3f0ff"),.3);spark.position=start
-			bolts.append({"body":spark,"target":target_enemy,"pos":start,"last":target_pos+Vector3.UP*.77,"time":1.5})
-			sound("bolt")
+			var bonus: float = watchfire.take_charge()
+			var spark: Node3D
+			if bonus > 0.:
+				spark = magic.cinder_projectile()
+				sound("cinderbolt",true)
+			else:
+				spark = magic.group(1.7)
+				magic.shard(spark,Vector3.ZERO,.21,.062,Color("#d3f0ff"),.3)
+				sound("bolt")
+			spark.position = start
+			if bonus > 0.:aim_cinder(spark,target_pos + Vector3.UP * .77)
+			bolts.append({"body":spark,"target":target_enemy,"pos":start,"last":target_pos+Vector3.UP*.77,"time":1.5,"bonus":bonus})
 		2:
 			magic.frost(target_pos);sound("frost")
 			var recharged=false
@@ -579,6 +598,13 @@ func cast(slot:int):
 			face(player,aim_last);walk_target=null;magic.ring(player.position,.85,magic.palette.ice,.38);sound("step")
 		7:
 			hp=minf(320,hp+160);potions-=1;magic.ring(player.position,.7,Color("#c88580"),.4);sound("tonic")
+
+func aim_cinder(projectile: Node3D, impact: Vector3) -> void:
+	var heading := impact - projectile.global_position
+	if heading.length_squared() <= .0001:return
+	var vertical := absf(heading.normalized().y) > .995
+	projectile.look_at(impact,Vector3.RIGHT if vertical else Vector3.UP)
+
 func mark_for_shatter(enemy: Dictionary) -> void:
 	enemy.mark = FROSTBIND_MARK_TIME
 	if not is_instance_valid(enemy.shatter_sigil):
@@ -610,6 +636,7 @@ func hit(enemy,n):
 		if enemy.shatter_sigil!=null:release_shatter_sigil(enemy)
 		if enemy.bell_diver:enemy.shell_open_until=0.0
 		if enemy.vaelora:cancel_rime_encounter(enemy)
+		if enemy.harrow:watchfire.cancel()
 		if enemy.velis:
 			clear_pearl_gazes()
 		enemy.node.visible=false;magic.ring(enemy.node.position,.79,Color("#92adbe"),.32)
@@ -625,6 +652,7 @@ func damage_player(amount: float) -> void:
 		return
 	hp = maxf(0., hp - amount)
 	if hp == 0.:
+		watchfire.cancel()
 		mending.reset(self)
 	invulnerable = .29
 	cancel_revive()
@@ -717,12 +745,16 @@ func advance_revive(dt: float) -> void:
 func telegraph(e):
 	var r=room();var moves=r.get("score","KF") if e.boss else {"C":"K","J":"FO","D":"BF","W":"FU","S":"UW"}[e.kind]
 	if e.boss and e.phase>0:moves="WBU" if site==17 and e.phase==1 else r.get("last",moves)
+	if e.harrow:moves = "I" + moves
 	if e.velis:
 		moves = "G" + moves
 		if e.gaze_phase != e.phase:
 			e.gaze_phase = e.phase
 			e.cycle = 0
 	var code=moves.substr(e.cycle%moves.length(),1);e.cycle+=1
+	if code == "I":
+		watchfire.begin(self,e)
+		return
 	if code == "G":
 		start_pearl_gaze(e)
 		return
@@ -974,11 +1006,17 @@ func fight(dt):
 	if run_finished:return
 	for i in range(bolts.size()-1,-1,-1):
 		var b=bolts[i];b.time-=dt
+		var bonus: float = b.get("bonus",0.)
 		if b.target.hp>0:b.last=b.target.node.position+Vector3.UP*.79
 		var next:Vector3=b.pos.move_toward(b.last,22*dt);b.pos=next
-		if is_instance_valid(b.body):b.body.position=next
+		if is_instance_valid(b.body):
+			b.body.position=next
+			if bonus > 0.:aim_cinder(b.body,b.last)
 		if next.distance_to(b.last)<.13 or b.time<=0:
-			if b.target.hp>0:hit(b.target,31);mana=minf(100,mana+(5 if profile.focus==0 else 3))
+			if b.target.hp>0:
+				if bonus > 0.:magic.cinder_impact(b.last)
+				hit(b.target,31. + bonus)
+				mana=minf(100,mana+(5 if profile.focus==0 else 3))
 			if is_instance_valid(b.body):b.body.visible=false
 			bolts.remove_at(i)
 	for i in range(meteors.size()-1,-1,-1):
@@ -1050,11 +1088,16 @@ func fight(dt):
 				goal=h.pos if h.kind=="bell" else h.pos+(offset.normalized() if offset.length()>.05 else Vector3.RIGHT)*(h.r+.4)
 				evading=true
 				break
+		if watchfire.mode == "warning":
+			goal = watchfire.refuge(a.slot)
 		if high_tide:
 			var safe:Vector3=tide_wave.steer(self,a,goal)
 			if not safe.is_equal_approx(goal):
 				goal=safe
 				evading=evading or a.node.position.distance_squared_to(goal)>.015
+		if watchfire.mode == "warning":
+			# The surge can narrow the available refuge. Resume casting at the reachable slot.
+			evading = a.node.position.distance_squared_to(goal) > .04
 		if a.slot == MenderCurrent.MENDER:
 			mending.advance(self,a,evading,dt)
 			if mending.target_slot != MenderCurrent.NONE:continue
@@ -1064,6 +1107,7 @@ func fight(dt):
 			if a.slot == MenderCurrent.MENDER and mending.begin(self,a):continue
 			face(a.node,foe.node.position-a.node.position);animate(a.figure,"cast");a.cast=.45
 			magic.arc(a.node.position+Vector3.UP,foe.node.position+Vector3.UP,Color("#a3b8c9"),.013);hit(foe,[17,12,24,28][a.slot])
+	watchfire.advance(self,dt)
 	for e in enemies:
 		if e.hp<=0:continue
 		e.frozen=maxf(0,e.frozen-dt);e.mark=maxf(0,e.mark-dt);e.cast-=dt;e.wait-=dt

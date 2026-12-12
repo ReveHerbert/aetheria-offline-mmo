@@ -325,6 +325,7 @@ func _show_destination(id: int) -> void:
 	_destination.text = route.name
 	match id:
 		1: _lore.text = "Velis keeps watch over the flooded observatory. Cast Frostbind when its pearl iris opens, or retreat beyond the circle before it strikes."
+		2: _lore.text = "When Harrow calls Whiteout, reach the lit watchfire and send its flame back with Starbolt."
 		17: _lore.text = "Vaelora guards the court alone through three phases. Bait White Breath and leave its path before she exhales. When the scales beneath her jaw part, strike the exposed Rimeheart with Chain Lightning."
 		_: _lore.text = route.lore
 	for old in _encounters.get_children():

@@ -35,6 +35,7 @@ var layout_preview := false
 var boss = {}
 var active_tell = {}
 var rime_card: Dictionary = {}
+var watchfire_card: Dictionary = {}
 var tooltip_focus = -1
 var spell_facts: Array[Dictionary] = []
 
@@ -194,6 +195,13 @@ func spell_detail(slot: int) -> Dictionary:
 	if slot == 6 and blocker != "No tonics left":
 		state += " · %d %s left" % [game.potions, "tonic" if game.potions == 1 else "tonics"]
 	detail.state = state
+	if slot == 0 and not watchfire_card.is_empty():
+		if watchfire_card.state == "charged":
+			if blocker.is_empty():
+				detail.state = "Cinderbolt ready"
+			detail.description += " Cast within %.1f s to deal %d extra damage on impact." % [ceilf(watchfire_card.seconds*10.)/10., game.watchfire.BONUS_DAMAGE]
+		else:
+			detail.description += " Shelter at the lit watchfire when Whiteout lands to empower Starbolt."
 	if boss.get("velis", false):
 		if slot == 1 and active_tell.get("kind", "") == "pearl_gaze":
 			if active_tell.open:
@@ -275,7 +283,25 @@ func refresh():
 	spells[1].set_opportunity(can_break)
 	rime_card = rime_cue()
 	spells[3].set_opportunity(rime_card.get("actionable", false))
+	watchfire_card = watchfire_cue()
+	spells[0].set_opportunity(watchfire_card.get("actionable", false))
 	queue_redraw()
+
+func watchfire_cue() -> Dictionary:
+	if not boss.get("harrow", false):
+		return {}
+	var fire = game.watchfire
+	if fire.mode == "warning":
+		var side := "west" if fire.active_index == 0 else "east"
+		var sheltered: bool = fire.is_sheltered(game.player.position)
+		return {"state":"warning", "title":"Whiteout",
+				"hint":"Sheltered · %s watchfire" % side.capitalize() if sheltered else "Reach the %s watchfire" % side,
+				"seconds":fire.remaining, "progress":clampf(1. - fire.remaining/fire.CAST_TIME, 0., 1.), "actionable":false}
+	if fire.charge_left > 0.:
+		var blocker := cast_blocker(0, layout_preview)
+		return {"state":"charged", "title":"Cinderbolt", "hint":"[1] Cast Starbolt" if blocker.is_empty() else blocker,
+				"seconds":fire.charge_left, "progress":clampf(fire.charge_left/fire.CHARGE_TIME, 0., 1.), "actionable":blocker.is_empty()}
+	return {}
 
 func rime_cue() -> Dictionary:
 	if not boss.get("vaelora", false):
@@ -361,11 +387,15 @@ func draw_boss():
 	rhomb(Vector2(-half-5.,52.),3.8,3.5,BRASS)
 	rhomb(Vector2(half+5.,52.),3.8,3.5,BRASS)
 	# Keep Phase III and the percentage outside the card at compact widths.
-	var flank: float = maxf(half,184.) if not rime_card.is_empty() else half
+	var flank: float = maxf(half,184.) if not rime_card.is_empty() or not watchfire_card.is_empty() else half
 	lettering(body_font,Vector2(-flank+1.,76.),90.,"Phase "+["I","II","III"][boss.phase],15,SILVER)
 	lettering(body_font,Vector2(flank-67.,76.),66.,"%d%%" % ceili(fraction*100.),15,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
 	var velis: bool = boss.get("velis",false)
 	var exposed_left = boss.get("exposed_until" if velis else "shell_open_until",0.) - game.clock
+	if not watchfire_card.is_empty() and (watchfire_card.state == "warning" or active_tell.is_empty()):
+		draw_watchfire_cast()
+		draw_set_transform(Vector2.ZERO)
+		return
 	if not rime_card.is_empty():
 		draw_rime_cast()
 		draw_set_transform(Vector2.ZERO)
@@ -424,17 +454,33 @@ func draw_rime_cast() -> void:
 		draw_polyline(PackedVector2Array([core+Vector2(3,-9),core+Vector2(-2,0),core+Vector2(2,0),core+Vector2(-3,9)]), IVORY, 1.7, true)
 	else:
 		rhomb(core, 1.5 if casting else 3.2, 4.5 if casting else 6.0, tint)
-	var title_size := 15 if rime_card.state == "open" else 16
-	lettering(title_font,Vector2(-89,90),200. if grounded else 169.,rime_card.title,title_size,IVORY)
-	if not grounded:
-		lettering(body_font,Vector2(80,90),31.,"%.1f s" % (ceilf(rime_card.seconds*10.)/10.),15,tint,HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_timed_callout(rime_card, tint, grounded)
+
+func draw_watchfire_cast() -> void:
+	var frost := Color("#b5cedc")
+	var ember := Color("#e6bc89")
+	draw_cast_frame(Color("#818584bd"))
+	var rim := PackedVector2Array([Vector2(-114,85),Vector2(-110,90),Vector2(-102,90),Vector2(-98,85)])
+	draw_colored_polygon(rim, Color("#4b4d50"))
+	draw_polyline(rim, frost, 1.3, true)
+	draw_line(Vector2(-106,90),Vector2(-106,93),BRASS,1.3,true)
+	draw_line(Vector2(-110,93),Vector2(-102,93),BRASS,1.3,true)
+	var flame := PackedVector2Array([Vector2(-110,84),Vector2(-109,80),Vector2(-107,81),Vector2(-104,73),Vector2(-103,80),Vector2(-101,79),Vector2(-102,84)])
+	draw_colored_polygon(flame, ember)
+	draw_timed_callout(watchfire_card, ember if watchfire_card.state == "charged" else frost)
+
+func draw_timed_callout(card: Dictionary, tint: Color, hide_timer := false) -> void:
+	var title_size := 15 if card.state == "open" else 16
+	lettering(title_font,Vector2(-89,90),200. if hide_timer else 169.,card.title,title_size,IVORY)
+	if not hide_timer:
+		lettering(body_font,Vector2(80,90),31.,"%.1f s" % (ceilf(card.seconds*10.)/10.),15,tint,HORIZONTAL_ALIGNMENT_RIGHT)
 	var rail := Rect2(-109,98,220,4)
 	draw_rect(rail.grow(1.),Color("#526069"))
 	draw_rect(rail,SHADE)
-	var fill := Rect2(rail.position,Vector2(rail.size.x*rime_card.progress,rail.size.y))
+	var fill := Rect2(rail.position,Vector2(rail.size.x*card.progress,rail.size.y))
 	draw_rect(fill,tint.darkened(.28))
 	draw_line(fill.position, Vector2(fill.end.x,fill.position.y), tint, 1.)
-	lettering(body_font,Vector2(-109,119),220.,rime_card.hint,16,IVORY if rime_card.actionable else tint,HORIZONTAL_ALIGNMENT_CENTER)
+	lettering(body_font,Vector2(-109,119),220.,card.hint,16,IVORY if card.actionable else tint,HORIZONTAL_ALIGNMENT_CENTER)
 
 func draw_pearl_cast(exposed_left: float):
 	var exposed := exposed_left > 0.

@@ -1,5 +1,19 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — The last watchfire
+
+Harrow’s Whiteout puts one of two watchfires on the upper landing of The Wyrm Stair back into service. A timer beneath the dragon’s health bar names the side. It changes to **Sheltered** as the Wizard crosses the engraved boundary. A sleet mark beside a companion’s name means they are still outside. Hovering over that portrait explains the mark. Major cast warnings and the separation between encounter information and the action bar draw on Blizzard’s encounter UI. [World of Warcraft boss warnings](https://worldofwarcraft.blizzard.com/en-us/news/24244455/midnight-pre-expansion-content-update-notes)
+
+The west fire answers first. Harrow alternates fires between his other attacks. At the end of the 3.2-second cast, living characters within 2.65 meters of the lit fire escape the blast. The Wizard earns four seconds to release Cinderbolt with **1**, using the same aim and recovery as Starbolt. A successful dodge outside the fire avoids the damage. Only shelter grants the counter. The party breaks from its rally order to seek cover. The Mender can interrupt a heal to make the crossing. The original standard stays planted and the group returns after the blast.
+
+The old star court compass obscured the safe boundary in the first 1080p playtest. Harrow’s chamber now has its own ascending stone stair, carved waystones and a fortified tidal landing. Each watchfire has a stepped stone foot, an iron pan with a rolled bronze lip, four recurved supports and a bed of coals. The lit pan sheds blue flame and amber cinders. A sheet of wind moves past the sheltered party at impact. Harrow’s neck armor and mismatched horn sheaths follow his breathing joint. Three original sound cues mark the draw, blast and empowered cast.
+
+At 1920 × 1080 and 1280 × 720, the exported Vulkan game passed its targeted combat and UI checks. All four AI companions entered shelter and returned to their rally positions. The Wizard took 52 damage in the open. An exposed companion took 40.56 after mitigation. The rim at 2.65 meters protected a living companion and the portrait marked the one at 2.66 meters. The counter hit for 101 and the following ordinary bolt hit for 31. The same executable cleared 18 Standard and 18 High Tide expeditions, covering 48 chambers in each mode.
+
+The separate real-time combat sample on the NVIDIA GeForce GTX 1650 rendered at 1920 × 1080 with VSync enabled and hardware ray tracing off. A ground click brought the Wizard into the west fire and a physical **1** input released the counter. Across 421 rendered frames in 7.016 seconds it averaged 60.0 fps, with a 16.66 ms median and a 17.20 ms 95th percentile. This measures a single encounter on this host. RTX 4080 performance and hardware ray tracing remain unmeasured.
+
+The 5.2-second preview uses 156 successive native 1080p frames. The audio mix places the game’s three original cues at their recorded frame offsets. The Windows ZIP is 97,295,474 bytes, SHA-256 `cfe55876f064e8b4c816059f3d6ea30db2a095d83bc92d9098c75b0d6dc01d5a`.
+
 ## 12 December 2026 — Velis, Crown of Glasswater
 
 Velis now carries sixteen nacre plates in two staggered rows. Each plate has a ridged face, a notched edge and a solid lip. Eight folded lamellae hang beneath the bell. Four longer feelers and broader oral curtains change the outline against the flooded vault. The original lid, lens and tentacle joints retain their locomotion and gaze clips.

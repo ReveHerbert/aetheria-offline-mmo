@@ -26,6 +26,7 @@ const RESCUE_GAP := 4.
 const GAZE_BADGE_CENTER := Vector2(148,30)
 const GAZE_RIM := Color("#e8cca0")
 const GAZE_IRIS := Color("#c1ede3")
+const SLEET := Color("#c3dce9")
 const CURRENT := Color("#b4d7e6")
 const CURRENT_SHADE := Color("#486378")
 const QUEUED := Color("#d8bd8b")
@@ -44,6 +45,7 @@ var _last_state: Array = []
 var _candidate: Dictionary = {}
 var _sample_party: Array = []
 var _gaze_slots := 0
+var _whiteout_slots := 0
 var _gaze_lid := PackedVector2Array()
 
 func setup(realm, heading_font: Font, body_font: Font):
@@ -119,6 +121,9 @@ func screen_bearing(offset: Vector3) -> Vector2:
 func is_gaze_exposed(slot: int) -> bool:
 	return (_gaze_slots & (1 << slot)) != 0
 
+func is_whiteout_exposed(slot: int) -> bool:
+	return slot >= 0 and (_whiteout_slots & (1 << slot)) != 0
+
 func mend_button(slot: int) -> MendPortrait:
 	return _mend_buttons[slot + 1]
 
@@ -154,7 +159,7 @@ func update_mend_frames() -> void:
 			var recipient: int = game.mending.target_slot
 			receiving = game.profile.hero_name if recipient == -1 else game.companions[recipient].tag
 		hit.update_mend(title, look, available, health, maximum, strength, game.mending.DURATION,
-			amount, waiting, underway, progress, receiving)
+			amount, waiting, underway, progress, receiving, is_whiteout_exposed(slot))
 
 func refresh_mend_tip() -> void:
 	var hovered := get_viewport().gui_get_hovered_control() as MendPortrait
@@ -186,8 +191,13 @@ func refresh():
 		for ally in game.companions:
 			if ally.hp > 0. and game.inside_pearl_gaze(ally.node.position,hazard.pos):
 				_gaze_slots |= 1 << int(ally.slot)
+	_whiteout_slots = 0
+	if game.watchfire.mode == "warning" and game.boss_actor().get("harrow",false):
+		for ally in game.companions:
+			if ally.hp > 0. and not game.watchfire.is_sheltered(ally.node.position):
+				_whiteout_slots |= 1 << int(ally.slot)
 	var current := [game.profile.hero_name, game.profile.look, _candidate.get("slot",-1),
-		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots,
+		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots, _whiteout_slots,
 		game.hp, game.mending.target_slot, game.mending.requested_slot, roundi(game.mending.remaining*60.),
 		game.town, game.run_finished, game.end_clock > 0., _editing, game.hud.page, game.rally.mode]
 	var living := 0
@@ -281,6 +291,8 @@ func draw_companion(ally: Dictionary):
 	draw_mend_seal(Vector2(210,14),hit)
 	if is_gaze_exposed(ally.slot):
 		draw_gaze_badge()
+	elif is_whiteout_exposed(ally.slot):
+		draw_whiteout_badge()
 
 func draw_health_rail(rail: Rect2, health: float, maximum: float, incoming: float) -> void:
 	var fraction := clampf(health/maximum,0.,1.)
@@ -324,6 +336,17 @@ func draw_gaze_badge() -> void:
 	draw_circle(GAZE_BADGE_CENTER,3.8,GAZE_IRIS,true,-1.,true)
 	draw_circle(GAZE_BADGE_CENTER,1.8,INK,true,-1.,true)
 	draw_circle(GAZE_BADGE_CENTER+Vector2(-1.3,-1.7),.9,Color.WHITE,true,-1.,true)
+
+func draw_whiteout_badge() -> void:
+	var center := GAZE_BADGE_CENTER
+	draw_circle(center,8.,INK,true,-1.,true)
+	draw_arc(center,8.,0.,TAU,24,SLEET.darkened(.48),1.,true)
+	# A curling gust crosses two slanted sleet strokes beneath it.
+	var gust := PackedVector2Array([center+Vector2(-6,-1),center+Vector2(2,-1),
+			center+Vector2(4,-3),center+Vector2(3,-5),center+Vector2(1,-5)])
+	draw_polyline(gust,SLEET,1.5,true)
+	draw_line(center+Vector2(-1,1),center+Vector2(-4,5),SLEET,1.4,true)
+	draw_line(center+Vector2(4,1),center+Vector2(1,5),SLEET,1.4,true)
 
 func draw_needle(center: Vector2, bearing: Vector2, rim: Color):
 	if bearing==Vector2.ZERO:
@@ -388,13 +411,14 @@ class MendPortrait extends BaseButton:
 		_reading.clear()
 
 	func update_mend(who: String, look: int, available: bool, health: float, maximum: float,
-			strength: float, duration: float, amount: float, waiting: bool, underway: bool, progress: float, casting_to: String) -> void:
+			strength: float, duration: float, amount: float, waiting: bool, underway: bool, progress: float, casting_to: String,
+			whiteout_exposed := false) -> void:
 		incoming = underway
 		incoming_amount = amount if underway else 0.
 		requested = waiting
 		casting_progress = progress
 		look_index = look
-		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to]
+		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed]
 		if reading == _reading:return
 		_reading = reading
 		disabled = not available
@@ -412,6 +436,7 @@ class MendPortrait extends BaseButton:
 		var description := "Silver Current restores up to %s health to %s in %s seconds." % [points(strength),who,points(duration)]
 		if not casting_to.is_empty(): description += " Casting on " + casting_to + "."
 		if not instruction.is_empty(): description += " " + instruction
+		if whiteout_exposed: description += "\nWhiteout · Outside shelter"
 		details = {"title":who, "binding":"LMB", "ready":available or underway, "state":state, "description":description}
 		accessibility_name = "Silver Current for " + who
 		accessibility_description = state + ". " + description
