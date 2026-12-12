@@ -44,7 +44,18 @@ avec Rond / B. Dans Instances, L1 / R1 ou LB / RB passe des donjons
 aux raids. Sur une destination, Droite mène à Direct ou Voyage,
 Gauche aux onglets. Appuie sur Croix / A dans la liste pour vérifier
 le départ, puis confirme sur le bouton d'entrée. Garde le clavier et
-la souris pour les autres menus, l'altitude en vol et les combats.
+la souris pour les autres menus et l'altitude en vol.
+
+En combat, Gauche / Droite change de cible ennemie. En soigneur,
+Haut / Bas sélectionne Auto, ton personnage ou un allié en gardant
+l'ennemi ciblé. Lance tes sorts avec Croix / A (maintiens pour répéter),
+Rond / B, Triangle / Y, L1 / LB et R1 / RB. Carré / X déclenche une
+ruée ou un saut pendant la recharge. En expédition, L3 utilise une
+potion et Select maintenu près d'un allié à terre le ranime. En rôle
+de dégâts, Haut concentre les tirs et Bas demande un soin.
+Au salon d'arène, Gauche / Droite change de format. Croix / A lance
+le match ou la revanche. Après un match, Select ramène au salon et
+Rond / B au collège.
 
 Au collège, Tab ou le bouton Commands affiche les commandes. Appuie à
 nouveau sur Tab pour les masquer. Place le pointeur en bas de l'écran

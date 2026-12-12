@@ -568,6 +568,7 @@ func silence_organ() -> void:
 	if is_instance_valid(tidal_organ):tidal_organ.silence()
 
 func reset_stage(asset, actor_models:=PackedStringArray()):
+	harbor_pad.suspend()
 	meter.reset()
 	leap.reset()
 	journey.leave()
@@ -1142,6 +1143,7 @@ func movement_hit(screen:Vector2):
 	return Plane(Vector3.UP,player.position.y).intersects_ray(lens.project_ray_origin(screen),lens.project_ray_normal(screen))
 
 func _input(event):
+	if (event is InputEventKey or event is InputEventMouseButton) and event.pressed:harbor_pad.using_pad=false
 	if (event is InputEventJoypadMotion or event is InputEventJoypadButton) and harbor_pad.handle(self,event):
 		get_viewport().set_input_as_handled()
 		return
@@ -1428,7 +1430,7 @@ func _notification(what):
 		held_basic=false;primary_keys.clear();auto_attack=false
 func _physics_process(dt):
 	if not is_instance_valid(player):return
-	if not town or hud.page!="" or gates.pending>=0 or arena.choosing:harbor_pad.suspend()
+	if not harbor_pad.active(self) and not harbor_pad.fighting(self):harbor_pad.suspend()
 	if arena.state!="":
 		arena.tick(dt)
 		meter.advance(arena.ROUND-arena.time_left)
@@ -1481,7 +1483,7 @@ func _physics_process(dt):
 	var direction=Vector3(int(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),0,int(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-int(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
 	var sideways:bool=world.mmo and world.view.strafing()
 	var pace:=1.
-	var stick:=harbor_pad.steer(self,dt) if town else Vector2.ZERO
+	var stick:=harbor_pad.steer(self,dt)
 	if sideways:
 		direction.x=world.view.strafe_axis()
 		walk_target=null
@@ -1557,13 +1559,13 @@ func _physics_process(dt):
 	schools.tick()
 	powers.advance(self,foot_origin.distance_to(player.position))
 	if auto_attack and not valid_lock():selected_enemy={};auto_attack=false
-	if held_basic or auto_attack:cast(1)
+	if held_basic or auto_attack or harbor_pad.repeating:cast(1)
 	fight(dt)
 
 func spell_target(slot: int, locked: Dictionary) -> Dictionary:
 	if not locked.is_empty() and locked.hp > 0. and is_instance_valid(locked.node) and enemies.has(locked):
 		return locked
-	if slot != 5 and not held_basic:
+	if slot != 5 and not held_basic and not harbor_pad.repeating:
 		var cursor = world.ground_point(get_viewport().get_mouse_position())
 		if cursor != null:
 			var under_cursor: Dictionary = nearest(cursor, enemies, 3.8)
@@ -1791,6 +1793,7 @@ func damage_player(amount: float) -> void:
 	if amount<=0.:return
 	hp = maxf(0., hp - amount)
 	if hp == 0.:
+		harbor_pad.suspend()
 		auto_attack=false
 		primary_keys.clear()
 		held_basic=false
@@ -1856,7 +1859,7 @@ func set_revive_held(pressed: bool) -> void:
 	if revive_held:
 		return
 	revive_held = true
-	if (cast_time > 0. and not auto_attack) or dodge_time > 0. or held_basic:
+	if (cast_time > 0. and not auto_attack) or dodge_time > 0. or held_basic or harbor_pad.repeating:
 		return
 	revive_ally = revive_target()
 	if revive_ally.is_empty():

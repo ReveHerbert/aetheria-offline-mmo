@@ -232,6 +232,7 @@ func _camera(dt:=0.):
 	game.world.sky_light.global_position=subject.position+Vector3(-1.,2.8,.85)
 
 func release_keys():
+	if game:game.harbor_pad.suspend()
 	if game and game.world:game.world.view.release()
 	if game:game.leap.release(true)
 	_keys.clear()
@@ -288,6 +289,60 @@ func _pause():
 	else:
 		_resume=state
 		state="paused"
+
+func zoom_pad(amount:float)->void:
+	_zoom=clampf(_zoom+amount,15.,24.)
+
+func pad_button(key:int)->void:
+	var pad=game.harbor_pad
+	match state:
+		"lobby":
+			if key==JOY_BUTTON_A:start()
+			elif key==JOY_BUTTON_B:leave()
+			elif key in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
+				var direction:=1 if key==JOY_BUTTON_DPAD_RIGHT else -1
+				set_format(FORMATS[posmod(FORMATS.find(format_id())+direction,FORMATS.size())])
+			return
+		"result":
+			if key==JOY_BUTTON_A:start()
+			elif key==JOY_BUTTON_B:leave()
+			elif key==JOY_BUTTON_BACK:open()
+			return
+		"paused":
+			if key in [JOY_BUTTON_START,JOY_BUTTON_A]:_pause()
+			elif key==JOY_BUTTON_Y:game.set_camera_view(not game.world.mmo)
+			elif key==JOY_BUTTON_B:leave()
+			elif key==JOY_BUTTON_BACK:open()
+			return
+	if state!="battle":return
+	if key==JOY_BUTTON_START:
+		_pause()
+		return
+	if not pad.fighting(game):return
+	match key:
+		JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT:
+			_cycle(1 if key==JOY_BUTTON_DPAD_RIGHT else -1)
+		JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN:
+			if units[0].school==Schools.HEALER:
+				var next:int=pad.ally_index(units,size_mode,heal_target,key==JOY_BUTTON_DPAD_DOWN)
+				_toggle_mend(heal_target if next==-1 else next)
+		JOY_BUTTON_RIGHT_STICK:
+			if game.world.mmo:game.world.view.recenter_pad(game)
+			else:_zoom=21.3
+		JOY_BUTTON_X:
+			if dash_cd>0.:game.leap.press(dash_cd)
+			else:_dash(true)
+		_:
+			var spell:int=pad.SLOTS.find(key)+1
+			if spell==1:pad.repeating=true
+			if spell in range(1,6):_cast(0,spell,target)
+
+func _cycle(direction:int)->void:
+	for n in range(1,units.size()+1):
+		var next:=posmod(target+n*direction,units.size())
+		if _enemy(0,next):
+			target=next
+			break
 
 func handle(event:InputEvent) -> bool:
 	if not is_instance_valid(view):return false
@@ -357,11 +412,7 @@ func handle(event:InputEvent) -> bool:
 		_pause()
 		return true
 	if down and key==KEY_TAB:
-		for n in units.size():
-			var next:=(target+n+1)%units.size()
-			if _enemy(0,next):
-				target=next
-				break
+		_cycle(1)
 		return true
 	if state!="battle" or units[0].hp<=0.:return true
 	if down:
@@ -401,7 +452,7 @@ func handle(event:InputEvent) -> bool:
 func _toggle_mend(index:int)->bool:
 	if index<0 or index>=size_mode or units[0].school!=Schools.HEALER or units[index].hp<=0.:return false
 	heal_target=-1 if heal_target==index else index
-	_say("Automatic healing" if heal_target<0 else "Heal %s    ·    2"%units[index].tag)
+	_say("Automatic healing" if heal_target<0 else "Heal %s    ·    %s"%[units[index].tag,game.harbor_pad.bindings()[1] if game.harbor_pad.using_pad else "2"])
 	return true
 
 func _pick_enemy(pos:Vector2,hit:String) -> int:
@@ -494,16 +545,21 @@ func _direction() -> Vector3:
 	if game.world.mmo and game.world.view.strafing():
 		d.x=game.world.view.strafe_axis()
 		_walk=null
+	if d==Vector3.ZERO:
+		var stick:Vector2=game.harbor_pad.movement()
+		if not stick.is_zero_approx():
+			_walk=null
+			return game.world.view_direction(Vector3(stick.x,0.,stick.y))
 	if d!=Vector3.ZERO:_walk=null
 	return game.world.view_direction(d.normalized()) if d!=Vector3.ZERO else Vector3.ZERO
 
-func _dash():
+func _dash(from_pad:=false):
 	var hero:=units[0]
 	if dash_cd>0. or hero.stun>0.:return
 	var pos:Vector3=hero.node.position
-	var dir:=_direction()
+	var dir:=_direction().normalized()
 	if dir==Vector3.ZERO:
-		var point=game.world.ground_point(_pointer) if _pointer.is_finite() else null
+		var point=game.world.ground_point(_pointer) if not from_pad and _pointer.is_finite() else null
 		dir=pos.direction_to(point) if point!=null and pos.distance_to(point)>.1 else (game.world.view_direction(Vector3.FORWARD) if game.world.mmo else hero.node.basis.z)
 	for step in 13:
 		var dest:=_floor(pos+dir*.26)
@@ -843,7 +899,7 @@ func _manual() -> Vector3:
 	if auto and target>=0 and dir==Vector3.ZERO:
 		var foe:Vector3=units[target].node.position
 		if _blocked(pos,foe) or pos.distance_to(foe)>RANGE-.4:dir=_path(pos,foe)
-	if auto or _keys.has(KEY_1) or _keys.has(KEY_KP_1):_cast(0,1,target)
+	if auto or game.harbor_pad.repeating or _keys.has(KEY_1) or _keys.has(KEY_KP_1):_cast(0,1,target)
 	return dir
 
 func _bot_stride(u:Dictionary,step:Vector3,dt:float):
@@ -935,6 +991,7 @@ func tick(dt:float):
 	game.magic.advance(dt)
 	if state=="lobby":return
 	if _notice_end<game.clock:notice=""
+	game.harbor_pad.steer(game,dt)
 	time_left=maxf(0.,time_left-dt)
 	dash_cd=maxf(0.,dash_cd-dt)
 	game.schools.paths.tick(game,true)

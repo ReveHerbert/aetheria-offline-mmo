@@ -40,8 +40,17 @@ with the D-pad, choose with Cross / A and go back with Circle / B.
 In Instances, L1 / R1 or LB / RB switches dungeons and raids. From
 a destination, press Right for Direct or Voyage and Left for the tabs.
 Press Cross / A in the list to review the entry button, then confirm
-to leave. Keep your mouse and keyboard for other menus, flight altitude
-and combat.
+to leave. Keep your mouse and keyboard for other menus and flight altitude.
+
+In combat, use Left / Right to cycle enemies. Healers use Up / Down to
+choose Auto, self or an ally without losing the enemy target. Cast with
+Cross / A (hold to repeat), Circle / B, Triangle / Y, L1 / LB and R1 / RB.
+Square / X dashes or jumps while the dash recharges. In expeditions,
+press L3 to drink a tonic or hold Select to revive a nearby ally.
+As a damage dealer, Up orders focus fire and Down requests healing.
+In the arena lobby, Left / Right changes the format. Cross / A starts
+a match or a rematch. After a match, Select returns to the lobby and
+Circle / B returns to the College.
 
 At the hub, press Tab or click Commands to open and pin the action bar.
 Press Tab again to close it. For a quick look, move the pointer to the

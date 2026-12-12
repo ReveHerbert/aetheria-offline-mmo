@@ -380,6 +380,11 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 		controls.append_array([["Space","Dash"],["On cooldown","Space to jump"]])
 	if game.town:
 		controls.append_array([[game.key_label(KEY_X),"Smoke Churchwarden"],[game.key_label(KEY_B),"Stables"]])
+	var controller:bool=not game.town and game.get("harbor_pad")!=null and game.harbor_pad.using_pad
+	if controller:
+		var labels:Array=game.harbor_pad.bindings()
+		controls=[["Left stick","Walk"],["Right stick","Look / zoom"],["D-pad L / R","Cycle enemy"],["D-pad U / D","Heal target" if game.profile.school==6 else "Focus / Mend"],
+			["Hold "+labels[0],"Repeat spell"],[labels[5],"Dash / jump"],[labels[6],"Crimson Tonic"],["Hold Select","Revive ally"],["R3","Reset camera"],["Start","Resume"]]
 	for pair in controls:
 		var key:Label=hud.label(pair[0],15,false,SILVER)
 		if pair[1]=="Move":travel_keys=key
@@ -388,6 +393,7 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 		var meaning: Label = hud.label(pair[1],16,false,PEWTER)
 		meaning.size_flags_horizontal = SIZE_EXPAND_FILL
 		grid.add_child(meaning)
+	if controller:return
 	# Strafe uses logical letters on both AZERTY and QWERTY.
 	for pair in [["A / E","Strafe"],["Drag LMB","Rotate camera"],["Wheel","Zoom"],["Double RMB","Recenter camera"]]:
 		mmo_hints.append(hud.label(pair[0],15,false,SILVER))

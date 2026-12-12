@@ -41,6 +41,7 @@ try {
     Invoke-NocturneTest hub_commands hubcmd --free-flight
     Invoke-NocturneTest pad_travel hubpad --free-flight
     Invoke-NocturneTest pad_journal padbook --free-flight
+    Invoke-NocturneTest pad_combat padfight --free-flight
     Invoke-NocturneTest vespers vespers --free-flight
     $padId=[guid]::NewGuid().ToString('N')
     Invoke-NocturneTest pad_settings padcfg --study $padId

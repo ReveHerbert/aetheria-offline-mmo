@@ -51,6 +51,7 @@ var rime_card: Dictionary = {}
 var watchfire_card: Dictionary = {}
 var starfall_card: Dictionary = {}
 var burst_targets := 0
+var active_bindings:Array = BINDINGS
 var tooltip_focus = -1
 var tooltip_school := -1
 var spell_facts: Array[Dictionary] = []
@@ -225,7 +226,12 @@ func _spell_numbers(slot:int,aspect:int)->String:
 		lines.append("%d%% less party damage for %s s"%[roundi(100.*(1.-Schools.PARTY_WARD)),duration])
 	return "\n".join(lines)
 
+func _bindings()->Array:
+	var pad=game.get("harbor_pad")
+	return pad.bindings() if pad and pad.using_pad and not game.town and not layout_preview else BINDINGS
+
 func refresh_tooltips():
+	active_bindings=_bindings()
 	tooltip_focus = game.profile.focus
 	tooltip_school = game.profile.get("school",Schools.ARCANE)
 	party_frames.school_title = game.schools.title(tooltip_school)
@@ -268,15 +274,16 @@ func refresh_tooltips():
 		spells[i].art=SpellArt.icon(tooltip_school,i+1,game.profile.healing_path,game.schools.aspect_for(tooltip_school))
 		spells[i].region=Rect2(Vector2.ZERO,spells[i].art.get_size())
 		spells[i].set_school_tint(Schools.COLORS[tooltip_school] if specialized else Color.WHITE)
+		spells[i].binding=active_bindings[i]
 		spells[i].queue_redraw()
 		var cost := "100% charge" if i == 4 else "1 tonic" if i == 6 else "%d mana" % mana
 		var recharge := str(duration).trim_suffix(".0") + " s"
 		var effects:=_spell_numbers(i+1,aspect)
 		spell_facts.append({
-			"title":title, "binding":BINDINGS[i], "description":description,
+			"title":title, "binding":active_bindings[i], "description":description,
 			"cost":cost, "recharge":recharge, "focus":focus,"effects":effects,
 		})
-		var details := PackedStringArray(["%s  [%s]" % [title, BINDINGS[i]], description])
+		var details := PackedStringArray(["%s  [%s]" % [title, active_bindings[i]], description])
 		if not effects.is_empty():details.append(effects)
 		details.append(cost)
 		if not focus.is_empty():
@@ -288,7 +295,7 @@ func refresh_tooltips():
 func spell_detail(slot: int) -> Dictionary:
 	if slot < 0 or slot >= spells.size():
 		return {}
-	if tooltip_focus != game.profile.focus or tooltip_school != game.profile.get("school",Schools.ARCANE):
+	if active_bindings != _bindings() or tooltip_focus != game.profile.focus or tooltip_school != game.profile.get("school",Schools.ARCANE):
 		refresh_tooltips()
 	var detail := spell_facts[slot].duplicate()
 	var blocker := cast_blocker(slot)
@@ -361,7 +368,7 @@ func refresh_barriers() -> void:
 	barrier_notice.text = "Absorb     "+"   ·   ".join(names) if not names.is_empty() else ""
 
 func refresh():
-	if tooltip_focus != game.profile.focus or tooltip_school != game.profile.get("school",Schools.ARCANE):
+	if active_bindings != _bindings() or tooltip_focus != game.profile.focus or tooltip_school != game.profile.get("school",Schools.ARCANE):
 		refresh_tooltips()
 	party_frames.refresh()
 	refresh_barriers()

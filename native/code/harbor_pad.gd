@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Exploration input only. Read raw events so changes of device, focus or
+# Read raw events so changes of device, focus or
 # scene cannot make a joystick carry an old walk order into another map.
 const ZONES:=[12,18,24,30]
 const DEFAULT:=18
@@ -13,6 +13,25 @@ var _block_left:=false
 var _block_right:=false
 var _focused:=true
 var _held:Dictionary={}
+var repeating:=false
+var _revive_owner:Node
+var using_pad:=false
+var _sony:=false
+const SLOTS:=[JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_Y,JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER,JOY_BUTTON_X,JOY_BUTTON_LEFT_STICK]
+const XBOX:=["A","B","Y","LB","RB","X","LS"]
+const SONY:=["Cross","O","Tri","L1","R1","Sq","L3"]
+
+func bindings()->Array:
+	return SONY if _sony else XBOX
+
+func _use_device(device:int)->void:
+	_device=device
+	var model:=Input.get_joy_name(device).to_lower() if Input.get_connected_joypads().has(device) else ""
+	_sony="playstation" in model or "dualsense" in model or "dualshock" in model or "ps4" in model or "ps5" in model
+
+func _end_revive()->void:
+	if is_instance_valid(_revive_owner):_revive_owner.set_revive_held(false)
+	_revive_owner=null
 
 static func zone(value:Variant)->int:
 	return int(value) if value is int and value in ZONES else DEFAULT
@@ -28,6 +47,8 @@ func recalibrate(value:int)->void:
 	suspend()
 
 func suspend()->void:
+	repeating=false
+	_end_revive()
 	_block_left=_left.length()>_dead
 	_block_right=_right.length()>_dead
 
@@ -42,6 +63,7 @@ func connection(device:int,connected:bool,leap=null)->void:
 	if not connected and device==_device:
 		if is_instance_valid(_deck):_deck.finish_pad()
 		if leap!=null and _held.has(JOY_BUTTON_X):leap.release(true)
+		using_pad=false
 		_device=-1
 		_held.clear()
 		_left=Vector2.ZERO
@@ -50,6 +72,12 @@ func connection(device:int,connected:bool,leap=null)->void:
 
 func active(g)->bool:
 	return _focused and g.town and g.hud.page=="" and g.gates.pending<0 and not g.ending_session and g.arena.state=="" and not g.arena.choosing
+
+func fighting(g)->bool:
+	if not _focused or g.town or g.ending_session or g.arena.choosing:return false
+	if g.arena.state!="":
+		return g.arena.state=="battle" and not g.arena.units.is_empty() and g.arena.units[0].hp>0.
+	return g.hud.page=="" and g.hp>0. and not g.run_finished
 
 func _motion(g,event:InputEventJoypadMotion)->bool:
 	if event.axis not in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y,JOY_AXIS_RIGHT_X,JOY_AXIS_RIGHT_Y]:return false
@@ -60,7 +88,7 @@ func _motion(g,event:InputEventJoypadMotion)->bool:
 			return g.hud.page=="finder" or g.hud.harbor_dock.pad_item!=null
 		_left=Vector2.ZERO
 		_right=Vector2.ZERO
-		_device=event.device
+		_use_device(event.device)
 		_block_left=false
 		_block_right=false
 	match event.axis:
@@ -68,9 +96,10 @@ func _motion(g,event:InputEventJoypadMotion)->bool:
 		JOY_AXIS_LEFT_Y:_left.y=value
 		JOY_AXIS_RIGHT_X:_right.x=value
 		JOY_AXIS_RIGHT_Y:_right.y=value
-	if not active(g) or g.hud.harbor_dock.pad_item:
+	if (not active(g) and not fighting(g)) or g.hud.harbor_dock.pad_item:
 		suspend()
 		return g.hud.page=="finder" or g.hud.harbor_dock.pad_item!=null
+	if absf(value)>_dead:using_pad=true
 	if _left.length()<=_dead:_block_left=false
 	if _right.length()<=_dead:_block_right=false
 	return true
@@ -81,16 +110,23 @@ func handle(g,event:InputEvent)->bool:
 	var button:int=event.button_index
 	if not event.pressed:
 		if event.device!=_device or not _held.erase(button):return false
-		if button==JOY_BUTTON_X:g.leap.release(not active(g))
+		if button==JOY_BUTTON_A:repeating=false
+		if button==JOY_BUTTON_BACK:_end_revive()
+		if button==JOY_BUTTON_X:g.leap.release(not active(g) and not fighting(g))
 		return true
-	if not _focused or (not g.town and g.hud.page!="finder") or g.arena.state!="" or g.arena.choosing or g.ending_session:return false
+	if not _focused or g.ending_session or g.arena.choosing:return false
 	if event.device!=_device:
 		var dead:float=g.profile.stick_zone*.01
 		if not _held.is_empty() or _left.length()>dead or _right.length()>dead:
 			return g.hud.page=="finder" or g.hud.harbor_dock.pad_item!=null
 		connection(_device,false)
-		_device=event.device
+		_use_device(event.device)
 	if _held.has(button):return true
+	using_pad=true
+	if g.arena.state!="":
+		_held[button]=true
+		g.arena.pad_button(button)
+		return true
 	if button==JOY_BUTTON_START and g.hud.page=="pause":
 		_held[button]=true
 		g.hud.close()
@@ -101,6 +137,10 @@ func handle(g,event:InputEvent)->bool:
 			_held[button]=true
 			return true
 		return false
+	if fighting(g):
+		_held[button]=true
+		_battle_button(g,button)
+		return true
 	if g.town and button==JOY_BUTTON_B and g.hud.page in ["stable","wizard","equipment","portals"]:
 		g.hud.close()
 		g.hud.refresh(0.)
@@ -134,8 +174,58 @@ func handle(g,event:InputEvent)->bool:
 	_held[button]=true
 	return true
 
+# Shared dash and attack layout. Only the expedition has tonics and rescues.
+func _battle_button(g,button:int)->void:
+	match button:
+		JOY_BUTTON_START:
+			g.hud.open("pause")
+		JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT:
+			g.cycle_target(1 if button==JOY_BUTTON_DPAD_RIGHT else -1)
+		JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN:
+			if g.profile.school==g.schools.HEALER:
+				var next:=ally_index(g.companions,g.companions.size(),g.heal_slot,button==JOY_BUTTON_DPAD_DOWN,true)
+				g.request_mend(g.heal_slot if next==-2 else next)
+			elif button==JOY_BUTTON_DPAD_DOWN:
+				g.request_mend(-1)
+			else:g.toggle_focus_order()
+		JOY_BUTTON_RIGHT_STICK:
+			if g.world.mmo:g.world.view.recenter_pad(g)
+			else:g.world.distance=20.
+		JOY_BUTTON_BACK:
+			_revive_owner=g
+			g.set_revive_held(true)
+		_:
+			var slot:=SLOTS.find(button)+1
+			if slot==0:return
+			if slot==6:
+				if g.cooldowns[6]>0.:
+					g.leap.press(g.cooldowns[6])
+					return
+				var stick:=movement()
+				if not stick.is_zero_approx():
+					g.aim_last=g.world.view_direction(Vector3(stick.x,0.,stick.y).normalized())
+					g.walk_target=null
+					g.step_mark.clear()
+			if slot==1:repeating=true
+			if slot<=5 and not g.valid_lock():
+				g.selected_enemy=g.nearest(g.player.position,g.enemies)
+			g.cast(slot,true)
+
+# Expedition portraits start at -1 (self), arena portraits start at 0.
+# Auto is a real stop, one position before self. Never select a fallen ally.
+static func ally_index(roster:Array,count:int,current:int,forward:bool,expedition:=false)->int:
+	var first:=-2 if expedition else -1
+	var total:=count-first
+	for i in range(1,total+1):
+		var id:=first+posmod(current-first+(i if forward else -i),total)
+		if id<0 or roster[id].hp>0.:return id
+	return first
+
+func movement()->Vector2:
+	return Vector2.ZERO if _block_left else radial(_left,_dead)
+
 func steer(g,dt:float)->Vector2:
-	if not active(g) or g.hud.harbor_dock.pad_item:
+	if (not active(g) and not fighting(g)) or g.hud.harbor_dock.pad_item:
 		suspend()
 		return Vector2.ZERO
 	_dead=g.profile.stick_zone*.01
@@ -144,5 +234,6 @@ func steer(g,dt:float)->Vector2:
 		# Gentle centre for fine aim, maximum turn rate at full deflection.
 		look*=.36+.64*look.length_squared()
 		if g.world.mmo:g.world.view.orbit_pad(look,dt)
-		else:g.world.distance=clampf(g.world.distance+look.y*11.*dt,5.,25.)
-	return Vector2.ZERO if _block_left else radial(_left,_dead)
+		elif g.arena.state=="battle":g.arena.zoom_pad(look.y*11.*dt)
+		else:g.world.distance=clampf(g.world.distance+look.y*11.*dt,5. if g.town else 12.8,25.)
+	return movement()

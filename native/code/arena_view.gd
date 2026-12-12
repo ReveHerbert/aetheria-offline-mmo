@@ -487,7 +487,7 @@ func _match_hud() -> void:
 	_text(589,20,262,arena.map_name(),17,SILVER,MID,true)
 	_text(590,47,75,arena.format_label() if trio else "%d v %d" % [arena.size_mode,arena.size_mode],16,SILVER,RIGHT)
 	_text(672,50,96,"%d:%02d" % [floori(remaining/60.),remaining%60],27,GOLD if remaining <= 15 else PAPER,MID,true)
-	_text(775,47,75,"Esc   Pause",15,SILVER)
+	_text(775,47,86,"Start   Pause" if arena.game.get("harbor_pad") and arena.game.harbor_pad.using_pad else "Esc   Pause",15,SILVER)
 	if trio:
 		var up:=[0,0,0]
 		for unit in arena.units:
@@ -579,6 +579,9 @@ func _ability_icon(player:Dictionary,slot:int)->Texture2D:
 	return SpellArt.icon(player.school,slot,arena.game.profile.healing_path if path<0 else path,player.get("aspect",0))
 
 func _spell_bar(player: Dictionary) -> void:
+	var pad=arena.game.get("harbor_pad")
+	var controller:bool=pad!=null and pad.using_pad
+	var labels:Array=pad.bindings() if controller else ["1","2","3","4","5","6"]
 	var tone: Color = Schools.COLORS[player.school]
 	_fade(Rect2(304,BAR_Y-32,835,105),Color("#06111a00"),Color("#06111ae3"),true)
 	draw_rect(SPELL_BAR,Color("#05101a94"))
@@ -594,23 +597,26 @@ func _spell_bar(player: Dictionary) -> void:
 		var key := "spell%d" % slot
 		var area: Rect2 = _boxes[key]
 		var over := _hover == key
-		_ability(area,str(slot),spell.title,player.cd[slot],tone,over,_ability_icon(player,slot))
+		_ability(area,labels[index],spell.title,player.cd[slot],tone,over,_ability_icon(player,slot))
 		if over:
 			draw_rect(Rect2(404,657,632,37),Color("#06111aed"))
 			var tip:="%s   ·   %s" % [spell.text,_seconds(spell.cd)]
 			var px:=17
 			while px>13 and _body.get_string_size(tip,LEFT,-1,px).x>615.:px-=1
 			_text(413,681,615,tip,px,PAPER,MID)
-	_ability(Rect2(1017,BAR_Y,119,58),"6","Dash",arena.dash_cd,SILVER,false,_ability_icon(player,6))
+	_ability(Rect2(1017,BAR_Y,119,58),labels[5],"Dash",arena.dash_cd,SILVER,false,_ability_icon(player,6))
 	if arena.units[0].hp <= 0.:
 		_text(465,BAR_Y-10,415,_spectator_label(),16,SILVER,MID)
 	elif player.get("stun",0.) > 0.:
 		_text(462,BAR_Y-10,419,"Stunned",16,GOLD,MID)
 	elif player.get("rooted",0.) > 0.:
-		_text(462,BAR_Y-10,419,"Rooted    ·    6 to break free" if arena.dash_cd <= 0. else "Rooted",16,GOLD,MID)
+		_text(462,BAR_Y-10,419,"Rooted    ·    %s to break free"%labels[5] if arena.dash_cd <= 0. else "Rooted",16,GOLD,MID)
 	else:
 		var move:="Space to jump" if arena.dash_cd>0. else "Space or 6 to dash"
-		if player.school==Schools.HEALER:move+="    ·    Click ally or name, then 2"
+		if controller:
+			move=labels[5]+(" to jump" if arena.dash_cd>0. else " to dash")
+			move+="    ·    Up / down then "+labels[1]+" to heal" if player.school==Schools.HEALER else "    ·    Left / right to target"
+		elif player.school==Schools.HEALER:move+="    ·    Click ally or name, then 2"
 		_text(462,BAR_Y-10,419,move,16,SILVER,MID)
 
 func _ability(box: Rect2,key: String,caption: String,left: float,tint: Color,over: bool,icon:Texture2D) -> void:
@@ -621,7 +627,7 @@ func _ability(box: Rect2,key: String,caption: String,left: float,tint: Color,ove
 	var crest:=Rect2(p+Vector2(5,7),Vector2(44,44))
 	draw_texture_rect(icon,crest,false,Color.WHITE if ready else Color("#768393"))
 	draw_rect(crest,Color(tint,.9 if over else .52),false,1.)
-	_text(p.x+56,p.y+20,21,key,15,tint if ready else MUTED)
+	_text(p.x+54,p.y+20,36,key,13 if key.length()>2 else 15,tint if ready else MUTED)
 	if not ready:
 		_text(p.x+68,p.y+20,box.size.x-74,"%.1f s" % (ceilf(left*10.)/10.),15,GOLD,RIGHT)
 	var span:=box.size.x-59.

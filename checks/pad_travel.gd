@@ -186,7 +186,9 @@ func _start():
 	tap(JOY_BUTTON_START)
 	tap(JOY_BUTTON_X)
 	ticks(4)
-	expect(g.hud.page=="" and before==g.player.position and g.leap.hub.cooldown==0.,"no leakage")
+	expect(g.hud.page=="pause" and before==g.player.position and g.leap.hub.cooldown==0.,"pause isolates hub and battle")
+	tap(JOY_BUTTON_START)
+	expect(g.hud.page=="","resume combat")
 	g.city()
 	await process_frame
 	before=g.player.position
