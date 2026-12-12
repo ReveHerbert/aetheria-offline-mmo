@@ -16,12 +16,12 @@ function realmFigure(T,a,hero,familiar,grain){
   const clothTint=WIZARD_WEAVE.has(c)||[0x334d60,0x596f81,0x303754,0x455757,0x303c45,0x202731,0x172b3b,0x5c6e7c,shade].includes(c);
   const metalTint=[metal,bronze,iron,0xd4d8c8,0xc0ad81,0xa3adb0].includes(c);
   const wingTint=[0x546876,0x42778a,0x423742].includes(c);
-  const region=a.bellDiver?bellDiverRegion(c):clothTint?3:metalTint?2:wingTint?1:a.species||a.mount>=0?0:4;
+  const region=a.bellDiver?bellDiverRegion(c):a.species==='C'?reefWardenRegion(c):clothTint?3:metalTint?2:wingTint?1:a.species||a.mount>=0?0:4;
   for(let i=0;i<position.count;i++){
    b.pos.push(position.getX(i),position.getY(i),position.getZ(i));
    b.normal.push(normal.getX(i),normal.getY(i),normal.getZ(i));
    const x=position.getX(i),y=position.getY(i),ny=normal.getY(i);
-   const f=a.bellDiver?bellDiverPigment(region,x,y,position.getZ(i),ny):1+.087*Math.sin(16*y+x*8)+ny*.08;
+   const f=a.species==='C'?bellDiverPigment(region,x,y,position.getZ(i),ny):1+.087*Math.sin(16*y+x*8)+ny*.08;
    b.color.push(col.r*f,col.g*f,col.b*f)
    b.regions.push(region,0)
   }
@@ -270,26 +270,6 @@ function realmFigure(T,a,hero,familiar,grain){
   }
   sweep(b,[[0,1,-.551],[.046,.972,-1.311],[.3,.77,-1.94],[.238,.782,-2.745]],.036,0x73a6ac)
  }
- function crab(b){
-  oval(b,[0,.524,.014],[.844,.421,.648],0x66544a);
-  for(let j=-3;j<=3;j++){
-   const x=j*.195,h=.929-x*x*.551;
-   shaft(b,[x,h-.092,.35],[x*1.248,h+.046,-.481],.132,.014,j%2?0x978577:0x637687)
-  }
-  for(const s of [-1,1]){
-   for(let i=0;i<4;i++){
-    const z=.354-i*.278,leg=pivot(b.node,s*.434,.537,z);
-    const bend=[s*(.663-i*.047),.129,z*.65];
-    shaft(leg,[0,0,0],bend,.125,.098,0x667587);
-    shaft(leg,bend,[s*(.91-i*.035),-.531,z*.912],.113,.004,bone);
-    animated.push((t,m,w)=>{leg.node.rotation.x=w*.155*(i%2?1:-1)*s})
-   }
-   shaft(b,[s*.497,.48,.21],[s*.946,.437,.763],.199,.136,iron);
-   oval(b,[s*.8,.575,.945],[.33,.23,.354],0x92745c);
-   for(const y of [.5,.72])shaft(b,[s*.771,y,1.084],[s*.469,y===.5?.529:.687,1.411],.145,.01,bone);
-   glow(b.node,[s*.296,.747,.553],0xf3c38c,.045)
-  }
- }
  function medusa(b){
   cloth(b,[[.87,.634,.618],[1.018,.603,.573],[1.297,.483,.471],[1.466,.285,.283],[1.563,.009,.009]],0x518ca1,.054);
   cloth(b,[[.846,.635,.615],[.909,.648,.63]],0x9ac4b9,.049);
@@ -302,7 +282,7 @@ function realmFigure(T,a,hero,familiar,grain){
  }
  const mount=a.mount>=0,model=pivot(root);
  if(a.species==='C'&&a.bellDiver)sculptBellDiver({T,model,pivot,shape,oval,sweep,shaft,animated});
- else if(a.species==='C')crab(model);
+ else if(a.species==='C')sculptReefWarden({T,model,pivot,shape,oval,sweep,animated});
  else if(a.species==='J')medusa(model);
  else if(familiar||a.species)drake(model,familiar?'W':a.species,false);
  else{

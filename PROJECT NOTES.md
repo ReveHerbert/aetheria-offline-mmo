@@ -1,5 +1,15 @@
 # Aetheria · Project notes
 
+## 12 December 2026 — The Reef Warden
+
+The Reef Warden has a three-plate carapace, eight articulated legs and two different pincers. Its left claw carries crushing teeth. Its right claw has longer hooked fingers. Dark joints separate the plates, with calcite along worn edges. The 9,310-triangle creature replaces the ordinary Reef Warden throughout the game. The Bell Diver keeps its own model. Two scallop reliquaries in stone and tarnished metal stand behind the northern combat lane in the Pearl Ossuary. [The five-member party in the Ossuary](Previews/Native-Reef-Warden-Ossuary.png) · [The carapace and claws up close](Previews/Native-Reef-Warden-Carapace.png)
+
+Select a Warden during **Breaking Shell** to see its cast above its health bar. The left claw opens through the windup and closes at impact. The target frame draws its countdown from the same clock that resolves the ground strike. Step outside the circle and the instruction changes to **Clear of the strike**. That message refers to the selected Warden’s attack. [Inside the circle](Previews/Native-Reef-Warden-Breaking-Shell.png) · [Outside the circle](Previews/Native-Reef-Warden-Clear.png)
+
+The exported Windows build completed the 18 destinations on Standard and High Tide in headless testing, covering 96 chambers. The focused PC trial clicked the crusher itself to select the Warden, used the physical 4 key and stepped clear of the strike with all 320 health. It passed at 1280 × 720 and 1920 × 1080 on a GeForce GTX 1650 running desktop OpenGL with its local shader cache. The test read the rendered carapace, the ground circle and the three-dimensional jaw pose. The accompanying clip uses the exported game content and its original audio, recorded in Godot at 1440 × 810. [Watch the Warden in combat](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/preview/winterglass/Previews/Native-Reef-Warden.mp4)
+
+Use **Play OpenGL.cmd** in the extracted Windows preview to reproduce the tested renderer. The default Vulkan test on this VM stopped when available Windows commit fell to 46 MiB. RTX 4080 performance and hardware ray tracing remain unmeasured.
+
 ## 12 December 2026 — Chain Lightning
 
 Press **4** to strike the selected enemy for 76 damage. Every 0.14 seconds, the discharge seeks the nearest living enemy within 7.3 world units of its previous conductor. Each jump loses 15% damage. A retreating Warden can break the path, and an enemy moving in can extend it. A fallen conductor leaves the discharge at the point where it was struck. Bellkeeper’s Silver extends the spell from three enemies to five. Vaelora’s exposed Rimeheart still responds to a lightning strike. [The discharge in the Pearl Ossuary](Previews/Native-Chain-Lightning-Path.png)

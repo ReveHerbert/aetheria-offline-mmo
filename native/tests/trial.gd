@@ -320,6 +320,18 @@ func run(game):
 	g=game
 	var layout_trial=preload("res://tests/layout_trial.gd").new(self)
 	var layout_args=OS.get_cmdline_user_args()
+	if "--warden-qa" in layout_args:
+		var sample:Dictionary={}
+		if await layout_trial.prepare_window(layout_args):
+			var warden_trial=preload("res://tests/reef_warden_trial.gd").new(self,layout_trial)
+			sample=await warden_trial.run()
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("WARDEN_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--chain-qa" in layout_args:
 		var chain_trial=preload("res://tests/chain_trial.gd").new(self,layout_trial)
 		var sample:Dictionary={}

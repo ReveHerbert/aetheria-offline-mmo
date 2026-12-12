@@ -10,7 +10,7 @@ const T=require(path.join(root,'source/vendor/three.min.js'));
 const source=name=>fs.readFileSync(path.join(root,name==='instances'?'source':'native/tools/models',name+'.js'),'utf8');
 const out=path.join(root,'work/native-bake');fs.mkdirSync(out,{recursive:true});
 const context=vm.createContext({THREE:T,TAU:Math.PI*2,W:1586,H:992,images:{dragonseal:{}},run:{site:-1},clamp:(v,a,b)=>Math.max(a,Math.min(v,b))});
-vm.runInContext(['sanctuary3d','belfry3d','court3d','dragon3d','belldiver3d','velis3d','wizardheads3d','wizardregalia3d','figures3d','instances'].map(source).join('\n'),context);
+vm.runInContext(['sanctuary3d','belfry3d','court3d','dragon3d','belldiver3d','reefwarden3d','velis3d','wizardheads3d','wizardregalia3d','figures3d','instances'].map(source).join('\n'),context);
 const only = new Set((process.argv.find(arg=>arg.startsWith('--only='))?.slice(7)??'').split(',').filter(Boolean));
 if(!only.size)fs.writeFileSync(path.join(root,'native/assets/expeditions.json'),JSON.stringify(vm.runInContext('voyages',context)));
 const encode=array=>Buffer.from(array.buffer,array.byteOffset,array.byteLength).toString('base64');

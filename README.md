@@ -4,6 +4,12 @@ Aetheria is an offline Windows action RPG. You begin in Lysmer as a level 80 Wiz
 
 ## Winterglass preview for Windows
 
+### The Reef Warden
+
+In the Pearl Ossuary, select a Reef Warden to read Breaking Shell above its carapace. Watch its heavy left claw draw back, then move out of the circle before it closes. The target frame confirms when the Wizard is clear. Two open shells in pewter mounts mark the northern wall.
+
+[Watch the attack with game audio](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/preview/winterglass/Previews/Native-Reef-Warden.mp4) · [The modeled carapace and claws](Previews/Native-Reef-Warden-Carapace.png) · [The attack in combat](Previews/Native-Reef-Warden-Breaking-Shell.png)
+
 ### Chain Lightning
 
 Press **4** to strike your target. Each return stroke searches for its next enemy when it lands. Position your opener to connect up to three enemies, or five with the Bellkeeper’s Silver. Hover over the spell to see how many enemies it can reach from your current target. Launch **Play OpenGL.cmd** in the extracted folder for the tested desktop OpenGL renderer and a portable save.

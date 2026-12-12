@@ -29,6 +29,7 @@ class PlateFace extends Node2D:
 	var focus_text := ""
 	var focus_seconds := 0.
 	var focus_fraction := 0.
+	var claw_cue: Dictionary = {}
 
 	func _init():
 		status_font.base_font = TEXT
@@ -43,6 +44,7 @@ class PlateFace extends Node2D:
 		hovered = false
 		panel_rect = Rect2()
 		status_text = ""
+		claw_cue = {}
 		set_shatter("", "")
 		flight_left = -1.
 		mark_fraction = 0.
@@ -112,6 +114,9 @@ class PlateFace extends Node2D:
 		if focus_seconds > 0.:
 			panel_size.x = maxf(panel_size.x, 148.)
 			panel_size.y += 23.
+		if not claw_cue.is_empty():
+			panel_size.x = maxf(panel_size.x, 184.)
+			panel_size.y += 47.
 		if not status_text.is_empty():
 			panel_size.x = maxf(panel_size.x, status_font.get_string_size(status_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 26.)
 			panel_size.y += 23.
@@ -191,6 +196,9 @@ class PlateFace extends Node2D:
 			if focus_seconds > 0.:
 				draw_order(y, extent.x)
 				y += 23.
+			if not claw_cue.is_empty():
+				draw_claw(y, extent.x)
+				y += 47.
 			if not status_text.is_empty():
 				draw_string(status_font, Vector2(6., y+17.), status_text, HORIZONTAL_ALIGNMENT_CENTER, extent.x-12., 16, Color("#c1d5df"))
 				y += 23.
@@ -200,6 +208,16 @@ class PlateFace extends Node2D:
 			draw_spears(tip-Vector2(0., 4.))
 		else:
 			draw_polyline(PackedVector2Array([tip+Vector2(-4.,-4.),tip,tip+Vector2(4.,-4.)]), SILVER, 1.5, true)
+
+	func draw_claw(y: float, width: float):
+		var tint := Color("#f8d9b8") if claw_cue.threat else Color("#c0e0df")
+		draw_string(status_font, Vector2(11., y+15.), claw_cue.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SILVER)
+		draw_string(status_font, Vector2(11., y+15.), seconds(claw_cue.seconds), HORIZONTAL_ALIGNMENT_RIGHT, width-22., 15, SILVER)
+		var rail := Rect2(11., y+20., width-22., 3.)
+		draw_rect(rail, Color("#37444a"))
+		rail.size.x *= claw_cue.progress
+		draw_rect(rail, tint)
+		draw_string(status_font, Vector2(11., y+40.), claw_cue.hint, HORIZONTAL_ALIGNMENT_LEFT, width-22., 16, tint)
 
 	func draw_spears(center: Vector2):
 		var point := center + Vector2(0., 5.)
@@ -336,6 +354,7 @@ func place_plate(plate: PlateFace, target: Dictionary, order_time: float, reserv
 	plate.set_focus(order_time, order_time / game.focus_order.DURATION)
 	if not plate.order_only:
 		plate.update_mark(game)
+		plate.claw_cue = game.EncounterScore.response(game, target) if not target.boss and target.kind == "C" and target.cast > 0. else {}
 	plate.arrange(screen, get_viewport().get_visible_rect(), reserved, selected_rect)
 	plate.show()
 	plate.queue_redraw()

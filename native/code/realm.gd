@@ -386,6 +386,8 @@ func enter_room():
 			elif site==17:model="vaelora"
 		enemy_models.append(model)
 	reset_stage(stage_asset, party_models + enemy_models)
+	if site == 6:
+		world.stage.add_child(preload("res://code/ossuary_reliquaries.gd").new())
 	if choir_court:
 		tidal_organ = load("res://code/tidal_organ.gd").new()
 		world.stage.add_child(tidal_organ)
@@ -975,6 +977,13 @@ func telegraph(e):
 		chord = {"eligible":false, "all_clear":true, "remaining":centers.size()}
 	for center in centers:
 		var hazard={"kind":kind,"pos":center,"aim":direction,"r":radius,"left":duration,"max":duration,"e":e,"struck":[]}
+		if kind == "claw" and not e.boss and e.kind == "C":
+			face(e.node, direction)
+			var pincers: AnimationPlayer = e.figure.get_node("Animator")
+			pincers.play("cast", 0.0)
+			pincers.seek(0.0, true)
+			pincers.pause()
+			hazard.pincers = pincers
 		if choir_note:
 			hazard.chord = chord
 			if EncounterScore.covers(player.position,self,hazard): chord.eligible = true
@@ -1129,6 +1138,15 @@ func hazards_step(dt):
 			h.animator.seek(pose*h.animator.get_animation("cast").length,true)
 		if h.has("rime_eligible"):
 			RimeEncounter.inhale(h.e,clampf(1.-h.left/h.max,0.,1.))
+		if h.has("pincers"):
+			# The crusher opens slowly, then snaps shut at the circle's impact.
+			var windup := clampf(1.0 - h.left / h.max, 0.0, 1.0)
+			var pose := .5 * windup / .82 if windup < .82 else .5 + .5 * (windup - .82) / .18
+			var pincers: AnimationPlayer = h.pincers
+			if pincers.assigned_animation != "cast":
+				pincers.play("cast", 0.0)
+				pincers.pause()
+			pincers.seek(pose * pincers.get_animation("cast").length, true)
 		if h.left>0:continue
 		var point:Vector3=h.pos;var r:float=h.r
 		if h.kind=="toll":

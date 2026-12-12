@@ -35,7 +35,7 @@ func floats(data: String) -> PackedFloat32Array:
 func vec(a: Array) -> Vector3:
 	return Vector3(a[0],a[1],a[2])
 
-func surface(m: Dictionary, region: int) -> Material:
+func surface(m: Dictionary, region: int, reef_warden: bool) -> Material:
 	if str(m.role).begins_with("wizard_"):
 		var key: String = "%s_%d_%d"%[m.role,region,int(m.get("vestment",-1)) if region==3 else -1]
 		if not wizard_surfaces.has(key):
@@ -90,17 +90,20 @@ func surface(m: Dictionary, region: int) -> Material:
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	# The Bell Diver's pigment is already linear RGB from Three.Color. Its shell,
 	# soft joints, crusher and worn calcite need four different highlights.
-	if region>=5 and region<=8:
-		if not chitin_surfaces.has(region):
-			var tissue=region-5
+	if (region>=5 and region<=8) or (reef_warden and region in [9,10]):
+		var surface_key := region + 10 if reef_warden else region
+		if not chitin_surfaces.has(surface_key):
+			var tissue=region-5 if region<=8 else 0
 			var hide=ShaderMaterial.new()
 			hide.shader=preload("res://code/bell_chitin.gdshader")
 			hide.set_shader_parameter("hide",load("res://art/bell_chitin.png"))
 			hide.set_shader_parameter("pigment",[Vector3(1.12,1.36,1.39),Vector3(.74,.67,.56),Vector3(1.68,1.18,.92),Vector3(1.7,1.56,1.22)][tissue])
 			hide.set_shader_parameter("rough",[.43,.68,.39,.61][tissue])
 			hide.set_shader_parameter("deposit",.8 if region==8 else 0.0)
-			chitin_surfaces[region]=hide
-		return chitin_surfaces[region]
+			if reef_warden:
+				hide.set_shader_parameter("warden_tissue",region)
+			chitin_surfaces[surface_key]=hide
+		return chitin_surfaces[surface_key]
 	var skin = ["scales","membrane","etching","wool",""][region] if region>=0 else ""
 	if skin!="":
 		material.albedo_texture=textures[skin]
@@ -160,7 +163,7 @@ func velis_surface(role: String) -> Material:
 		velis_surfaces[role] = tissue
 	return velis_surfaces[role]
 
-func build_mesh(data: Dictionary) -> ArrayMesh:
+func build_mesh(data: Dictionary, reef_warden: bool) -> ArrayMesh:
 	var mesh=ArrayMesh.new()
 	var a:Array=[]; a.resize(Mesh.ARRAY_MAX)
 	var raw=floats(data.pos)
@@ -204,7 +207,7 @@ func build_mesh(data: Dictionary) -> ArrayMesh:
 		else:
 			a[Mesh.ARRAY_INDEX]=section
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
-		mesh.surface_set_material(mesh.get_surface_count()-1,surface(data,key))
+		mesh.surface_set_material(mesh.get_surface_count()-1,surface(data,key,reef_warden))
 	return mesh
 
 func compact_surface(source: Array, indices: PackedInt32Array) -> Array:
@@ -265,7 +268,7 @@ func batch(mesh:ArrayMesh,n:Dictionary) -> MultiMeshInstance3D:
 
 func bake(data:Dictionary) -> void:
 	var meshes=[];var nodes=[];var root_node=Node3D.new();root_node.name=data.name
-	for m in data.meshes:meshes.append(build_mesh(m))
+	for m in data.meshes:meshes.append(build_mesh(m,data.name=="beastC"))
 	for n in data.nodes:
 		var obj:Node3D
 		if n.has("transforms"):obj=batch(meshes[n.mesh],n)
