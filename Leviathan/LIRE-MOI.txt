@@ -1,12 +1,38 @@
-STILLWATER 7.0.23    /    LEVIATHAN RISING
+STILLWATER 7.0.24    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.23.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.24.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
 
-LES LITANIES
+LE JARDIN DES MARÉES   /   7.0.24
+
+En expédition, regarde tes pieds. L'eau, le givre, les ronces et les
+fougères dessinent la surface réellement touchée. Un creux du bord
+peut te sauver. Les fleurs du Chœur peuvent se rejoindre. Sur la
+Cloche, le centre reste un abri si aucune autre attaque ne le couvre.
+
+U en ville ouvre le livre des ordres. Choisis l'une des cinq maisons,
+puis un ordre et confirme avec Take oath. Le choix règle ton école,
+ta spécialisation et ta chance de critique. Lance les deux sorts dans
+les quatre secondes. Avec Ember Rector, enchaîne 2 puis 4 pour Ashen
+Phoenix. Le pouvoir coûte 8 points de mana en expédition et revient
+après 7 secondes. Tu peux répéter l'enchaînement gratuitement en ville.
+Changer de discipline suspend le pouvoir. Leave order permet de le retirer.
+
+Les six voies de soin du Healer rendent deux fois plus de vie, dans la
+limite des blessures. Un critique double les dégâts avant absorption.
+
+N en ville lance Crown of Beacons. On peut aussi passer par le salon O.
+Reste près d'un feu pour le prendre. À forces égales, il cesse de rapporter.
+Premier camp à 95 ou meilleur score à 90 secondes. Retour après 6 secondes.
+Combat local à 5 contre 5 avec les sorciers du jeu, hors classement.
+
+À pied dans la capitale, X range ou ressort la pipe. En selle, accélère,
+vire puis plonge pour voir le sillage. Il disparaît à l'arrêt.
+
+LES LITANIES   /   7.0.23
 
 Au collège, appuie sur T et choisis Astralist avec 0. Lance 3 pour
 faire tomber une comète et 5 pour embraser le ciel. Essaie ensuite
@@ -16,7 +42,7 @@ Pour jouer Holy, ouvre le journal avec J, choisis Healer puis F3.
 Le sort 4 élève une voûte sur le groupe. Quand tes alliés sont
 blessés, le 5 déploie les ailes d'Ascension.
 
-Les gestes, les dégâts et les soins restent les mêmes. Les nouvelles
+Les gestes restent les mêmes. Les nouvelles
 lueurs suivent tes propres sorts au collège, en expédition et en arène.
 
 LA LUNE NOIRE

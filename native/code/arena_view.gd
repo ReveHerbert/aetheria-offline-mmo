@@ -82,7 +82,8 @@ func _layout() -> void:
 					_boxes["path%d" % i] = Rect2(1022+184*(i%2),557+50*floori(i/2.),179,45)
 				for i in FORMATS.size():
 					_boxes["mode%d"%FORMATS[i]] = Rect2(259+i*103,72,98,42)
-				_boxes.start = Rect2(449,660,218,44)
+				_boxes.start = Rect2(474,660,193,44)
+				_boxes.beacons = Rect2(284,660,181,44)
 		"paused":
 			_boxes.resume = Rect2(547,353,346,45)
 			_boxes.lobby = Rect2(547,406,346,45)
@@ -341,6 +342,8 @@ func _school_list() -> void:
 	else:_healing_paths(chosen,shown,path)
 	if lobby:
 		_action("start","Enter","Start match",true)
+		_action("beacons",arena.game.key_label(KEY_N),"Beacons")
+		if _hover=="beacons":_text(62,742,610,"5v5   ·   Stand in the circles to score. Respawn in 6 s. Unranked.",16,GOLD)
 		_action("close","Esc","Return to College")
 	else:
 		_action("close","Esc","Cancel")
@@ -490,7 +493,7 @@ func _match_hud() -> void:
 	var remaining := maxi(0,ceili(arena.time_left))
 	var trio:bool=arena.team_count==3
 	_fade(TRIO_CLOCK if trio else Rect2(581,0,278,86),Color("#06111ac7"),Color("#05111b00"),true)
-	_text(589,20,262,arena.map_name(),17,SILVER,MID,true)
+	_text(589,20,262,"Crown of Beacons" if arena.crown.active else arena.map_name(),17,SILVER,MID,true)
 	_text(590,47,75,arena.format_label() if trio else "%d v %d" % [arena.size_mode,arena.size_mode],16,SILVER,RIGHT)
 	_text(672,50,96,"%d:%02d" % [floori(remaining/60.),remaining%60],27,GOLD if remaining <= 15 else PAPER,MID,true)
 	_text(775,47,86,"Start   Pause" if arena.game.get("harbor_pad") and arena.game.harbor_pad.using_pad else "Esc   Pause",15,SILVER)
@@ -506,7 +509,19 @@ func _match_hud() -> void:
 			_text(x+25,74,55,_team_name(side),15,hue)
 			_text(x+78,74,14,str(up[side]),15,PAPER if up[side] else MUTED,RIGHT)
 	var scale_pct:=roundi(arena.recovery_scale()*100.)
-	if scale_pct<100:
+	if arena.crown.active:
+		var field=arena.crown
+		var banner:="Tide  %d   /   95      ·      Ember  %d   /   95"%[field.points[0],field.points[1]]
+		_text(508,74,424,banner,18,GOLD,MID)
+		for i in 3:
+			var x:=498.+i*149.
+			var owner:int=field.owners[i]
+			var color:=Color(field.HUES[owner if owner>=0 else 2])
+			draw_rect(Rect2(x,82,145,27),Color("#06151aec"))
+			_text(x,100,145,field.NAMES[i]+"   "+field.label(i),15,color,MID)
+			draw_rect(Rect2(x,107,145.*absf(field.pull[i]),2.),color)
+		if arena.units[0].hp<=0.:_text(528,132,384,"Return in %d s"%ceili(arena.units[0].revive),18,GOLD,MID)
+	elif scale_pct<100:
 		_text(589,101 if trio else 74,262,"Healing and shields   %d%%" % scale_pct,16,SEA,MID)
 	for team in arena.team_count:
 		var tint:=_team_color(team)
@@ -707,7 +722,9 @@ func _result() -> void:
 			_text(956,baseline,118,str(roundi(unit.healing)),17,PAPER,RIGHT)
 		_line(359,y+(129. if arena.size_mode==5 else 75. if trio else 128.),722)
 	var reward:String=arena.game.season.notice
-	if not arena.receipt.is_empty():
+	if arena.crown.active:
+		_text(345,584,750,"Crown of Beacons    ·    Tide  %d   /   Ember  %d    ·    Unranked"%[arena.crown.points[0],arena.crown.points[1]],17,SEA,MID)
+	elif not arena.receipt.is_empty():
 		var r:Dictionary=arena.receipt
 		_text(345,584,750,"Rating   %d  (%+d)      ·      Rank   #%d%s"%[r.rating,r.delta,r.rank,"      ·      MVP  +5 included" if r.lead else ""],17,SEA,MID)
 	_text(345,610,750,reward,16,GOLD if arena.winner==0 else SILVER,MID)

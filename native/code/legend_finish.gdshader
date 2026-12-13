@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://code/tidal_eye.gdshaderinc"
+uniform sampler2D amber : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D silk : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D vellum : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D hide : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -258,6 +259,43 @@ void fragment(){
 		glint+=mix(vec3(.021,.071,.091),vec3(.114,.077,.025),vein)*(.48+grazing);
 	} else if (species==30. && k>4.5 && k<5.5) {
 		glint+=vec3(.047,.208,.184)*pow(UV.y,3.);
+	}
+	// Fractured amber under lacquer, dark oxidised bronze between its ribs.
+	// Keep the grain on the hide as the joints bend and the camera orbits.
+	vec2 glass=fract(reverse_chart*.77+vec2(.34,.48)+.014*vec2(grain,hair));
+	vec3 fossil=textureGrad(amber,vec2(.012,.512)+.476*glass,dFdx(reverse_chart)*.3665,dFdy(reverse_chart)*.3665).rgb;
+	float junction=smoothstep(.02,.13,min(min(glass.x,glass.y),min(1.-glass.x,1.-glass.y)));
+	float fault=junction*smoothstep(.039,.58,fossil.r);
+	vec3 sky_face=mat3(INV_VIEW_MATRIX)*n;
+	float enamel=smoothstep(.04,.31,tint.r-tint.b);
+	if(k<7.5){
+		float breeze=.35+.65*max(0.,dot(sky_face,vec3(-.57,.79,.22)));
+		float bounce=(.018+.12*grazing+.091*valley)*breeze;
+		glint+=vec3(.18,.48,.56)*bounce*mix(.56,1.,wash);
+		if((k>1.5 && k<2.5) || (species==32. && enamel>.21)){
+			float bronze=clamp(.19+fault*.68+.41*valley,.0,1.);
+			dye=mix(dye*.69,vec3(.41,.21,.076),.31*bronze);
+			glint*=.34+.42*valley+.28*wash;
+			glint+=vec3(.64,.36,.15)*(.027+.44*fault)*breeze;
+			metal=.43+.53*bronze;
+			rough=.46-.27*bronze;
+			depth+=.0043*fault;
+		}else if(k>4.5 && k<5.5){
+			float shaft=abs(2.*UV.x-1.);
+			float hairs=UV.y*45.+3.7*shaft+.69*grain;
+			float silk_vein=smoothstep(.69,.98,cos(TAU*hairs))*(1.-smoothstep(.06,.48,fwidth(hairs)));
+			float grain_line=1.-smoothstep(.0,.08,shaft);
+			float shine=.29*grain_line+.14*silk_vein+.78*fault;
+			vec3 shift=mix(vec3(.037,.193,.162),vec3(.29,.17,.052),.5+.5*cos(wash*2.+rim*5.));
+			glint+=shift*(.097+shine+.18*rim);
+			dye*=.64+.39*wash+.49*fault;
+			depth+=.0023*shine;
+			rough=clamp(.43-.19*shine,.16,.63);
+		}else if(k<1.5){
+			float film=wash*valley+.44*fault;
+			glint+=vec3(.24,.57,.53)*breeze*(.029+film*.113)*(.68+.32*aloft);
+			depth+=.0015*film;
+		}
 	}
 	NORMAL=chase(VERTEX,n,depth);
 	ALBEDO=OUTPUT_IS_SRGB?pow(max(vec3(.0),dye),vec3(.454545)):dye;

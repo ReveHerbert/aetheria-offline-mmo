@@ -249,6 +249,8 @@ void fragment() {
 	// A careful touch of cool fill lets the face turn into shadow.
 	float skull=smoothstep(.94,1.68,rest.z)*smoothstep(1.14,1.76,rest.y);
 	ALBEDO=OUTPUT_IS_SRGB ? pow(max(tint,vec3(.0)),vec3(1./2.2)) : tint;
+	float sheen=.3+.7*max(.0,dot(mat3(INV_VIEW_MATRIX)*NORMAL,vec3(-.57,.79,.22)));
+	if(!eye)glow+=vec3(.18,.44,.42)*sheen*(.042+.14*rim);
 	EMISSION=glow+tint*(eye?.16+.349*skull:.076+.152*skull);
 	ROUGHNESS=gloss;
 	METALLIC=metal;

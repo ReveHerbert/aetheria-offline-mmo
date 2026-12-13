@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
+uniform sampler2D garden : source_color,filter_linear_mipmap,repeat_disable;
 uniform vec2 sites[5];
 uniform int site_count;
 uniform float reach;
@@ -42,37 +43,23 @@ void fragment() {
 	float fading = 1. - smoothstep(.0, 1., after);
 	float inside = smoothstep(.0, aa, edge);
 	float tide = smoothstep(.40, 1., closure);
-	float angle = atan(local.y, local.x + .00001);
-	float spoke = abs(fract(12. * angle / TAU + .5) - .5);
-	float facets = 1. - smoothstep(.05, .13, spoke);
-	// Fine ivory scales advance to the fixed gold boundary, then
-	// dissolve outwards into the blue instead of spawning twenty rings.
-	float approaching = .19 + .51 * (1. - closure);
-	float teeth = stroke(edge - approaching + spoke * .50, .017, aa)
-			* (1. - smoothstep(.13, .22, spoke)) * inside;
-	float rim = stroke(edge - .018, .020, aa);
-	float inlay = stroke(edge - .105, .010, aa) * (.44 + .55 * facets);
-	float notch = facets * smoothstep(.06, .12, edge) * (1. - smoothstep(.18, .24, edge));
-	float swell = stroke(edge - approaching, .010, aa) * (.18 + .41 * tide);
-	float scale = max(max(rim, inlay), max(notch * .78, max(teeth, swell)));
-	float border = stroke(edge - .042, .096, aa);
-	float eddy = sin(17. * dist - closure * TAU + cos(angle * 3.) * .62);
-	float shoal = smoothstep(.92, 1., eddy) * smoothstep(.08, .30, dist);
-	float wash = inside * (.017 + .008 * tide + .017 * exposure + .037 * shoal);
-	float pearl = (1. - smoothstep(.016, .078, dist)) * .72;
-	scale = max(scale, pearl);
-	vec3 gold = mix(vec3(.79, .61, .28), vec3(1., .90, .60), tide);
-	vec3 color = mix(gold, vec3(.70, .91, 1.), max(teeth, pearl));
-	float alpha = max(wash, max(border * .66, scale));
-	color = mix(color, vec3(.008, .023, .044), border * (1. - smoothstep(.12, .65, scale)));
-	float gleam = scale * (.28 + .24 * tide + .37 * exposure);
+	// World-space flowers run through the seams of the entire choir.
+	vec2 p=world_point;
+	float rivulet=sin(p.x*7.+sin(p.y*8.)+closure*1.35)*.5+.5;
+	float foam=sin(p.y*11.+cos(p.x*7.)*1.72+3.*rivulet)*.5+.5;
+	vec2 uv=.5+.48*sin(p*.62+.65*vec2(sin(p.y),cos(p.x)))+vec2(.024,-.017)*rivulet;
+	vec3 leaf=texture(garden,vec2(.5)+.5*clamp(uv,.012,.988)).rgb;
+	float pearl=stroke(edge-.09-.14*foam,.017+.034*rivulet,aa);
+	float growth=1.-smoothstep(.0,.32,dist/reach-.32-.72*closure-.19*foam);
+	float channel=1.-smoothstep(.025,.18+foam*.29,edge);
+	vec3 mist=mix(vec3(.79,.52,1.),vec3(1.,.72,.19),exposure*tide*.65);
+	vec3 color=leaf*(.8+growth*.85)+vec3(.039,.032,.08)+mist*(.18+.59*pearl+.53*rivulet)*channel;
+	float alpha=inside*(.55+.24*growth+.14*foam+.36*pearl);
 	if (elapsed >= impact) {
-		float breaker = stroke(edge + .235 * after, .022, aa);
-		color = mix(vec3(.80, .89, .76), vec3(.18, .64, .79), sqrt(after));
-		alpha = breaker * fading * .81;
-		gleam = 1.12 * alpha;
+		color=mix(color,vec3(.65,1.,.96),.44);
+		alpha*=fading*(1.-smoothstep(.0,.23,after-dist/reach));
 	}
-	ALBEDO = color;
-	EMISSION = color * gleam;
-	ALPHA = clamp(alpha * support, 0., .98);
+	ALBEDO=color;
+	EMISSION=color*(.24+.51*tide*pearl+.1*growth);
+	ALPHA=clamp(alpha*support,.0,.98);
 }

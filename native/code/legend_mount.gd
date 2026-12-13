@@ -58,6 +58,7 @@ func _livery(style:int) -> void:
 	if not _paints.has(style):
 		var paint:=ShaderMaterial.new()
 		paint.shader=FINISH
+		paint.set_shader_parameter("amber",preload("res://art/tidegarden.png"))
 		paint.set_shader_parameter("livery",style)
 		paint.set_shader_parameter("silk",preload("res://art/membrane.webp"))
 		paint.set_shader_parameter("vellum",preload("res://art/etching.webp"))
@@ -83,6 +84,8 @@ func _livery(style:int) -> void:
 		node.material_override=_sails[index]
 
 # Preserve an airborne purchase pose on the first frame after rebuilding.
+var glide:=0.
+
 func settle_aloft(fraction:float) -> void:
 	_air=fraction
 	_flight=fraction
@@ -146,7 +149,7 @@ func _process(dt:float) -> void:
 		elif key.begins_with("wing_"):
 			var flap:=sin(wing)+.21*sin(2.*wing+.4)
 			var spread:=.084 if _id==25 else .15 if swim else .54 if _id!=28 else .76
-			node.rotation=Vector3(.072*cos(wing)*_flight,side*.091*_flight*cos(wing),side*(.04*sin(1.7*_clock)+spread*flap*maxf(.42 if swim else .0,_flight))-.34*_bank)
+			node.rotation=Vector3(.072*cos(wing)*_flight,side*(.091*_flight*cos(wing)+.21*glide),side*(.04*sin(1.7*_clock)+spread*flap*(1.-.82*glide)*maxf(.42 if swim else .0,_flight))-.34*_bank)
 		elif key=="tail":
 			node.rotation=Vector3(.057*cos(_clock*2.65)+.086*_flight,.11*sin(_clock*1.82)+.168*_speed*sin(_beat*.5)-_bank,.033*sin(_clock*1.7))
 		elif key=="halo":

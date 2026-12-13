@@ -1,10 +1,16 @@
-# Stillwater 7.0.23 · Leviathan Rising
+# Stillwater 7.0.24 · Leviathan Rising
 
 World of Wizard Gang is an offline Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
 
 ## The two veils
 
 Open **T** and press **F7** for **Shinigami** or **F8** for **Ninja**. Both also appear in the arena lobby. Bind souls with Pale Edge or Funeral Toll, then release them with Reaping Arc to recover health. Last Crossing hits harder against enemies below 35% health. As a Ninja, set Smoke Seal, dash, then cast Silk Guillotine or Night Parade within three seconds. Only the first successful finisher consumes Afterimage. Both styles use five instant spells and share equipment with their parent schools.
+
+## The Tide Garden
+
+The four irregular footprints use one polar lookup for rendering and combat. The inner refuge and overlapping choir keep their existing safe zones. Growth follows the cast clock. The 33 mounts trace paired streamlines from their recent positions in flight.
+
+Open U in town for 65 original orders built on the existing schools and paths. Each combines two instant casts into a signature from seven families of effects. Healer output doubles, capped at missing health. Damage criticals start at 10% without an oath. Press N in town for a local, unranked battle over three capture points with the game's wizards. X toggles the pipe while on foot in the capital.
 
 ## The Litanies
 
@@ -42,7 +48,7 @@ Open `native/project.godot` with Godot 4.7.2 and press F5. For a Windows build, 
 ./native/Build-Windows.ps1 -Godot "C:/path/to/Godot_v4.7.2-stable_win64_console.exe"
 ```
 
-Launch `Leviathan/Stillwater-7.0.23.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
+Launch `Leviathan/Stillwater-7.0.24.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
 
 [English controls](Leviathan/PLAY.txt) · [Guide en français](Leviathan/LIRE-MOI.txt)
 

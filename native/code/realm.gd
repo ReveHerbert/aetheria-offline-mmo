@@ -83,6 +83,7 @@ var focus_standard = preload("res://code/focus_standard.gd").new()
 var mending=MenderCurrent.new()
 const Schools=preload("res://code/wizard_schools.gd")
 var schools=Schools.new()
+var orders=preload("res://code/salt_orders.gd").new()
 var social_magic=preload("res://code/social_magic.gd").new()
 var gates:=preload("res://code/world_paths.gd").new()
 var journey:=preload("res://code/tidemark_journey.gd").new()
@@ -201,6 +202,8 @@ func _ready():
 	profile.mount_sizes={}
 	profile.healing_path=0
 	profile.aspect=0
+	profile.moonleaf=true
+	profile.order_id=-1
 	profile.previous_passages={}
 	profile.stable_bonds={}
 	profile.tonic_button=TonicBinding.DEFAULT
@@ -283,11 +286,14 @@ func load_profile():
 		profile.stable_bonds=Registry.sanitize(file.get_value("wizard","stable_bonds",{}))
 		if not profile.mount is int or profile.mount<0 or profile.mount>=MOUNTS.size():profile.mount=0
 		profile.tonic_button=TonicBinding.sanitize(file.get_value("wizard","tonic_button",TonicBinding.DEFAULT))
+		if not profile.moonleaf is bool:profile.moonleaf=true
 		var saved_school=file.get_value("wizard","school",Schools.ARCANE)
 		profile.school=saved_school if saved_school is int and saved_school>=0 and saved_school<Schools.NAMES.size() else Schools.ARCANE
 		if not profile.healing_path is int or profile.healing_path not in range(6):profile.healing_path=0
 		var aspect=file.get_value("wizard","aspect",0)
 		profile.aspect=aspect if aspect is int and aspect>0 and aspect<Schools.ASPECT_SCHOOLS.size() and Schools.ASPECT_SCHOOLS[aspect]==profile.school else 0
+		var sworn=file.get_value("wizard","order_id",-1)
+		profile.order_id=sworn if sworn is int and sworn>=0 and sworn<orders.rows.size() else -1
 		if not profile.discoveries is Dictionary:profile.discoveries={}
 		for key in ["endless_best","endless_best20"]:
 			if not profile[key] is int or profile[key]<0:profile[key]=0
@@ -575,6 +581,7 @@ func silence_organ() -> void:
 	if is_instance_valid(tidal_organ):tidal_organ.silence()
 
 func reset_stage(asset, actor_models:=PackedStringArray()):
+	orders.reset()
 	harbor_pad.suspend()
 	meter.reset()
 	leap.reset()
@@ -639,6 +646,9 @@ func rebuild_player(returning_from_stair:=false):
 		mounted=world.instance("mount%d"%profile.mount);player.add_child(mounted);animate(mounted,"idle")
 		Transmog.dress_mount(mounted,profile.mount,profile.transmog)
 		preload("res://code/mount_stature.gd").apply(mounted,profile,profile.mount,preload("res://code/mount_stature.gd").travel_size(self))
+		var wake:=preload("res://code/spindrift.gd").new()
+		mounted.add_child(wake)
+		wake.rig(mounted,profile.mount)
 		if profile.mount>=5 and player.position.y>0.:
 			mount_motion.flight_fraction=smoothstep(.0,1.8,player.position.y)
 			mounted.get_node("Joint0/Joint1/Legend").settle_aloft(mount_motion.flight_fraction)
@@ -653,6 +663,7 @@ func rebuild_player(returning_from_stair:=false):
 	animate(body,"idle")
 	if riding and town:RiderPose.new().fit(body,mounted,0 if profile.mount>=5 else Registry.RIG[profile.mount])
 	season.dress(body,season.equipped)
+	if town and not riding:preload("res://code/harbor_pipe.gd").fit(self,body,profile.look,true)
 	var current_size:float=mounted.scale.x if is_instance_valid(mounted) else 0.
 	if town and (mounting or (former>4.)!=(current_size>4.)) and is_instance_valid(world.camera):
 		world.initialized=false
@@ -690,6 +701,7 @@ func city():
 			a.steed=beast
 			a.rider_pose=RiderPose.new()
 			a.rider_pose.fit(a.figure,beast,a.mount)
+		if a.mount<0:preload("res://code/harbor_pipe.gd").fit(self,a.figure,(i+1)%LOOKS.size())
 		travelers.append(a)
 	crossroads=preload("res://code/harbor_visitors.gd").new()
 	allies_root.add_child(crossroads)
@@ -1205,6 +1217,14 @@ func _input(event):
 			else:gates.interact(self)
 			get_viewport().set_input_as_handled()
 			return
+		if hud.page=="" and arena.state=="" and shortcut==KEY_N:
+			arena.battleground()
+			get_viewport().set_input_as_handled()
+			return
+		if hud.page=="" and arena.state=="" and shortcut==KEY_U:
+			hud.open("orders")
+			get_viewport().set_input_as_handled()
+			return
 		if hud.page=="" and shortcut==KEY_X:
 			preload("res://code/harbor_pipe.gd").toggle(self)
 			get_viewport().set_input_as_handled()
@@ -1254,7 +1274,7 @@ func _input(event):
 		set_revive_held(false)
 	# Escape must close the preview even while a tooltip or the Apply
 	# button that just disabled itself still owns GUI focus.
-	if hud.page in ["transmog","mount_style"] and event is InputEventKey and event.physical_keycode==KEY_ESCAPE and event.pressed and not event.echo:
+	if hud.page in ["transmog","mount_style","orders"] and event is InputEventKey and event.physical_keycode==KEY_ESCAPE and event.pressed and not event.echo:
 		hud.close()
 		get_viewport().set_input_as_handled()
 		return
@@ -1627,7 +1647,8 @@ func cast(slot:int, from_belt:bool=false):
 		return
 	if town or run_finished or hud.page!="" or hp<=0 or slot<1 or slot>7 or cooldowns[slot]>0 or dodge_time>0:return
 	if slot<=5 and (profile.school!=Schools.ARCANE or schools.aspect_for(profile.school)>0):
-		schools.cast(slot)
+		var intended:Dictionary=spell_target(slot,selected_enemy)
+		if schools.cast(slot):orders.cast(self,slot,intended)
 		return
 	if slot==5 and (end_clock>0.0 or not dragon_pass.is_empty()):return
 	var target_enemy := spell_target(slot, selected_enemy)
@@ -1774,8 +1795,10 @@ func hit(enemy,n,personal:=true):
 	# Resolve the boss bonus here so echoes, summons and empowered gear hit
 	# once. Party AI, reflected mechanics and charge retain their old values.
 	if personal and enemy.boss:multiplier*=Balance.BOSS_SPELL_POWER
+	var crit:bool=personal and n>0. and orders.crit(profile)
+	if crit:multiplier*=2.
 	enemy.hp=maxf(0.,enemy.hp-n*Balance.DAMAGE*multiplier);charge=minf(100.,charge+n*.042)
-	if personal:meter.record(0,enemy,before-enemy.hp)
+	if personal:meter.record(0,enemy,before-enemy.hp,crit)
 	if enemy.hp<=0:
 		hide_score_marks(enemy)
 		if enemy.boss:
@@ -2221,15 +2244,16 @@ func hazards_step(dt):
 			if h.left > -EncounterScore.TIDE_CROSSING:continue
 		elif h.kind=="bell":
 			hurt(point,32,EncounterScore.covers.bind(self,h))
-			magic.ring(point,r,Color("#d4c098"),.28)
+			if is_instance_valid(h.marker):h.marker.receding=true
 		else:
 			hurt(point,28,EncounterScore.covers.bind(self,h))
-			magic.ring(point,r,Color("#dbce9b"),.26)
+			if is_instance_valid(h.marker) and h.marker.has_method("retreat"):h.marker.receding=true
 			if h.has("mourner_pearl"):
 				MournerEncounter.finish_surge(h)
 				MournerEncounter.resolve(self, h)
 		if h.has("chord"):resolve_chord_strike(h)
-		if h.has("score_mark") and is_instance_valid(h.marker):h.marker.hide()
+		if h.has("score_mark") and is_instance_valid(h.marker):
+			if not h.marker.has_method("retreat") or not h.marker.receding:h.marker.hide()
 		hazards.remove_at(i)
 
 func resolve_chord_strike(h: Dictionary) -> void:

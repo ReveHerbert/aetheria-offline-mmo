@@ -7,10 +7,10 @@ const ATTACKS = {
 	"breath": {"name":"White Breath", "prep":"Leave room to sidestep", "move":"Sidestep the breath", "safe":"Clear of the breath"},
 	"bell": {"name":"Echoing Bell", "prep":"Watch for the inner refuge", "move":"Step clear of the ring", "safe":"Clear of the ring"},
 	"tide": {"name":"Winter Tide", "prep":"Find the gap or jump the crest"},
-	"claw": {"name":"Breaking Shell", "prep":"Leave room to sidestep", "move":"Leave the circle", "safe":"Clear of the strike"},
+	"claw": {"name":"Breaking Shell", "prep":"Leave room to sidestep", "move":"Leave the thorns", "safe":"Clear of the strike"},
 	"undertow": {"name":"Undertow", "prep":"Leave room to sidestep", "move":"Leave the undertow", "safe":"Clear of the undertow"},
-	"starburst": {"name":"Starburst", "prep":"Watch for the three circles", "move":"Leave the marked circles", "safe":"Clear of the circles"},
-	"shards": {"name":"Shard Fan", "prep":"Watch for the three circles", "move":"Leave the marked circles", "safe":"Clear of the circles"},
+	"starburst": {"name":"Starburst", "prep":"Watch the fern beds", "move":"Get out of the ferns", "safe":"Clear of the ferns"},
+	"shards": {"name":"Shard Fan", "prep":"Watch the frost", "move":"Leave the frost", "safe":"Clear of the frost"},
 	"choir": {"name":"Falling Choir", "prep":"Give the party room", "move":"Leave the marked circles", "safe":"Clear of the circles"},
 	"pearl_gaze": {"name":"Pearl Gaze", "prep":"Ready Frostbind"},
 	"whiteout": {"name":"Whiteout", "prep":"Watch the two beacons"},
@@ -100,6 +100,8 @@ static func covers(at: Vector3, game, h: Dictionary) -> bool:
 			return game.inside_breath(at, center, h.aim, radius)
 		"tide":
 			return h.left <= 0. and wave_floor(at,h) and absf(at.z - tide_front_z(h)) < TIDE_HALF_DEPTH and absf(at.x - center.x) > radius
+		"undertow","starburst","shards","claw":
+			return preload("res://code/salt_shore.gd").inside(at,center,radius)
 		"bell":
 			var distance := at.distance_to(center)
 			return distance >= radius * BELL_REFUGE and distance < radius

@@ -262,8 +262,8 @@ func boss_warning(p: Vector3, aim: Vector3, kind: String, radius: float, duratio
 	var seal := preload("res://code/encounter_seal.gd").new()
 	add_child(seal)
 	seal.setup(p, aim, kind, radius, duration, back, reach, island)
-	var life := duration + (preload("res://code/encounter_score.gd").TIDE_CROSSING if kind == "tide" else 0.) + .06
-	flashes.append({"node":seal, "left":life, "max":life})
+	var life := duration + (preload("res://code/encounter_score.gd").TIDE_CROSSING if kind == "tide" else 0.) + .27
+	flashes.append({"node":seal, "left":life, "max":life,"shore":true})
 	return seal
 
 func exhale(a:Vector3,aim:Vector3):
@@ -289,6 +289,7 @@ func advance(dt:float):
 		if not is_instance_valid(f.node):
 			flashes.remove_at(i)
 			continue
+		if f.has("shore"):f.node.retreat(f.left)
 		if f.has("litany"):f.node.advance(clampf(1.-f.left/f.max,0.,1.))
 		if f.has("pearl") and f.node.advance(dt):
 			f.left = 0.

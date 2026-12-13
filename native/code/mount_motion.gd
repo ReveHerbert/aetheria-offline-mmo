@@ -16,6 +16,8 @@ var _sidestepping:=false
 var _seat := Vector3.ZERO
 var _bank := 0.
 var _pitch := 0.
+var glide:=0.
+var beat_rate:=1.
 const CEILING := 14.
 const CLIMB := 5.2
 const DESCENT := 6.4
@@ -72,7 +74,7 @@ func _height(altitude:float,dt:float,clearance:float,assist:float,returning:bool
 	var h:=clampf(altitude+_vertical*dt,minf(clearance,altitude),top)
 	if h==clearance or h==top:_vertical=0.
 	flight_fraction=smoothstep(.0,1.8,h)
-	_stroke=fmod(_stroke+dt*TAU*(.86+.33*maxf(0.,_vertical/CLIMB)),TAU)
+	_stroke=fmod(_stroke+dt*beat_rate*TAU*(.86+.33*maxf(0.,_vertical/CLIMB)),TAU)
 	return h
 
 func reset(keep_motion:=false) -> void:
@@ -85,6 +87,8 @@ func reset(keep_motion:=false) -> void:
 	_landing_goal=Vector3.INF
 	flight_fraction=0.
 	_stroke=0.
+	glide=0.
+	beat_rate=1.
 	speed = 0.
 	_sidestepping=false
 	_bank = 0.
@@ -99,6 +103,8 @@ func stop_at_bank(game) -> void:
 		rider.basis=Basis.IDENTITY
 		game.mounted.position=Vector3.ZERO
 		game.mounted.rotation=Vector3.ZERO
+		var wake=game.mounted.get_node_or_null("Spindrift")
+		if wake:wake.stop()
 		rider.get_node("RiderPose").motion(0.,0.)
 		if game.profile.mount>=5:
 			var legend=game.mounted.get_node_or_null("Joint0/Joint1/Legend")
@@ -223,6 +229,14 @@ func _pose(game, species: int, gait: Dictionary, yaw_rate: float, acceleration: 
 	if beast.scale.x>4. and moving:animator.speed_scale*=.42
 	var phase := TAU * animator.current_animation_position / maxf(.001,animator.current_animation_length)
 	var response := 1. - exp(-12. * dt)
+	var id:int=game.profile.mount
+	var sea:bool=id in preload("res://code/spindrift.gd").SEA
+	var heavy:=beast.scale.x>4. or id in [9,10,11,19,20,21,26]
+	var glide_goal:=flight_fraction*smoothstep(1.0,6.2,-_vertical)
+	glide=lerpf(glide,glide_goal,1.-exp(-dt*5.7))
+	var rhythm:=.69 if heavy else .84 if sea else 1.31 if id in [17,18,28,31] else 1.
+	beat_rate=lerpf(beat_rate,rhythm*(1.-.49*glide),1.-exp(-dt*4.1))
+	if heavy:response=1.-exp(-7.4*dt)
 	var lean: float = -clampf(yaw_rate / gait.turn, -1., 1.) * gait.bank * pace
 	var thrust := clampf(acceleration / gait.push, -1., 1.)
 	_bank = lerpf(_bank, lean, response)
@@ -232,12 +246,15 @@ func _pose(game, species: int, gait: Dictionary, yaw_rate: float, acceleration: 
 	# The Hart's longer lower legs already lift its toes during the stride.
 	if game.profile.mount == 4:
 		lift = -.003 * (1. + cos(2. * phase)) * pace + .14 * absf(_bank)
-	lift=lerpf(lift,.08*sin(_stroke-.81)+.022*sin(2.*_stroke),flight_fraction)
+	var heave:float=(.105 if heavy else .066 if sea else .079)*sin(_stroke-.81)+.022*sin(2.*_stroke)
+	lift=lerpf(lift,heave*(1.-.74*glide),flight_fraction)
 	beast.rotation = Vector3(_pitch, 0., _bank)
 	beast.position.y = lift
 	if game.profile.mount>=5:
 		var legend:=beast.get_node_or_null("Joint0/Joint1/Legend")
-		if legend and legend.has_method("motion"):legend.call("motion",pace,flight_fraction,_bank,_stroke)
+		if legend and legend.has_method("motion"):
+			legend.glide=glide
+			legend.call("motion",pace,flight_fraction,_bank,_stroke)
 	if game.profile.mount in [2,3]:
 		var current:=Vector2(pace,-_bank/gait.bank)
 		var torso:=beast.get_node("Joint0/Joint1")
@@ -258,10 +275,13 @@ func _pose(game, species: int, gait: Dictionary, yaw_rate: float, acceleration: 
 			var ground:=Vector3(-.074*pace,side*(.48-.142*pace),-side*lift_angle)
 			var beat:=.34*sin(_stroke)+.057*sin(2.*_stroke+.48)
 			var spread:=Vector3(-.095*pace+.064*cos(_stroke),side*(.125+.052*cos(_stroke)),side*(beat-.09)-.48*_bank)
-			wrist.rotation=ground.lerp(spread,flight_fraction)
+			var sweep:=Vector3(-.12,side*.44,side*-.03-.39*_bank)
+			wrist.rotation=ground.lerp(spread.lerp(sweep,glide),flight_fraction)
 	# Only the visual children tilt. Keep the rider anchored to the saddle
 	# while the camera follows the smooth navigation pivot above the ground.
 	var lean_basis:=beast.basis.orthonormalized()
 	rider.position = beast.position+lean_basis*_seat
-	rider.basis = lean_basis * Basis.from_euler(Vector3(.065 * pace, 0., _bank * .2))
+	rider.basis = lean_basis * Basis.from_euler(Vector3(.065 * pace+.084*glide, 0., _bank * .2))
 	rider.get_node("RiderPose").motion(pace,_bank)
+	var wake:=beast.get_node_or_null("Spindrift")
+	if wake:wake.sail(pace,flight_fraction,glide,_stroke,dt)

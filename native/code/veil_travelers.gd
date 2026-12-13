@@ -196,6 +196,7 @@ func _arrive(game,v:Dictionary) -> void:
 	actor.available=true
 	actor.veil_guest=true
 	actor.look=v.look
+	preload("res://code/harbor_pipe.gd").fit(game,actor.figure,v.look)
 	actor.node.name="Visitor_"+v.tag
 	actor.goal=path[1]
 	game.face(actor.node,path[1]-path[0])

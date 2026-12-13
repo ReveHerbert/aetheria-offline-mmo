@@ -503,12 +503,13 @@ func _draw():
 		var tint:=smoothstep(0.,1.,_practice)
 		draw_set_transform(Vector2(0,roundf(-7.*(1.-tint))))
 		Enamel.wash(self,Rect2(16,65,338,169))
-		var title:String=hero_name+"    ·    "+game.schools.title(school_id)
+		var oath:int=game.orders.active(game.profile)
+		var title:String=hero_name+"    ·    "+(game.orders.rows[oath].name if oath>=0 else game.schools.title(school_id))
 		var room:=minf(387.,size.x*.5-194.)
 		var px:=16
 		while px>12 and body.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>room:px-=1
 		inscription(body,Vector2(25.,88.),room,title,px,PAPER)
-		inscription(body,Vector2(25.,108.),room,"Level 80    ·    %d seasonal XP"%displayed_xp+("" if _pad_hint else "    ·    %s   Schools"%game.key_label(KEY_T)),15,HIGHLIGHT)
+		inscription(body,Vector2(25.,108.),room,"Level 80    ·    %d seasonal XP"%displayed_xp+("" if _pad_hint else "    ·    %s Schools   %s Orders"%[game.key_label(KEY_T),game.key_label(KEY_U)]),15,HIGHLIGHT)
 		var line:=128. if game.gates.timeless() else 182.
 		var move:=_flight_hint if not _flight_hint.is_empty() else FLIGHT_KEYS if _recharge<0 else _dash+"  ·  Dash" if _recharge==0 else "%s  ·  Jump    /    Dash in %.1f s"%[_dash,_recharge*.1]
 		inscription(body,Vector2(25,line),287.,move,15,PAPER)

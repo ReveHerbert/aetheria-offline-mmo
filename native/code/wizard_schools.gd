@@ -246,7 +246,7 @@ func patient(preferred:=-2) -> int:
 
 func personal_healing(points:float)->float:
 	var restorative:bool=game.profile.school==HEALER or aspect_for(game.profile.school) in [1,2,REAPER]
-	return points*Balance.RESTORE*Balance.HEALING_POWER*(game.season.mending() if restorative else 1.)
+	return points*Balance.RESTORE*Balance.HEALING_POWER*(2. if game.profile.school==HEALER else 1.)*(game.season.mending() if restorative else 1.)
 
 func restore(id:int, points:float, flash:=true, personal:=true) -> float:
 	if not game.mending.wounded(game,id):return 0.
@@ -263,7 +263,7 @@ func restore(id:int, points:float, flash:=true, personal:=true) -> float:
 	# Cap against the missing health before converting to the original
 	# charge units. A tiny wound still gives credit for the full wound.
 	if personal and amount>0.:game.meter.restored+=amount
-	if _count_credit:_restore_credit+=minf(amount,points/Balance.HEALING_POWER)
+	if _count_credit:_restore_credit+=minf(amount,points/(Balance.HEALING_POWER*2.))
 	if flash:game.magic.mend_land(game.mending.recipient(game,id))
 	return amount
 

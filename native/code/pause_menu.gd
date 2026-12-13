@@ -198,7 +198,7 @@ func location_banner() -> void:
 	words.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	words.offset_left = 101.
 	words.offset_right = -20.
-	words.add_child(hud.label("Game Paused     /     Stillwater   7.0.23",16,false,SILVER))
+	words.add_child(hud.label("Game Paused     /     Stillwater   7.0.24",16,false,SILVER))
 	words.add_child(hud.label(title,32,true,IVORY))
 	words.add_child(hud.label(detail,17,false,PEWTER))
 	if not game.town and game.endless.active:
@@ -388,7 +388,7 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 	_keys=grid
 	var controls := [["","Move"],["RMB","Interact" if game.town else "Auto-attack"]]
 	if game.town:
-		controls.append_array([[game.key_label(KEY_J),"Instances"],[game.key_label(KEY_T),"Change school"],
+		controls.append_array([[game.key_label(KEY_J),"Instances"],[game.key_label(KEY_T),"Change school"],[game.key_label(KEY_U),"Class orders"],[game.key_label(KEY_N),"Beacons 5v5"],
 			[game.key_label(KEY_Q),"Quick dungeon",KEY_Q],[game.key_label(KEY_E),"Quick raid",KEY_E],
 			[game.key_label(KEY_K),"Arena 2v2"],["Shift+"+game.key_label(KEY_K),"Arena 3v3"],
 			[game.key_label(KEY_O),"Arena lobby"],["Shift+"+game.key_label(KEY_O),"Arena 2v2v2"],
@@ -403,7 +403,7 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 	else:
 		controls.append_array([["Space","Dash"],["On cooldown","Space to jump"]])
 	if game.town:
-		controls.append_array([[game.key_label(KEY_X),"Smoke Churchwarden"],[game.key_label(KEY_B),"Stables"]])
+		controls.append_array([[game.key_label(KEY_X),"Moonleaf cannabis"],[game.key_label(KEY_B),"Stables"]])
 	for pair in controls:
 		var key:Label=hud.label(pair[0],15,false,SILVER)
 		if pair[1]=="Move":travel_keys=key

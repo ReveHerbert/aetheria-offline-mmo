@@ -16,7 +16,7 @@ static var smoking_pipe: ArrayMesh
 static var traveling_pipe: ArrayMesh
 
 static func fit(figure: Node3D, look: int, studio := false) -> void:
-	var stowed := look not in PIPE_SMOKERS
+	var stowed := not studio or look not in PIPE_SMOKERS
 	var joint := figure.get_node_or_null(BELT if stowed else HEAD) as Node3D
 	if joint == null or joint.has_node("Churchwarden"):
 		return

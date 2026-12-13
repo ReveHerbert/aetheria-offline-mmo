@@ -1,12 +1,34 @@
-STILLWATER 7.0.23    /    LEVIATHAN RISING
+STILLWATER 7.0.24    /    LEVIATHAN RISING
 
-Close other versions before you start Stillwater-7.0.23.exe. Keep all the
+Close other versions before you start Stillwater-7.0.24.exe. Keep all the
 files in this folder together. This edition continues your Moonwake save.
 Running an older version on that profile can overwrite newer settings.
 
 LEVIATHAN RISING
 
-THE LITANIES
+THE TIDE GARDEN   /   7.0.24
+
+Watch the edge of the ferns, thorns, ice and pools. The damage check
+uses the same outline. Choir flowers can overlap. The Bell has a
+safe center as long as no other attack reaches it.
+
+U in town opens the five houses. Choose one of 65 orders and take the
+oath to set your school, specialization and critical chance. Cast the
+pair within four seconds. Ember Rector uses 2 then 4 for Ashen Phoenix.
+The extra power costs 8 mana in expeditions, with a 7 second recovery.
+Practice in town is free. Changing discipline suspends your order.
+Use Leave order to remove it. Healer spells restore twice as much
+health up to the target's missing health. Critical hits deal double damage.
+
+N in town or Beacons in the arena lobby starts a local 5v5 battle
+with the other wizards. Stand near the fire to capture it. Even sides
+stop the income. Score 95 or lead at 90 seconds to win. Return in
+6 seconds. No rating change.
+
+On foot in the capital, X puts away or brings out the pipe. In the
+air, build speed and dive or bank to leave a wake.
+
+THE LITANIES   /   7.0.23
 
 At the college, press T and choose Astralist with 0. Call down a comet
 with 3 and a supernova with 5. Try Storm's Skyfall and Fire's Blue Sun
@@ -15,7 +37,7 @@ then F3. Cast 4 for Golden Vault. When your allies need healing, cast
 5 to unfurl the wings of Ascension.
 
 The new effects follow your casts at the college, in expeditions and
-in arenas. Controls, damage, healing and timing are unchanged.
+in arenas. The casting controls remain the same.
 
 THE BLACK MOON
 

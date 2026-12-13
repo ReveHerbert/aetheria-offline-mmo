@@ -8,7 +8,22 @@ const Triad = preload("res://code/arena_triad.gd")
 const Isle = preload("res://code/arena_isle.gd")
 var _isle:Isle
 const Ladder = preload("res://code/arena_ladder.gd")
+var crown=preload("res://code/watch_crown.gd").new()
 var receipt:Dictionary={}
+
+func battleground()->void:
+	if state!="lobby" and (state!="" or not game.town):return
+	var next:=_next_map
+	_next_map=0
+	map_id=0
+	PILLARS=Courts.LAYOUTS[0]
+	ROCK=Courts.RADII[0]
+	open()
+	_next_map=next
+	set_format(5)
+	crown.active=true
+	VITALITY=Balance.DUELIST*1.75
+	start()
 var map_id := 0
 var _next_map := 0
 var PILLARS: Array = Courts.LAYOUTS[0]
@@ -81,6 +96,8 @@ func map_name() -> String:
 	return Courts.NAMES[map_id]
 
 func open():
+	crown.active=false
+	set_format(format_id())
 	if not game.town and state=="":return
 	# Only a new entry from the hub advances the rotation. Revisiting
 	# the lobby and replaying a round keep the same sight lines.
@@ -122,6 +139,8 @@ func open():
 	view.queue_redraw()
 
 func leave():
+	crown.active=false
+	set_format(format_id())
 	_isle=null
 	heal_target=-1
 	release_keys()
@@ -169,6 +188,7 @@ func start():
 	game.schools.echo_until=0.
 	# Rematches keep the same island, lighting and dressed actors.
 	# Each receives a new combat record so nothing from a previous round leaks.
+	game.orders.reset()
 	var rematch:=state=="result"
 	var pool:=units.duplicate() if rematch else []
 	units.clear()
@@ -220,6 +240,7 @@ func start():
 		Schools.Regalia.dress(u.node,school)
 		game.face(u.node,HEADINGS[team] if team_count==3 else Vector3.LEFT*side)
 		game.animate(u.figure,"idle")
+	if crown.active:crown.begin(self)
 	game.meter.begin(true)
 	# The allied group always starts on the west side. Keep a rematch
 	# independent of any camera changes while spectating.
@@ -419,6 +440,9 @@ func handle(event:InputEvent) -> bool:
 			if down and key==KEY_TAB:
 				var step:=-1 if event.shift_pressed else 1
 				set_format(FORMATS[posmod(FORMATS.find(format_id())+step,FORMATS.size())])
+			if (down and key==KEY_N) or click=="beacons":
+				battleground()
+				return true
 			if click in ["mode2","mode3","mode5","mode222"]:set_format(click.trim_prefix("mode").to_int())
 			if (down and key in [KEY_ENTER,KEY_KP_ENTER]) or click=="start":start()
 		return true
@@ -643,6 +667,7 @@ func _lowest(id:int) -> int:
 	return result
 
 func recovery_scale() -> float:
+	if crown.active:return .63
 	# After six seconds of single combat, gradually reduce both teams'
 	# incoming recovery. Switching schools cannot restart this clock.
 	var ordinary:=lerpf(1.,.1,smoothstep(24.,60.,ROUND-time_left))
@@ -650,6 +675,7 @@ func recovery_scale() -> float:
 
 func _heal(u:Dictionary,ally:Dictionary,amount:float):
 	if ally.hp<=0.:return
+	if u.school==Schools.HEALER:amount*=2.
 	if u.get("healing_path",0)==2 and not is_same(u,units[0]) and ally.hp<ally.max_hp*.5:amount*=4./3.
 	var actual:=minf(VITALITY-ally.hp,amount*Balance.RESTORE*recovery_scale())
 	ally.hp+=actual
@@ -657,13 +683,14 @@ func _heal(u:Dictionary,ally:Dictionary,amount:float):
 
 func _hurt(u:Dictionary,foe:Dictionary,power:float):
 	if foe.immune>0. or foe.hp<=0.:return
-	power*=Balance.DAMAGE*1.35
+	var crit:bool=power>0. and (game.orders.crit(game.profile) if is_same(u,units[0]) else game.orders.rolls.randf()<.1)
+	power*=Balance.DAMAGE*1.35*(2. if crit else 1.)
 	var absorbed:=minf(power,foe.shield)
 	foe.shield-=absorbed
 	var actual:=minf(foe.hp,power-absorbed)
 	foe.hp-=actual
 	u.damage+=actual
-	if u.team==0:game.meter.record(units.find(u),foe,actual)
+	if u.team==0:game.meter.record(units.find(u),foe,actual,crit)
 	if foe.hp<=0.:
 		if heal_target>=0 and (is_same(foe,units[heal_target]) or is_same(foe,units[0])):heal_target=-1
 		u.kills+=1
@@ -840,6 +867,7 @@ func _cast(i:int,slot:int,j:int) -> bool:
 		if slot==1 and kind==0:a.seed_owner=i
 		_hurt(u,a,power)
 	if souls>0:_heal(u,u,minf(4.,souls)*12.)
+	if i==0:game.orders.cast(game,slot,units[j] if j>=0 and units[j].team!=u.team else units[target] if _enemy(i,target) else {},true)
 	return true
 
 func _rescue_lane(id:int,reachable:=-1) -> int:
@@ -989,6 +1017,7 @@ func _advance(i:int,dt:float):
 			_hurt(units[u.seed_owner],u,4.)
 			if u.hp<=0.:return
 	var dir:=_manual() if i==0 else _bot(i,dt)
+	if crown.active and i>0:dir=crown.steer(self,i,dir)
 	if u.stun>0. or u.rooted>0.:dir=Vector3.ZERO
 	var previous:Vector3=u.node.position
 	if dir.length()>.02:
@@ -1000,6 +1029,15 @@ func _advance(i:int,dt:float):
 
 func _resolve(dt:float):
 	if state!="battle":return
+	if crown.active:
+		if not crown.advance(self,dt):return
+		state="result"
+		winner=-1 if crown.points[0]==crown.points[1] else 0 if crown.points[0]>crown.points[1] else 1
+		game.season.award(game.season.VICTORY_XP if winner==0 else game.season.FINISH_XP)
+		game.leap.reset()
+		release_keys()
+		game.sound("chime",true)
+		return
 	var lives:=[0,0,0]
 	var life:=[0.,0.,0.]
 	var survivors:=0

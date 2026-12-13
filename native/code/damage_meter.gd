@@ -66,7 +66,7 @@ func rank_party()->void:
 		rows.sort_custom(_more)
 		_dirty=false
 
-func record(index:int,target:Dictionary,amount:float)->void:
+func record(index:int,target:Dictionary,amount:float,crit:=false)->void:
 	if index<0 or index>=actors.size() or amount<=0.:return
 	actors[index].damage+=amount
 	_dirty=true
@@ -74,9 +74,10 @@ func record(index:int,target:Dictionary,amount:float)->void:
 	var height:=clampf(float(target.get("plate_height",2.05))*.71,1.,3.55)
 	var point:Vector3=target.node.global_position+Vector3.UP*height
 	_serial+=1
-	var strong:=amount>=950.
+	var strong:=crit or amount>=950.
 	var text:="%.1f"%amount if amount<1. else str(roundi(amount))
-	var px:=31 if strong else 23
+	if crit:text+="!"
+	var px:=35 if crit else 31 if strong else 23
 	var w:=_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1.,px).x
 	if bursts.size()>=LIMIT:bursts.pop_front()
 	bursts.append({"text":text,"width":w,"point":point,"size":px,"start":elapsed,"strong":strong,"side":1. if _serial%2 else -1.,"lane":0})

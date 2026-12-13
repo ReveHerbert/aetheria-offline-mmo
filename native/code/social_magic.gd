@@ -68,6 +68,7 @@ func cast(game, slot:int,from_belt:=false) -> void:
 	ready[slot]=game.clock+period(school,slot)
 	var aspect:int=game.schools.aspect_for(school)
 	game.spell_voice(school,slot,aspect,game.profile.healing_path)
+	game.orders.cast(game,slot,{})
 	if school!=Schools.ARCANE or aspect:
 		game.magic.Litany.cast(game.magic,school,slot,aspect,game.profile.healing_path,hand,target,game.player.global_basis.z)
 	if aspect:

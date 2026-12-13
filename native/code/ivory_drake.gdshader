@@ -130,6 +130,8 @@ void fragment() {
 	float frost=smoothstep(.021,.235,strata.r+strata.g*.3);
 	vec3 ghost=mix(vec3(.027,.27,.68),vec3(.091,.48,.51),eddy);
 	float sharpen=pow(grazing,3.)*(.25+.43*height);
+	float sheen=.31+.69*max(.0,dot(mat3(INV_VIEW_MATRIX)*NORMAL,vec3(-.57,.79,.22)));
+	EMISSION+=vec3(.21,.41,.42)*(.039+.096*frost+.115*grazing)*sheen;
 	EMISSION+=ghost*(.34+frost)*(.44*sharpen+.56*tide+.31*throat)*smoothstep(.089,.24,COLOR.g);
 	ALBEDO = OUTPUT_IS_SRGB ? pow(max(color,vec3(0.)),vec3(1./2.2)) : color;
 }

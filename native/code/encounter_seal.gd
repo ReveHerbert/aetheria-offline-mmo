@@ -4,8 +4,10 @@ const Surface = preload("res://code/encounter_seal.gdshader")
 const MOTIFS := {"undertow":0., "claw":1., "starburst":2., "shards":3., "choir":4., "bell":5.}
 static var plane: PlaneMesh
 var span: float
+var bed: MeshInstance3D
 var marks: Array[MeshInstance3D] = []
 var gap_guides: MeshInstance3D
+var receding:=false
 var occupied := false
 var neighbors := PackedVector2Array()
 
@@ -15,6 +17,8 @@ func setup(at: Vector3, aim: Vector3, kind: String, radius: float, duration: flo
 	if plane == null:
 		var surface := ShaderMaterial.new()
 		surface.shader = Surface
+		surface.set_shader_parameter("profile_map",preload("res://code/salt_shore.gd").texture())
+		surface.set_shader_parameter("wild",preload("res://art/tidegarden.png"))
 		plane = PlaneMesh.new()
 		plane.size = Vector2(2., 2.)
 		plane.material = surface
@@ -31,6 +35,9 @@ func setup(at: Vector3, aim: Vector3, kind: String, radius: float, duration: flo
 	else:
 		# Extend the surface past the hit radius to antialias the outer rim.
 		add_mark(0., Vector2.ONE*radius*1.03, MOTIFS[kind], Vector3.ZERO)
+		marks[0].set_instance_shader_parameter("source_position",Vector2(at.x,at.z))
+		bed=preload("res://code/salt_garden.gd").raise_bed(int(MOTIFS[kind]),radius,at)
+		add_child(bed)
 	set_cast(span)
 
 # One Choir places up to five disks. Only disks in this cast share a
@@ -64,6 +71,7 @@ func add_mark(shape: float, extent: Vector2, motif: float, offset: Vector3) -> M
 
 func set_cast(seconds_left: float, inside := false) -> void:
 	var closure := clampf(1.-seconds_left/span, 0., 1.)
+	if bed:bed.set_instance_shader_parameter("bud",closure)
 	for mark in marks:
 		mark.set_instance_shader_parameter("closure", closure)
 		if occupied!=inside:
@@ -71,3 +79,9 @@ func set_cast(seconds_left: float, inside := false) -> void:
 	occupied=inside
 	if gap_guides != null:
 		gap_guides.visible = seconds_left > 0.
+
+func retreat(remaining:float)->void:
+	if not receding:return
+	var progress:=clampf(1.-remaining/.27,0.,1.)
+	for mark in marks:mark.set_instance_shader_parameter("fall",progress)
+	if bed:bed.set_instance_shader_parameter("bud",1.-progress)

@@ -27,6 +27,7 @@ func _init(magic, centers: Array, reach: float, duration: float) -> void:
 	upload.resize(LIMIT)
 	var water := ShaderMaterial.new()
 	water.shader = Surface
+	water.set_shader_parameter("garden",preload("res://art/tidegarden.png"))
 	water.set_shader_parameter("sites", upload)
 	water.set_shader_parameter("site_count", points.size())
 	water.set_shader_parameter("reach", reach)

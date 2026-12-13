@@ -288,6 +288,13 @@ func open(which:String):
 	for side in ["top","left","bottom","right"]:margin.add_theme_constant_override("margin_"+side,17)
 	var content=VBoxContainer.new();content.add_theme_constant_override("separation",8);margin.add_child(content)
 	match which:
+		"orders":
+			modal.offset_left=-470.
+			modal.offset_right=470.
+			modal.offset_top=-337.
+			modal.offset_bottom=337.
+			preload("res://code/salt_codex.gd").new().build(self,content)
+			return
 		"portals","time_guide","library","orrery":
 			preload("res://code/college_codex.gd").build(self,content,which)
 			return
