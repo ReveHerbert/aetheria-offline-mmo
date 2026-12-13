@@ -310,10 +310,26 @@ func head(u:Match.Unit)->float:
 func enemy(at:Vector2)->int:
 	var closest:=-1
 	var best:=INF
+	var layer:=-1
+	var scale_mark:=1.
+	if wide:
+		var pixels:=get_viewport().get_visible_rect().size
+		scale_mark=maxf(.001,minf(pixels.x/1440.,pixels.y/810.))
 	for u in board.units:
 		if u.team==0 or u.hp<=0.:continue
 		if not wide and camera.is_position_behind(Vector3(u.p.x,head(u),u.p.y)):continue
 		var a:=project(u.p)
+		if wide:
+			if u.chart_layer()<layer:continue
+			var offset:=(at-a).abs()
+			var radius:=u.chart_size(true)*scale_mark
+			var covered:=offset.x+offset.y<=radius if u.structure else offset.length_squared()<=radius*radius
+			if covered:
+				closest=u.id
+				layer=u.chart_layer()
+			# Outside a symbol, keep the same forgiving hit area for
+			# small targets. It must never steal a visible marker.
+			if layer>=0:continue
 		var b:=project(u.p,head(u))
 		var hit:=Geometry2D.get_closest_point_to_segment(at,a,b)
 		var d:=at.distance_to(hit)

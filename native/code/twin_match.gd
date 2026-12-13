@@ -67,6 +67,15 @@ class Unit:
 	var hit:=0.
 	var engaged:=false
 
+	# The survey paints each layer in spawn order. Share these logical
+	# dimensions with picking so the outside points of a diamond work too.
+	func chart_layer()->int:
+		return 2 if captain else 1 if structure else 0
+
+	func chart_size(large:bool)->float:
+		if structure:return (7. if kind=="core" else 4.4)*(1.36 if large else 1.)
+		return (3.5 if captain else 1.65)*(1.48 if large else 1.)
+
 var units:Array[Unit]=[]
 var index:Dictionary={}
 var cores:Array[Unit]=[]

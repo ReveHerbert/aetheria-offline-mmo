@@ -29,6 +29,57 @@ func press(k):
 	action.pressed=false
 	t._input(action)
 
+func attack(point:Vector2):
+	var button:=InputEventMouseButton.new()
+	button.position=point*m.ratio
+	button.pressed=true
+	button.button_index=MOUSE_BUTTON_RIGHT
+	t._input(button)
+
+# In tactical view, buttons and the visible topmost symbol should win,
+# even if a different body is directly below the pointer in the world.
+func overlap(dims:Vector2i):
+	var captain=b.units.filter(func(u):return u.team==1 and u.captain)[0]
+	var minion=b.units.filter(func(u):return u.team==1 and u.kind=="guard")[0]
+	var post=b.fort(1,0)
+	var old_captain:Vector2=captain.p
+	var old_guard:Vector2=minion.p
+	var at:Vector2=m.pos(post.p)
+	captain.p=o.ground((at+Vector2.RIGHT*3.)*m.ratio)
+	minion.p=o.ground((at+Vector2.DOWN*3.)*m.ratio)
+	for shift in [Vector2.ZERO,Vector2.RIGHT*7.,Vector2(1.,3.)]:
+		b.clear_orders()
+		attack(at+shift)
+		expect(b.selected==captain.id and b.automatic,"top captain "+str(dims))
+	# Clicking the exposed half of a diamond must still pick the tower.
+	b.clear_orders()
+	attack(at-Vector2.RIGHT*5.7)
+	expect(b.selected==post.id,"visible tower "+str(dims))
+	attack(m.mapbox.get_center())
+	expect(b.selected==post.id,"map frame consumes right click")
+	captain.p=old_captain
+	minion.p=old_guard
+	# All Amber captains spawn on top of the core. Test their actual
+	# stacking order, then let the wave clear the core for the seal check.
+	var last_mage=b.units.filter(func(u):return u.team==1 and u.captain)[-1]
+	attack(m.pos(last_mage.p))
+	expect(b.selected==last_mage.id,"last painted captain")
+	var positions:={}
+	for u in b.units:
+		if u.team==1 and not u.structure:
+			positions[u.id]=u.p
+			u.p.x-=80.
+	for goal in [post,b.cores[1]]:
+		var margin:=8.8 if goal==b.cores[1] else 5.7
+		for offset in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+			var cursor:Vector2=m.pos(goal.p)+offset*margin
+			expect(o.enemy(cursor*m.ratio)==goal.id,"painted diamond "+str(dims))
+			b.clear_orders()
+			attack(cursor)
+			expect((b.selected==goal.id if goal==post else b.selected==-1),"tower or sealed lighthouse")
+	for id in positions:b.unit(id).p=positions[id]
+	b.clear_orders()
+
 func survey(dims:Vector2i,diagonal:bool):
 	t.screen.size=dims
 	m.size=dims
@@ -40,6 +91,7 @@ func survey(dims:Vector2i,diagonal:bool):
 	await process_frame
 	await process_frame
 	expect(t.page=="battle" and t.using_pad and o.wide,"survey by controller")
+	overlap(dims)
 	expect(not m.mapbox.intersects(m.zones["skill0"]) and m.canvas.y>=809.99,"clear chart")
 	var rect:=Rect2(Vector2.ZERO,Vector2(dims))
 	for xy in [Vector2(111,95),Vector2(111,-95),Vector2(-111,95),Vector2(-111,-95),Vector2(23,16),Vector2.ZERO]:

@@ -292,14 +292,14 @@ func _marker(u:Match.Unit,p:Vector2,large:bool,focus:bool)->void:
 	var tone:=FOAM if u.team==0 else AMBER
 	if focus:draw_arc(p,10. if large else 6.7,0.,TAU,28,GOLD,1.6,true)
 	if u.structure:
-		var edge:float=(7. if u.kind=="core" else 4.4)*(1.36 if large else 1.)
+		var edge:=u.chart_size(large)
 		diamond(p,edge+1.7,BLACK)
 		diamond(p,edge,tone)
 		if u.hp<=0.:diamond(p,edge-.5,INK)
 		elif host.board.locked(u):diamond(p,edge*.49,BLACK)
 		if large and u.hp>0.:bar(Rect2(p.x-12,p.y-edge-6,24.,2.8),u.hp/u.cap,tone)
 	else:
-		var r:float=(3.5 if u.captain else 1.65)*(1.48 if large else 1.)
+		var r:=u.chart_size(large)
 		draw_circle(p,r+1.,BLACK,true,-1.,true)
 		draw_circle(p,r,tone,true,-1.,true)
 
@@ -310,7 +310,7 @@ func _survey(b:Match,hover:int)->void:
 	for pass_id in 3:
 		for u in b.units:
 			if u==b.player or (u.hp<=0. and not u.structure):continue
-			if (2 if u.captain else 1 if u.structure else 0)!=pass_id:continue
+			if u.chart_layer()!=pass_id:continue
 			var pt:=pos(u.p)
 			_marker(u,pt,true,u.id==b.selected or u.id==hover)
 	if b.player.hp>0.:_locator(pos(b.player.p),true)
@@ -395,7 +395,7 @@ func _map(b:Match)->void:
 	for pass_id in 3:
 		for u in b.units:
 			if u==b.player or (u.hp<=0. and not u.structure):continue
-			if (2 if u.captain else 1 if u.structure else 0)!=pass_id:continue
+			if u.chart_layer()!=pass_id:continue
 			_marker(u,mid+u.p*scale_map,false,u.id==b.selected)
 	if b.player.hp>0.:_locator(mid+b.player.p*scale_map,false)
 	draw_rect(mapbox.grow(1.),Color(GOLD,.66),false,1.,true)
