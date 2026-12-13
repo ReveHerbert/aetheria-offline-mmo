@@ -898,6 +898,11 @@ func _cue_text(player:Dictionary,patient:String,labels:Array,controller:bool)->S
 	if player.stun>0.:return "Stunned"
 	if player.rooted>0.:
 		return "Rooted   ·   %s to break free"%labels[5] if arena.dash_cd<=0. else "Rooted"
+	if player.get("nacrewing",false):
+		var active:Dictionary=arena.game.nacre_spells.readout()
+		if not active.is_empty():
+			var caption:=_fit_name(active.label,358.,17)
+			return "%s   ·   %.1f s"%[caption,maxf(.1,ceilf(active.left*10.)/10.)]
 	var heals:bool=player.school==Schools.HEALER
 	if heals and arena.heal_target>=0 and arena.heal_target<arena.size_mode:
 		var ally:Dictionary=arena.units[arena.heal_target]

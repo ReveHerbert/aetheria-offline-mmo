@@ -930,10 +930,14 @@ func _grove_watch(owner:Dictionary,key:String,dt:float)->void:
 			_hurt(owner,rival,7.)
 	if tree.age>=duration:owner.erase(key)
 
+func _held(u:Dictionary) -> bool:
+	# Winter Reliquary releases its ally when the shell ends. Self-casts allow movement.
+	return u.stun>0. or (u.team==0 and not is_same(u,units[0]) and game.nacre_spells.protected_ally(u))
+
 func _cast(i:int,slot:int,j:int) -> bool:
 	if i==0 and game.profile.nacrewing:return game.nacre_spells.pvp(self,slot,j)
 	var u:=units[i]
-	if u.hp<=0. or u.cd[slot]>0. or u.stun>0. or (u.cast>.21 and slot==1):return false
+	if u.hp<=0. or u.cd[slot]>0. or _held(u) or (u.cast>.21 and slot==1):return false
 	var kind:int=u.school
 	var aspect:int=u.get("aspect",0)
 	var origin:Vector3=u.node.position
@@ -1093,6 +1097,8 @@ func _bot(id:int,dt:float) -> Vector3:
 	var u:=units[id]
 	u.rethink-=dt
 	u.pause-=dt
+	# Don't let a failed cast inside the ice add another retry delay.
+	if u.team==0 and game.nacre_spells.protected_ally(u):return Vector3.ZERO
 	# Reacquire on this wizard's own cast window if sight was broken
 	# between regular decisions. Healing still chooses its own patient.
 	if u.rethink>0. and u.pause<=0. and u.stun<=0. and _enemy(id,u.choice):
@@ -1185,7 +1191,7 @@ func _bot_stride(u:Dictionary,step:Vector3,dt:float):
 	# At the edge of spell range, the next step can alternate between
 	# approaching and sidestepping. Face the actual travel over a short
 	# interval while keeping movement, spell aim and player input immediate.
-	if u.cast>0. or u.stun>0. or u.rooted>0.:
+	if u.cast>0. or _held(u) or u.rooted>0.:
 		u.stride=Vector3.ZERO
 		u.walking=false
 		u.step_hold=0.
@@ -1222,7 +1228,7 @@ func _advance(i:int,dt:float):
 			if u.hp<=0.:return
 	var dir:=_manual() if i==0 else _bot(i,dt)
 	if crown.active and i>0:dir=crown.steer(self,i,dir)
-	if u.stun>0. or u.rooted>0.:dir=Vector3.ZERO
+	if _held(u) or u.rooted>0.:dir=Vector3.ZERO
 	var previous:Vector3=u.node.position
 	if dir.length()>.02:
 		var speed:=4.85 if i==0 else BOT_SPEED

@@ -76,7 +76,7 @@ const ASPECTS:=[
 
 const NACRE:=[
 	"Breathe ice in a fan. Graze two more rivals.",
-	"Fly 22% faster. Briefly root a foe 4 times.",
+	"Fly 22% faster. Root now and on four hits.",
 	"On impact, shard into up to four nearby foes.",
 	"Encage the weakest ally for 2 s and heal them.",
 	"Bind a foe. Up to three teammates turn on it.",
