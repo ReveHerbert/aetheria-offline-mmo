@@ -87,15 +87,24 @@ func setup(owner_hud) -> void:
 	_controller_chart(bindings)
 	actions.append(tonic.bind_button)
 	actions.append(tonic.reset)
-	for i in actions.size():
-		var before := actions[i].get_path_to(actions[posmod(i-1,actions.size())])
-		var after := actions[i].get_path_to(actions[(i+1)%actions.size()])
+	tonic.visibility_changed.connect(_link_actions)
+	tonic.reset.visibility_changed.connect(_link_actions)
+	_link_actions()
+	actions[0].grab_focus()
+	_refresh_style()
+
+func _link_actions() -> void:
+	if not is_visible_in_tree():return
+	# The mouse controls come last. Skip hidden actions in both directions.
+	var count:=actions.size()-2
+	if _tonic.visible:count+=1+int(_tonic.reset.visible)
+	for i in count:
+		var before := actions[i].get_path_to(actions[posmod(i-1,count)])
+		var after := actions[i].get_path_to(actions[(i+1)%count])
 		actions[i].focus_neighbor_top = before
 		actions[i].focus_previous = before
 		actions[i].focus_neighbor_bottom = after
 		actions[i].focus_next = after
-	actions[0].grab_focus()
-	_refresh_style()
 
 func _show_view()->void:
 	var shoulder:bool=game.world.mmo
@@ -126,7 +135,8 @@ func _wave_save_note() -> String:
 
 func location_banner() -> void:
 	var frame := PanelContainer.new()
-	frame.custom_minimum_size.y = 171
+	# Leave room for the mounted MMO shortcuts without clipping the binding row.
+	frame.custom_minimum_size.y = 119 if game.town else 171
 	var rim: StyleBoxFlat = hud.style(Enamel.NIGHT, Enamel.BRASS)
 	rim.set_content_margin_all(1)
 	frame.add_theme_stylebox_override("panel",rim)
@@ -394,7 +404,7 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 			[game.key_label(KEY_O),"Arena lobby"],["Shift+"+game.key_label(KEY_O),"Arena 2v2v2"],
 			[game.key_label(KEY_Y),"Waves 5"],["Shift+"+game.key_label(KEY_Y),"Waves 20"]])
 	else:
-		controls.append_array([["Tab","Cycle target"],[game.key_label(KEY_T),"Change school"],["6","Mist Step"],[game.key_label(KEY_H),"Crimson Tonic"],
+		controls.append_array([["Tab","Cycle target"],[game.key_label(KEY_T),"Change school"],["6","Mist Step"],
 			["Hold 1","Repeat spell"],["Hold "+game.key_label(KEY_F),"Revive ally"],
 			[game.key_label(KEY_G),"Rally party"],[game.key_label(KEY_V),"Focus fire"]])
 	if game.riding:

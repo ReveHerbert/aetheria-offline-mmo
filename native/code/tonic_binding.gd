@@ -13,6 +13,7 @@ var game
 var bind_button: Button
 var reset: Button
 var listening := false
+var _shortcut: String
 
 static func sanitize(value: Variant) -> int:
 	return value if value is int and BUTTONS.has(value) else DEFAULT
@@ -26,7 +27,8 @@ func setup(hud) -> void:
 	game=hud.game
 	name="TonicBinding"
 	add_theme_constant_override("separation",8)
-	var label: Label=hud.label("Healing tonic",16,false,Color("#c1b292"))
+	_shortcut=game.key_label(KEY_H)
+	var label: Label=hud.label("Crimson Tonic    ·    "+_shortcut,16,false,Color("#c1b292"))
 	label.size_flags_vertical=SIZE_SHRINK_CENTER
 	add_child(label)
 	bind_button=hud.button("",_listen)
@@ -47,16 +49,22 @@ func _listen() -> void:
 	set_process_input(true)
 	bind_button.text="Press middle or a side button"
 	bind_button.tooltip_text="Press Esc or click to cancel."
+	bind_button.accessibility_name=bind_button.text
 	reset.text="Cancel"
 	reset.tooltip_text="Keep your current binding."
+	reset.show()
 
 func _finish() -> void:
 	listening=false
 	set_process_input(false)
 	bind_button.text=BUTTONS.get(game.profile.tonic_button,"Middle or Side 2")
-	bind_button.tooltip_text="Click to bind your healing tonic to a mouse button. H always works."
+	bind_button.tooltip_text="Change the mouse button for Crimson Tonic. %s always works."%_shortcut
+	bind_button.accessibility_name="Crimson Tonic, %s or %s"%[_shortcut,bind_button.text]
 	reset.text="Reset"
 	reset.tooltip_text="Restore both the middle button and Side 2."
+	var custom:bool=game.profile.tonic_button!=DEFAULT
+	if not custom and reset.has_focus():bind_button.grab_focus()
+	reset.visible=custom
 
 func _reset() -> void:
 	if not listening:_save(DEFAULT)

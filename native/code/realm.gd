@@ -1852,6 +1852,7 @@ func hit(enemy,n,personal:=true):
 	if personal:meter.record(0,enemy,before-enemy.hp,crit)
 	if enemy.hp<=0:
 		season.defeated()
+		if endless.active:endless.earned+=season.last_gain
 		hide_score_marks(enemy)
 		if enemy.boss:
 			if enemy.has("summons"):enemy.summons.dismiss(self)

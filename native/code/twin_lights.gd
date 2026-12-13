@@ -253,6 +253,7 @@ func _key(k:int,pressed:bool)->void:
 		elif k>=KEY_1 and k<=KEY_4:choice=k-KEY_1
 		elif k in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:_begin()
 		marks.queue_redraw()
+	elif page=="pause" and k==KEY_BACKSPACE:exit_mode()
 	elif page=="pause" and k in [KEY_ENTER,KEY_KP_ENTER]:_pause()
 	elif page=="result" and k in [KEY_R,KEY_ENTER,KEY_KP_ENTER]:_begin()
 	elif page=="result" and k==KEY_C:_action("change")
@@ -303,4 +304,6 @@ func _input(e:InputEvent)->void:
 		var buttons:={JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_BACK:KEY_ESCAPE,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT}
 		if page=="battle":
 			buttons.merge({JOY_BUTTON_A:KEY_1,JOY_BUTTON_X:KEY_2,JOY_BUTTON_Y:KEY_3,JOY_BUTTON_LEFT_SHOULDER:KEY_4,JOY_BUTTON_RIGHT_SHOULDER:KEY_5,JOY_BUTTON_B:KEY_SPACE,JOY_BUTTON_DPAD_LEFT:KEY_F1,JOY_BUTTON_DPAD_RIGHT:KEY_F2,JOY_BUTTON_DPAD_UP:KEY_TAB,JOY_BUTTON_DPAD_DOWN:KEY_V},true)
+		elif page=="pause":buttons[JOY_BUTTON_BACK]=KEY_BACKSPACE
+		elif page=="result":buttons[JOY_BUTTON_Y]=KEY_C
 		if buttons.has(e.button_index):_key(buttons[e.button_index],e.pressed)

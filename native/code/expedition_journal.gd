@@ -680,7 +680,7 @@ func _update_mode() -> void:
 	var clears := int(_game.profile.clears.get(str(id),0))
 	var category := "GRAND RAID" if _grand else "RAID" if raid else "DUNGEON"
 	if selected_high_tide: category += "   ·   HIGH TIDE"
-	_kind.text = "%s   ·   +%d seasonal XP" % [category,_game.season.expedition_xp(id,selected_high_tide)]
+	_kind.text = "%s   ·   +%d XP on victory   ·   +10 per kill" % [category,_game.season.expedition_xp(id,selected_high_tide)]
 	_tide_hint.text = "Move into the gap as each wave passes." if selected_high_tide else "Add crossing waves to the fight."
 	_tide_toggle.tooltip_text = _tide_hint.text
 	if selected_high_tide:

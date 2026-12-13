@@ -17,13 +17,21 @@ func expect(ok:bool,msg:String):
 		failures.append(msg)
 		print("FAIL ",msg)
 
+func check_receipt(start_xp:int,cleared_xp:int,label:String):
+	# Retired waves are fully paid. Count actual casualties in the unfinished
+	# pack and any overlapping reinforcements, even when the party wipes.
+	var total:=cleared_xp
+	for foe in g.enemies:
+		if foe.hp<=0. and foe.tide_wave>g.endless.cleared:total+=g.season.KILL_XP
+	expect(g.endless.earned==total and g.season.xp==start_xp+total,label)
+
 func _start():
 	g=load("res://realm.tscn").instantiate()
 	root.add_child(g)
 	root.size=Vector2i(1440,810)
 	g.set_physics_process(false)
 	await process_frame
-	expect(g.free_flight and g.routes.size()==21 and g.MOUNTS.size()==33,"catalogue")
+	expect(g.free_flight and g.routes.size()==21 and g.MOUNTS.size()==37,"catalogue")
 	for key in ["WavesFive","WavesTwenty"]:
 		var size:=5 if key=="WavesFive" else 20
 		g.schools.choose(3)
@@ -57,7 +65,7 @@ func _start():
 		t.elite=false
 		var last:=0
 		var xp:int=g.season.xp
-		var earned:=0
+		var cleared_xp:=0
 		var prev:=0.
 		for f in 30*420:
 			if g.run_finished:break
@@ -78,12 +86,12 @@ func _start():
 			var cleared:int=t.cleared
 			g._physics_process(1./30.)
 			if cleared!=t.cleared:
-				earned+=t._xp(t.cleared)
-				expect(earned==t.earned and g.season.xp==xp+earned,"paid once")
+				cleared_xp+=t._xp(t.cleared)+t._roster(t.cleared).length()*g.season.KILL_XP
+				check_receipt(xp,cleared_xp,"kills and wave bonus paid once")
 			if f%240==0:await process_frame
 		expect(last>=3,"elite reached")
 		expect(g.run_finished and g.hp<=0 and g.companions.all(func(a):return a.hp<=0.),"whole party falls")
-		expect(t.earned==earned and g.season.xp==xp+earned,"final XP")
+		check_receipt(xp,cleared_xp,"final XP includes partial wave")
 		expect(g.profile["endless_best20" if size==20 else "endless_best"]==t.cleared,"best")
 		g.city()
 		await process_frame

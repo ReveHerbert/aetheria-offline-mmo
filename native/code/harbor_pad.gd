@@ -201,7 +201,10 @@ func handle(g,event:InputEvent)->bool:
 	if g.hud.page=="finder":
 		var book=g.hud.modal.find_child("ExpeditionJournal",true,false)
 		if book and book.pad_button(button):
-			_held[button]=true
+			# The table pauses town input and handles the matching releases.
+			# Leaving these latched costs the first press back in the journal.
+			if g.has_node("TableMatch"):_held.clear()
+			else:_held[button]=true
 			return true
 		return false
 	if fighting(g):

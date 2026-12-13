@@ -23,11 +23,13 @@ func _start():
 	root.size=Vector2i(1440,810)
 	g.set_physics_process(false)
 	await process_frame
-	expect(g.free_flight and g.routes.size()==21 and g.MOUNTS.size()==33,"catalogue")
+	expect(g.free_flight and g.routes.size()==21 and g.MOUNTS.size()==37,"catalogue")
 	for size in [5,20]:
 		g.endless.start(g,size)
 		var t=g.endless
 		var xp:int=g.season.xp
+		var earned:=0
+		expect(t.earned==0,"fresh run receipt")
 		for i in [1,2,3,4]:
 			expect(t.wave==i and not t.overlap,"next")
 			for f in 500:
@@ -54,11 +56,14 @@ func _start():
 			var hp:float=back.hp
 			for e in g.enemies:
 				if e.tide_wave==i:g.hit(e,1.e7)
+			g.hit(front,1.e7)
+			earned+=t._roster(i).length()*g.season.KILL_XP
+			expect(t.earned==earned and g.season.xp==xp+earned,"kill XP once before wave bonus")
 			t.on_clear(g)
 			t.on_clear(g)
 			expect(is_same(back,g.enemies[0]) and is_same(back,g.selected_enemy) and back.hp==hp,"carry")
-			xp+=t._xp(i)
-			expect(t.cleared==i and g.season.xp==xp and t.rest==0.,"credit")
+			earned+=t._xp(i)
+			expect(t.cleared==i and t.earned==earned and g.season.xp==xp+earned and t.rest==0.,"wave bonus once")
 			await process_frame
 		t.advance(g,10.)
 		t.advance(g,3.)
@@ -66,11 +71,13 @@ func _start():
 		for e in g.enemies:
 			if e.tide_wave==6:g.hit(e,1.e7)
 		t.on_clear(g)
-		expect(t.cleared==4,"hold credit")
+		earned+=t._roster(6).length()*g.season.KILL_XP
+		expect(t.cleared==4 and t.earned==earned and g.season.xp==xp+earned,"incoming kills paid before front clears")
 		for e in g.enemies:
 			if e.hp>0.:g.hit(e,1.e7)
 		for f in 4:t.on_clear(g)
-		expect(t.cleared==6 and g.season.xp==xp+t._xp(5)+t._xp(6),"reverse credit")
+		earned+=t._roster(5).length()*g.season.KILL_XP+t._xp(5)+t._xp(6)
+		expect(t.cleared==6 and t.earned==earned and g.season.xp==xp+earned,"reverse credit")
 		g.city()
 		expect(not t.active and not t.overlap and t.warning==0.,"stop")
 	print("CROSSCURRENT checks=",assertions," failures=",failures)

@@ -277,8 +277,12 @@ func _battle(b:Match)->void:
 	label("%d   /   %d  kills"%[b.takedowns,b.kills[0]],Vector2(233,bottom-175.),18,SILVER)
 	_map(b)
 	var hurt:=b.player.hp/b.player.cap
-	bar(Rect2(c.x-203.,bottom-123.,406.,11.),hurt,FOAM)
-	label("%d / %d"%[ceil(b.player.hp),ceil(b.player.cap)],Vector2(c.x,bottom-111.),17,PAPER)
+	var hp_rect:=Rect2(c.x-203.,bottom-126.,406.,18.)
+	var tint:=Color("2b8a85") if hurt>.32 else Color("ad663e")
+	bar(hp_rect,hurt,tint)
+	draw_rect(hp_rect.grow(1.),Color(GOLD,.7),false,1.)
+	draw_line(hp_rect.position, hp_rect.position+Vector2(hp_rect.size.x*clampf(hurt,0.,1.),0),FOAM,1.)
+	label("%d / %d"%[ceil(b.player.hp),ceil(b.player.cap)],Vector2(c.x,bottom-111.),18,PAPER)
 	var tip:=-1
 	for i in 6:
 		var rect:=Rect2(c.x-204.+i*69,bottom-98.,62.,62.)
@@ -318,5 +322,6 @@ func _curtain(b:Match)->void:
 		label("Season total   %d XP"%host.xp(),c+Vector2(0,25),22,FOAM)
 	button("resume" if paused else "replay",Rect2(c.x-155,c.y+61,310,59),"Resume" if paused else "Play again",true)
 	button("close",Rect2(c.x-155,c.y+139,310,47),"Leave match" if paused else "Return")
-	if not paused:button("change",Rect2(c.x-155,c.y+201,310,47),"Change fighter")
+	if paused:label("Backspace  /  Pad Back     ·     Leave match",c+Vector2(0,225),18,SILVER)
+	else:button("change",Rect2(c.x-155,c.y+201,310,47),"Change fighter  ·  C / Y")
 	if host.save_error:label("Progress could not be saved",c+Vector2(0,285),19,AMBER)
