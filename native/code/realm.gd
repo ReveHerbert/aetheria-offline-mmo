@@ -585,13 +585,26 @@ func owns(which:String,id:int):
 		if (id==1 and int(key) in SeaRoutes.DUNGEONS) or (id==2 and int(key) in SeaRoutes.RAIDS):return true
 	return false
 
-func equip(which,id):
-	if not town:return
-	if which=="wizard":profile.look=id;rebuild_player()
-	elif owns(which,id):
-		if which=="equipment":profile.focus=id
-		elif which=="stable":profile.mount=id;riding=true;rebuild_player()
-	save()
+func equip(which,id)->Error:
+	if not town:return ERR_UNAVAILABLE
+	if which=="wizard":
+		profile.look=id
+		rebuild_player()
+	elif not owns(which,id):return ERR_UNAVAILABLE
+	elif which=="equipment":profile.focus=id
+	elif which=="stable":
+		# Commit the selection before replacing the animated rider. A failed
+		# write leaves even a flying mount, its pose and its altitude intact.
+		var old:int=profile.mount
+		profile.mount=id
+		var err:=save()
+		if err!=OK:
+			profile.mount=old
+			return err
+		riding=true
+		rebuild_player()
+		return OK
+	return save()
 func toggle_rt():
 	if world.set_raytracing(not world.raytracing_requested()):
 		profile.rt=world.raytracing_requested();save()
