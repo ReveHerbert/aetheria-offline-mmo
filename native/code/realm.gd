@@ -336,12 +336,7 @@ func load_profile():
 			if file.has_section_key("wizard",k):profile[k]=file.get_value("wizard",k)
 		var ladder:Variant=file.get_value("wizard","arena_ladder",{})
 		var archived:Variant=file.get_value("wizard","previous_passages",{})
-		# Older builds save the two classic brackets and preserve the archive.
-		if ladder is Dictionary and not ladder.has("222") and archived is Dictionary:
-			ladder["222"]=archived.get("ladder_222",[])
-		if ladder is Dictionary and not ladder.has("5") and archived is Dictionary:
-			ladder["5"]=archived.get("ladder_5",[])
-		profile.arena_ladder=preload("res://code/arena_ladder.gd").clean(ladder)
+		profile.arena_ladder=preload("res://code/arena_ladder.gd").clean(ladder,archived)
 		if not profile.mount_sizes is Dictionary:profile.mount_sizes={}
 		profile.transmog=Transmog.sanitize(profile.transmog)
 		profile.stable_bonds=Registry.sanitize(file.get_value("wizard","stable_bonds",{}))

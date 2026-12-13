@@ -8,17 +8,23 @@ const WIN := 25
 const LOSS := 15
 const MVP := 5
 
-static func clean(raw: Variant) -> Dictionary:
+static func clean(raw: Variant, archive: Variant = null) -> Dictionary:
 	var board := {}
 	for mode in [2,3,5,222]:
 		var key := str(mode)
 		var roster: Variant = raw.get(key,[]) if raw is Dictionary else []
+		# Older clients preserve these two brackets in the passage archive.
+		# Start with the validated backup, then let every valid field of the
+		# main board win, including a zero rating or a lower recent score.
+		var backup: Variant = archive.get("ladder_"+key) if archive is Dictionary and mode in [5,222] else null
+		var sources := [backup,roster]
 		var rows := []
 		for id in (6 if mode==222 else 2*mode):
 			var row := {"rating":START,"wins":0,"losses":0,"draws":0,"peak":START}
-			if roster is Array and id<roster.size() and roster[id] is Dictionary:
-				for field in row.keys():
-					var n: Variant = roster[id].get(field)
+			for source in sources:
+				if not source is Array or id>=source.size() or not source[id] is Dictionary:continue
+				for field in row:
+					var n: Variant = source[id].get(field)
 					if n is int and n>=0 and n<=MAX_SCORE:row[field]=n
 			row.peak=maxi(START,maxi(row.peak,row.rating))
 			rows.append(row)
