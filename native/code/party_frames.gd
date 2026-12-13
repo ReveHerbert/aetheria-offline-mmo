@@ -58,6 +58,7 @@ var _portrait_context:Array=[]
 var _last_pin:=-2
 var _last_blocker:=""
 var has_wound:=false
+var absorbs:Dictionary={}
 var heal_binding:="2"
 var _candidate: Dictionary = {}
 var _sample_party: Array = []
@@ -247,6 +248,7 @@ func update_mend_frames(dirty:int,blocker:String) -> void:
 		if progress >= 0.:
 			var recipient: int = game.mending.target_slot
 			receiving = game.profile.hero_name if recipient == -1 else game.companions[recipient].tag
+		hit.absorb=int(absorbs.get(slot,0))
 		hit.update_mend(title, look, available, health, maximum, strength, game.mending.DURATION,
 			amount, waiting, underway, progress, receiving, is_whiteout_exposed(slot),
 			("Mender" if healing else "Wizard") if slot < 0 else str(ally.get("calling",ally.role)),
@@ -338,6 +340,7 @@ func refresh():
 		var maximum:float=game.armour if self_slot else ally.max_hp
 		var snapshot:=[health,maximum,game.profile.hero_name if self_slot else ally.tag,
 			game.profile.look if self_slot else ally.look,ally.get("role"),ally.get("calling")]
+		if absorbs.has(slot):snapshot.append(absorbs[slot])
 		if slot==1:
 			snapshot.append(roundi(game.mending.remaining*60.))
 		var portrait:=_mend_buttons[index]
@@ -446,7 +449,7 @@ func draw_wizard() -> void:
 	if nameplate!=game.profile.hero_name:nameplate+="…"
 	Vesper.wash(self,Rect2(26.,0.,192.,54.),Color("#080e0cda"),Color("#0d191669"))
 	inscription(heading,Vector2(55,16),158.,nameplate,16,IVORY)
-	draw_health_rail(Rect2(44,21,169,16),health,game.armour,wizard.incoming_amount)
+	draw_health_rail(Rect2(44,21,169,16),health,game.armour,wizard.incoming_amount,wizard.absorb)
 	inscription(body,Vector2(57,34),153.,"%d / %d"%[ceili(health),ceili(game.armour)],15,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
 	Vesper.rail(self,Rect2(44,41,169,11),mana*.01,Vesper.MANA)
 	inscription(body,Vector2(55,52),156.,str(roundi(mana)),14,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
@@ -533,8 +536,9 @@ func draw_raid_header(party: Array) -> void:
 		if patient< -1:
 			inscription(heading,Vector2(x,33),61.,GROUPS[group],13,color,HORIZONTAL_ALIGNMENT_CENTER)
 		else:
-			inscription(heading,Vector2(x+1,33),23.,GROUPS[group],13,color,HORIZONTAL_ALIGNMENT_CENTER)
-			inscription(body,Vector2(x+24,33),33.,"%d%%"%hp,13,ink,HORIZONTAL_ALIGNMENT_RIGHT)
+			# Leave room for VIII at fractional viewport scales. A wound displays at most 99%.
+			inscription(heading,Vector2(x+1,33),29.,GROUPS[group],13,color,HORIZONTAL_ALIGNMENT_CENTER)
+			inscription(body,Vector2(x+30,33),27.,"%d%%"%hp,13,ink,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func short_name(title: String) -> String:
 	if not _short_names.has(title):
@@ -560,7 +564,7 @@ func draw_raid_cell(slot: int,title: String,health: float,maximum: float,healer:
 	if hit.incoming or hit.requested:
 		draw_line(Vector2(1,2),Vector2(1,39),CURRENT if hit.incoming else QUEUED,2.)
 	inscription(body,Vector2(3,14),55.,short_name(title),13,IVORY if hit.selected_for_heal or slot==-1 else FALLEN.darkened(.18) if down else edge)
-	draw_health_rail(Rect2(4,18,53,6),health,maximum,hit.incoming_amount)
+	draw_health_rail(Rect2(4,18,53,6),health,maximum,hit.incoming_amount,hit.absorb)
 	if down:
 		if slot<0:inscription(body,Vector2(3,37),55.,"Fallen",12,FALLEN)
 		else:
@@ -627,7 +631,7 @@ func draw_companion(ally: Dictionary):
 		inscription(body,Vector2(154,36),47.,"%.1f m" % (distance_in_tenths(offset)*.1),14,rim,HORIZONTAL_ALIGNMENT_RIGHT)
 		return
 	var hit := mend_button(ally.slot)
-	draw_health_rail(Rect2(46,25,153,10),ally.hp,ally.max_hp,hit.incoming_amount)
+	draw_health_rail(Rect2(46,25,153,10),ally.hp,ally.max_hp,hit.incoming_amount,hit.absorb)
 	if wounded:
 		inscription(body,Vector2(104,20),33.,"%d%%" % percent,14,
 				FALLEN if critical else SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -670,13 +674,25 @@ func draw_order_footer() -> void:
 		draw_texture_rect(FocusCommand.INSIGNIA,Rect2(3,y+1,16,16),false,SILVER)
 		_focus_line.draw(get_canvas_item(),Vector2(21,y+1),SILVER)
 
-func draw_health_rail(rail: Rect2, health: float, maximum: float, incoming: float) -> void:
+# A small brass escutcheon sits on the rim, independent of the silver
+# incoming-heal hatching. The portrait card names the remaining capacity.
+func draw_ward(rail:Rect2):
+	var anchor:=Vector2(rail.end.x-4.,rail.position.y)
+	var rim:=PackedVector2Array([anchor+Vector2(-5,-2),anchor+Vector2(5,-2),anchor+Vector2(4,3),anchor+Vector2(0,6),anchor+Vector2(-4,3)])
+	draw_colored_polygon(rim,INK)
+	draw_colored_polygon(PackedVector2Array([anchor+Vector2(-3.5,-1),anchor+Vector2(3.5,-1),anchor+Vector2(3,2),anchor+Vector2(0,4.5),anchor+Vector2(-3,2)]),Color("#f5d490"))
+	draw_colored_polygon(PackedVector2Array([anchor,anchor+Vector2(2.4,0),anchor+Vector2(1.9,1.8),anchor+Vector2(0,3.3)]),Color("#925a27"))
+
+func draw_health_rail(rail: Rect2, health: float, maximum: float, incoming: float, absorb:=0) -> void:
 	var fraction := clampf(health/maximum,0.,1.)
 	var fill := Rect2(rail.position,Vector2(rail.size.x*fraction,rail.size.y))
 	var color := Vesper.VERDIGRIS if health_percentage(fraction)>50 else Color("#996c33")
 	Vesper.rail(self,rail,fraction,color)
 	draw_line(Vector2(rail.position.x+rail.size.x*.5,rail.end.y-2.),Vector2(rail.position.x+rail.size.x*.5,rail.end.y),INK,1.)
-	if incoming <= 0.: return
+	if incoming>0.:draw_incoming(rail,fill,maximum,incoming)
+	if absorb>0 and health>0.:draw_ward(rail)
+
+func draw_incoming(rail:Rect2,fill:Rect2,maximum:float,incoming:float):
 	var pending := Rect2(fill.end.x,rail.position.y,minf(rail.end.x-fill.end.x,rail.size.x*incoming/maximum),rail.size.y)
 	draw_rect(pending,CURRENT_SHADE)
 	# Clip each silver hatch to the amount that will actually fit in this bar.
@@ -762,6 +778,7 @@ class MendPortrait extends BaseButton:
 	var incoming := false
 	var requested := false
 	var incoming_amount := 0.
+	var absorb:=0
 	var casting_progress := -1.
 	var look_index := 0
 	var details := {}
@@ -796,6 +813,7 @@ class MendPortrait extends BaseButton:
 		incoming = false
 		requested = false
 		incoming_amount = 0.
+		absorb=0
 		casting_progress = -1.
 		_reading.clear()
 
@@ -811,7 +829,7 @@ class MendPortrait extends BaseButton:
 		requested = waiting
 		casting_progress = progress
 		look_index = look
-		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed,role,direct_spell,raid,gaze,selected,revive_hint,watching,followed,key]
+		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed,role,direct_spell,raid,gaze,selected,revive_hint,watching,followed,key,absorb]
 		if reading == _reading:return
 		_reading = reading
 		_spell_line=""
@@ -821,6 +839,7 @@ class MendPortrait extends BaseButton:
 		if watching:
 			var state:="Watching" if followed else "Follow ally" if available else "Fallen"
 			var description:="%s  ·  %s / %s health" % [role,points(health),points(maximum)]
+			if absorb>0:description+="\nAbsorbs %d damage"%absorb
 			if available:description+="\nClick a living portrait to follow that ally."
 			details={"title":who,"binding":"LMB" if available else "","ready":available,"state":state,"description":description}
 			accessibility_name=state+"   ·   "+who
@@ -860,7 +879,10 @@ class MendPortrait extends BaseButton:
 		details = {"title":who, "binding":"LMB", "ready":available or underway, "state":state, "description":description}
 		accessibility_name = "Silver Current for " + who if direct_spell.is_empty() else state + "   ·   " + who + "   ·   " + direct_spell
 		_health_line = role + ". " + points(health) + " of " + points(maximum) + " health. " + state + ". "
-		if not revive_hint.is_empty():details.effects = revive_hint
+		if absorb>0:
+			details.effects="Absorbs %d damage"%absorb
+			if not revive_hint.is_empty():details.effects+="\n"+revive_hint
+		elif not revive_hint.is_empty():details.effects=revive_hint
 		if raid and health>0. and health<=maximum*.25:_health_line="Critical. "+_health_line
 		_notes=description
 		_write_card(blocker if not _spell_line.is_empty() else "")

@@ -23,7 +23,7 @@ func _init():
 
 func refresh(hud,window:Vector2):
 	var g=hud.game
-	visible=not (hud.layout_preview or hud.barrier_notice.visible or g.town or g.hp<=0. or g.end_clock>0. or g.run_finished or g.hud.page!="")
+	visible=not (hud.layout_preview or (hud.barrier_notice.visible and not hud.barriers_aside) or g.town or g.hp<=0. or g.end_clock>0. or g.run_finished or g.hud.page!="")
 	if not visible:return
 	words=hud.body_font
 	var school:int=g.profile.school

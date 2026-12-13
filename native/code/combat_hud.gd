@@ -35,7 +35,7 @@ var belt = Control.new()
 var watch_card:Dictionary={}
 var barrier_notice := Label.new()
 var readout:=preload("res://code/spell_readout.gd").new()
-var _barriers := {}
+var barriers_aside:=false
 var layout_positions: Dictionary = {}
 var layout_preview := false
 var boss = {}
@@ -401,22 +401,32 @@ func cast_blocker(slot: int, preview_layout := false) -> String:
 	return game.spell_blocker(slot+1,preview_layout)
 
 func refresh_barriers() -> void:
-	# Keep party bars and their healing predictions clear. Only show
-	# remaining absorption while a legendary barrier is actually present.
-	var amounts := {}
-	var powers = game.get("powers")
-	if powers!=null and not game.town and not layout_preview:
-		for slot in range(-1,game.companions.size()):
-			var amount := ceili(powers.barrier(slot))
-			if amount>0: amounts[slot] = amount
-	if amounts==_barriers: return
-	_barriers = amounts
-	barrier_notice.visible = not amounts.is_empty()
-	var names := PackedStringArray()
+	var powers=game.get("powers")
+	var amounts:Dictionary=powers.active_barriers(game) if powers!=null and not game.town and not layout_preview else {}
+	# Keep the selected patient and the short Reliquary clock in view.
+	# There is room for a single line beside the shared action readout.
+	var aside:bool=not amounts.is_empty() and (game.profile.school==Schools.HEALER or game.profile.get("nacrewing",false))
+	if amounts==party_frames.absorbs and aside==barriers_aside:return
+	party_frames.absorbs=amounts
+	barriers_aside=aside
+	barrier_notice.visible=not amounts.is_empty()
+	barrier_notice.position=Vector2(540,4) if aside else Vector2(132,10)
+	barrier_notice.size=Vector2(124 if aside else 402,24)
+	if amounts.is_empty():
+		barrier_notice.text=""
+		barrier_notice.accessibility_name=""
+		return
+	var names:=PackedStringArray()
 	for slot in amounts:
-		var target: String = "You" if slot<0 else game.companions[slot].tag
-		names.append("%s %d" % [target,amounts[slot]])
-	barrier_notice.text = "Absorb     "+"   ·   ".join(names) if not names.is_empty() else ""
+		var target:String="You" if slot<0 else game.companions[slot].tag
+		names.append("%s %d"%[target,amounts[slot]])
+	var summary:="Absorb     "+"   ·   ".join(names)
+	barrier_notice.accessibility_name=summary
+	if aside and amounts.size()==1:
+		summary="Absorb %d"%amounts[-1] if amounts.has(-1) else names[0]
+	if body_font.get_string_size(summary,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+6.>barrier_notice.size.x:
+		summary="%d shielded"%amounts.size() if amounts.size()>1 else "Absorb %d"%amounts.values()[0]
+	barrier_notice.text=summary
 
 func refresh():
 	if party_frames.size!=default_region_rect("party").size:arrange_regions()
@@ -431,8 +441,8 @@ func refresh():
 		watch_card.clear()
 		accessibility_name=""
 	belt.visible=watch_card.is_empty()
-	party_frames.refresh()
 	refresh_barriers()
+	party_frames.refresh()
 	var harbor_sample: bool = layout_preview and game.town
 	for i in spells.size():
 		var locked = game.mana < spell_costs[i]

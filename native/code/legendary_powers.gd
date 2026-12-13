@@ -33,6 +33,15 @@ func barrier(slot:int)->float:
 	var ward:Vector2=_wards.get(slot,Vector2.ZERO)
 	return ward.x if ward.y>_time else 0.
 
+# Query only slots that have received a ward. Use the same remaining
+# capacity as absorb(), even when the most recent hit was fractional.
+func active_barriers(g)->Dictionary:
+	var amounts:={}
+	for slot:int in _wards:
+		var amount:=ceili(barrier(slot))
+		if amount>0 and g.mending.health_fraction(g,slot)>0.:amounts[slot]=amount
+	return amounts
+
 func _protect(g,slot:int,amount:float,duration:float)->void:
 	if slot< -1 or g.mending.health_fraction(g,slot)<=0.:return
 	_wards[slot]=Vector2(maxf(amount,barrier(slot)),g.clock+duration)
