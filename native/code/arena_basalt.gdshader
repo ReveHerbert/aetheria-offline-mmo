@@ -6,8 +6,10 @@ uniform sampler2D erosion : source_color, repeat_enable, filter_linear_mipmap_an
 uniform sampler2D relief : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 instance uniform float sight = 1.;
 varying vec3 p;
+varying vec2 shore_uv;
 
 void vertex() {
+	shore_uv = VERTEX.xz;
 	p = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
 }
 
@@ -30,13 +32,16 @@ void fragment() {
 	float g = dot(srgb,vec3(.27,.58,.15));
 	float depth = clamp(UV.y,0.,1.);
 	float vein = smoothstep(.49,.64,bedding*.64 + splinter*.28 + g*.14);
-	float shelf = length(p.xz / vec2(11.,6.3));
+	float shelf = length(shore_uv / vec2(11.,6.3));
 	float sea = smoothstep(.79,1.115,shelf+.079*(bedding-.5));
 	float low = 1. - smoothstep(-1.45,-.58,p.y);
 	float wet = max(smoothstep(.495,.63,bedding*.60 + splinter*.22 + g*.22), max(sea*.74,low));
-	vec3 rock = mix(vec3(.113,.145,.215),vec3(.282,.331,.369),g*.88 + bedding*.17);
+	vec3 rock = mix(vec3(.115,.151,.185),vec3(.332,.371,.36),g*.88 + bedding*.17);
 	rock *= (.72 + .39*splinter + .17*vein) * mix(.91,1.12,UV.x);
 	rock *= mix(vec3(1.),vec3(.65,.75,.80),wet);
+	float lichen=smoothstep(.395,.68,bedding*.44+splinter*.36+g*.42);
+	rock*=mix(vec3(.79,.86,1.),vec3(1.3,1.18,.98),lichen);
+	rock=mix(rock,vec3(.17,.33,.23)*(.68+.74*splinter),lichen*sea*.86);
 	rock *= mix(.47,1.,depth);
 	float top = smoothstep(.01,.9,p.y);
 	rock += vec3(.034,.083,.086)*vein*top;

@@ -697,6 +697,9 @@ func rebuild_player(returning_from_stair:=false):
 	animate(body,"idle")
 	if riding and town:RiderPose.new().fit(body,mounted,0 if profile.mount>=5 else Registry.RIG[profile.mount])
 	season.dress(body,season.equipped)
+	preload("res://code/gloaming.gd").dress(body)
+	if is_instance_valid(mounted):preload("res://code/gloaming.gd").dress(mounted)
+	else:preload("res://code/gloaming.gd").lantern(body)
 	if town and not riding:preload("res://code/harbor_pipe.gd").fit(self,body,profile.look,true)
 	var current_size:float=mounted.scale.x if is_instance_valid(mounted) else 0.
 	if town and (mounting or (former>4.)!=(current_size>4.)) and is_instance_valid(world.camera):
@@ -1064,6 +1067,7 @@ func spawn_pack(r:Dictionary,enemy_models:PackedStringArray,arrivals:Array[Vecto
 			preload("res://code/enemy_identity.gd").dress(a,site,endless.wave+2 if endless.active else voyage.leg if voyage.active else 2,enemies.size())
 		enemies.append(a)
 		if is_boss:
+			preload("res://code/gloaming.gd").dress(a.figure,preload("res://code/gloaming.gd").BEAST)
 			a.pressure=preload("res://code/boss_pressure.gd").new()
 			a.pressure.bind(self,a,site)
 		if a.harrow:watchfire.setup(self,a)

@@ -70,6 +70,7 @@ func build(b:Match,shadows:bool=true)->void:
 	camera.fov=42.
 	add_child(camera)
 	camera.current=true
+	preload("res://code/gloaming.gd").install(camera)
 	_setup_fx()
 	_engrave()
 	restart(b)
@@ -196,6 +197,7 @@ func update_view(dt:float,portion:float)->void:
 		var obj:Node3D=bodies.get(u.id)
 		if not obj:
 			obj=_new_body(u)
+			if u==board.player:preload("res://code/gloaming.gd").dress(obj)
 			if not obj.get_parent():add_child(obj)
 			bodies[u.id]=obj
 			last_cast[u.id]=0

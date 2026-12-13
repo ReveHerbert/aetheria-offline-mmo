@@ -114,6 +114,7 @@ func install(g)->void:
 		g.world.moon.light_color=Color("ffdaa2")
 		g.world.moon.rotation_degrees=Vector3(-32.,-61.,0.)
 		g.world.sky_light.light_energy=1.48
+	preload("res://code/brine_fern.gd").new().court(self,id)
 
 func _mosaic(id:int,rock:Color,glow:Color)->ArrayMesh:
 	var st:=SurfaceTool.new()

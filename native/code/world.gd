@@ -47,6 +47,7 @@ func setup() -> void:
 	add_child(bounce)
 	sky_light=OmniLight3D.new();sky_light.light_color=Color("#b9d8e9");sky_light.light_energy=1.15;sky_light.omni_range=7;add_child(sky_light)
 	camera=Camera3D.new();camera.fov=36;camera.near=.20;camera.far=255;add_child(camera);camera.current=true
+	preload("res://code/gloaming.gd").install(camera)
 	var mat=ShaderMaterial.new();mat.shader=load("res://code/harbor_water.gdshader");mat.set_shader_parameter("slate",load("res://art/slate.webp"))
 	water=MeshInstance3D.new();var plane=PlaneMesh.new();plane.size=Vector2(185,165);plane.subdivide_width=70;plane.subdivide_depth=64
 	harbor_surface = mat
@@ -198,6 +199,7 @@ func place(asset:String, actor_models:=PackedStringArray()):
 		stage.add_child(preload("res://code/harbor_mist.gd").new())
 		stage.add_child(preload("res://code/harbor_rowan.gd").new())
 		stage.add_child(preload("res://code/harbor_votives.gd").new())
+		preload("res://code/brine_fern.gd").new().college(stage)
 		env.volumetric_fog_density = .0105
 		env.volumetric_fog_albedo = Color("#6a9083")
 		env.volumetric_fog_length = 43.

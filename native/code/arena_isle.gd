@@ -42,6 +42,7 @@ func build(game, pillars: Array, radius: float, map_id:=0, stretch:=1., breadth:
 	# Only the fixed shoreline should retract the camera. The outcrops
 	# already fade at eye level, leaving their collision footprint in view.
 	game.world.frame_stage(self)
+	preload("res://code/brine_fern.gd").new().isle(self,pillars,radius,breadth,stretch)
 	if map_id>0:preload("res://code/arena_horizon.gd").build(self,map_id)
 	var air:=_place("Spindrift",_drift)
 	air.scale=scale_xz

@@ -44,6 +44,7 @@ func build() -> void:
 		if id != "Sluices":
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(part)
+	preload("res://code/brine_fern.gd").new().sluices(self,CHANNELS)
 
 func tower(team:int,core:bool) -> Node3D:
 	var key := 2*team+int(core)

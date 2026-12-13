@@ -35,7 +35,8 @@ void fragment(){
 	// The courses bend into a fan of individually quarried keystones.
 	float skew=mod(seal,3.)*.151;
 	mat2 basis=mat2(vec2(cos(skew),-sin(skew)),vec2(sin(skew),cos(skew)));
-	vec2 block=basis*p/vec2(1.63,.93);
+	vec2 flake=texture(rock,p*.19+.07).rg*2.-1.;
+	vec2 block=basis*(p+.064*flake)/vec2(1.63,.93);
 	block.x+=.5*mod(floor(block.y),2.);
 	vec2 voussoir=vec2(ang*floor(5.+max(1.,floor(r/.75))*4.)/6.2831853,r/.75);
 	vec2 tile=mix(block,voussoir,wheel);
@@ -154,6 +155,14 @@ void fragment(){
 	vec2 normal=(detail*.54+pore*.17*fade)*(1.-wet*.71)+edge_dir*.31*fade;
 	normal*=1.-brass*.62;
 	stone*=mix(vec3(.94,.97,.99),vec3(.39,.55,.49),wet)*(.71+.29*ao);
+	// Dried sea salt follows the worn stair joints, with dark moss at
+	// the waterline. Leave the central rose and telegraphs unobstructed.
+	float silicate=smoothstep(.036,.235,tide.r+grain.g*.82+leaf.b*.32);
+	float moss=smoothstep(.16,.76,silicate+.22*flake.x+.14*water);
+	float waterline=clamp(smoothstep(3.2,6.8,abs(p.y))+.45*(1.-ao),0.,1.);
+	stone*=mix(vec3(.64,.74,.74),vec3(1.95,1.66,1.24),silicate);
+	stone=mix(stone,vec3(.047,.079,.053)*(.55+grain.g*3.3),waterline*moss*.55);
+	stone+=vec3(.096,.071,.037)*silicate*(1.-ao)*fade*.51;
 	ALBEDO=mix(stone,patina,brass*.91)+nacre*nacre_band*.084;
 	EMISSION=nacre*(.052*nacre_band+.007*water)+patina*.019*brass+stone*.023+reflection*(.31+.8*wet);
 	ROUGHNESS=mix(.81-.59*wet,.26+.36*(1.-wear),brass);
