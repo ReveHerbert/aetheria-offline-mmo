@@ -54,6 +54,11 @@ var _tip_button: Control
 var _tip_since := 0
 var _portrait_uvs: Array[PackedVector2Array] = []
 var _last_state: Array = []
+var _portrait_context:Array=[]
+var _last_pin:=-2
+var _last_blocker:=""
+var has_wound:=false
+var heal_binding:="2"
 var _candidate: Dictionary = {}
 var _sample_party: Array = []
 var _gaze_slots := 0
@@ -149,6 +154,9 @@ func arrange_roster(raid: bool) -> void:
 			hit.size = Vector2(210,54 if index == 0 else 41)
 
 func set_layout_preview(on: bool) -> void:
+	# Entering preview hides live controls immediately. A second input can
+	# close it before the next refresh, leaving the same context as before.
+	if on!=_editing:_portrait_context.clear()
 	_editing = on
 	if on:
 		for hit in _mend_buttons: hit.hide()
@@ -201,13 +209,14 @@ func request_from_frame(slot: int) -> void:
 		else:game.request_mend(slot)
 		refresh()
 
-func update_mend_frames() -> void:
+func update_mend_frames(dirty:int,blocker:String) -> void:
 	var live: bool = not game.town and not game.run_finished and not _editing and game.hud.page == ""
 	var watching:bool=live and game.crew.watching(game)
 	var healing: bool = game.profile.get("school",3) == 6
-	var blocker: String = game.spell_blocker(2) if healing else ""
-	for slot in range(-1, _mend_buttons.size()-1):
-		var hit := mend_button(slot)
+	for index in _mend_buttons.size():
+		if (dirty & (1<<index))==0:continue
+		var slot:=index-1
+		var hit:=_mend_buttons[index]
 		var present: bool = not game.town and slot < game.companions.size()
 		hit.visible = live and present
 		if not present:
@@ -243,7 +252,7 @@ func update_mend_frames() -> void:
 			("Mender" if healing else "Wizard") if slot < 0 else str(ally.get("calling",ally.role)),
 			direct_heal if healing else "",_raid,is_gaze_exposed(slot),blocker,selected,
 			("Auto-revive used this run" if game.crew.revived.has(slot) else "Auto-revive ready  ·  45% health") if live else "",
-			watching,watching and slot>=0 and game.crew.observed==slot)
+			watching,watching and slot>=0 and game.crew.observed==slot,heal_binding)
 
 func refresh_mend_tip() -> void:
 	var hovered := get_viewport().gui_get_hovered_control()
@@ -280,6 +289,8 @@ func _key(physical: Key) -> String:
 
 func refresh():
 	_candidate = game.revive_target() if game.revive_ally.is_empty() else game.revive_ally
+	var previous_gaze:=_gaze_slots
+	var previous_snow:=_whiteout_slots
 	_gaze_slots = 0
 	for hazard in game.hazards:
 		if hazard.kind != "pearl_gaze" or hazard.left <= 0. or hazard.e.hp <= 0.:
@@ -292,24 +303,55 @@ func refresh():
 		for ally in game.companions:
 			if ally.hp > 0. and not game.watchfire.is_sheltered(ally.node.position):
 				_whiteout_slots |= 1 << int(ally.slot)
+	# Keep the roster and its chrome independent. A mana tick, a moving
+	# rescue arrow or a boss countdown never changes forty patient cards.
 	var school: int = game.profile.get("school",3)
-	var current := [game.profile.hero_name, game.profile.look, game.profile.get("nacrewing",false), school, school_title, direct_heal, _candidate.get("slot",-1),
-		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots, _whiteout_slots,
-		game.hp, game.armour, roundi(game.mana), game.mending.target_slot, game.mending.requested_slot, roundi(game.mending.remaining*60.),
-		game.town, game.run_finished, game.end_clock > 0., _editing, game.hud.page, game.rally.mode,
-		_key(KEY_T), _key(KEY_F), game.crew.revived.size(),game.crew.observed]
-	if school == 6:
-		# Portrait selection and spell readiness are independent.
-		current.append(game.heal_slot)
-		current.append(game.spell_blocker(2))
-	var living := 0
-	for ally in game.companions:
-		current.append_array([ally.tag,ally.role,ally.look,ally.hp,ally.max_hp])
-		if ally.hp>0.:
-			living += 1
-		else:
-			var offset := ground_offset(ally)
-			var bearing := screen_bearing(offset)
+	var blocker:String=game.spell_blocker(2) if school==6 else ""
+	var members:int=game.companions.size()
+	var mender:Dictionary=game.companions[1] if members>1 else {}
+	var context:=[game.town,game.run_finished,game.hp>0.,game.end_clock>0.,_editing,game.hud.page,game.rally.mode,
+		members,school,direct_heal,heal_binding,game.crew.revived.keys(),
+		game.mending.target_slot,game.mending.requested_slot,mender.get("hp",0.)>0.,mender.get("healing_path",0),
+		game.crew.observed,game.crew.watching(game)]
+	# Exposure masks count allies from bit 0, while the portrait mask also
+	# includes the player. Update both the old and new pin, including ties
+	# for the lowest health inside either five-person group.
+	var dirty:=((previous_gaze^_gaze_slots)|(previous_snow^_whiteout_slots))<<1
+	var pin:int=game.heal_slot if school==6 else -2
+	if pin!=_last_pin:
+		for target in [_last_pin,pin]:
+			if target>=-1 and target<members:dirty|=1<<(target+1)
+		_last_pin=pin
+	if _portrait_context!=context:
+		_portrait_context=context
+		dirty=-1
+	var current:=[game.profile.get("nacrewing",false),school_title,_candidate.get("slot",-1),
+		game.revive_ally.get("slot",-1),roundi(game.revive_elapsed*100.),roundi(game.mana),_key(KEY_T),_key(KEY_F)]
+	var living:=0
+	has_wound=false
+	# Bits 0 to 39 map directly to the portrait buttons (self first).
+	for index in members+1:
+		var self_slot:=index==0
+		var slot:=index-1
+		var ally:Dictionary={} if self_slot else game.companions[slot]
+		var health:float=game.hp if self_slot else ally.hp
+		var maximum:float=game.armour if self_slot else ally.max_hp
+		var snapshot:=[health,maximum,game.profile.hero_name if self_slot else ally.tag,
+			game.profile.look if self_slot else ally.look,ally.get("role"),ally.get("calling")]
+		if slot==1:
+			snapshot.append(roundi(game.mending.remaining*60.))
+		var portrait:=_mend_buttons[index]
+		if snapshot!=portrait.sample:
+			portrait.sample=snapshot
+			dirty|=1<<index
+			# The caster also displays the name of the recipient.
+			if slot==game.mending.target_slot and members>1:dirty|=1<<2
+		if health>0.:
+			if health<maximum:has_wound=true
+			if not self_slot:living+=1
+		elif not self_slot:
+			var offset:=ground_offset(ally)
+			var bearing:=screen_bearing(offset)
 			current.append(distance_in_tenths(offset))
 			current.append(roundi(rad_to_deg(bearing.angle())) if bearing!=Vector2.ZERO else 360)
 	var party_count: int = _sample_party.size() if game.town else game.companions.size()
@@ -333,10 +375,17 @@ func refresh():
 			_focus_line.add_string(target,body,14)
 		_order_lines = int(mode != "") + int(not target.is_empty())
 		current.append_array([mode,arrived,living,target,focus_button.visible])
-	if current != _last_state:
-		_last_state = current
-		update_mend_frames()
-		_update_groups()
+	if dirty!=0:
+		update_mend_frames(dirty,blocker)
+		if dirty==-1 or _raid:_update_groups(dirty)
+	# The shared healing timer is only displayed on each portrait's tooltip.
+	# Avoid rebuilding the raid, its targeting and each portrait on every tenth.
+	if blocker!=_last_blocker:
+		_last_blocker=blocker
+		if school==6 and not game.town:
+			for index in members+1:_mend_buttons[index].show_delay(blocker)
+	if dirty!=0 or current!=_last_state:
+		_last_state=current
 		queue_redraw()
 	refresh_mend_tip()
 
@@ -443,9 +492,11 @@ func cycle_group(forward:bool)->void:
 	for i in range(1,columns+1):
 		if pick_group(posmod(current+step*i,columns)):return
 
-func _update_groups()->void:
+func _update_groups(dirty:int)->void:
 	var live:=_can_triage()
+	const BANK_MASK:=(1<<GROUP_SIZE)-1
 	for group in _group_buttons.size():
+		if (dirty & (BANK_MASK<<(group*GROUP_SIZE)))==0:continue
 		var hit:=_group_buttons[group]
 		hit.visible=live and group<columns
 		if not hit.visible:continue
@@ -715,6 +766,11 @@ class MendPortrait extends BaseButton:
 	var look_index := 0
 	var details := {}
 	var _reading: Array = []
+	var sample:Array=[]
+	var _spell_line:=""
+	var _notes:=""
+	var _health_line:=""
+	var _delay:=""
 
 	static func points(amount: float) -> String:
 		if is_equal_approx(amount,roundf(amount)):return str(roundi(amount))
@@ -746,7 +802,7 @@ class MendPortrait extends BaseButton:
 	func update_mend(who: String, look: int, available: bool, health: float, maximum: float,
 			strength: float, duration: float, amount: float, waiting: bool, underway: bool, progress: float, casting_to: String,
 			whiteout_exposed := false, role: String = "", direct_spell := "", raid := false, gaze := false, blocker := "",
-			selected := false, revive_hint := "",watching:=false,followed:=false) -> void:
+			selected := false, revive_hint := "",watching:=false,followed:=false,key:="2") -> void:
 		_watching=watching
 		following=followed
 		selected_for_heal = selected
@@ -755,9 +811,11 @@ class MendPortrait extends BaseButton:
 		requested = waiting
 		casting_progress = progress
 		look_index = look
-		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed,role,direct_spell,raid,gaze,blocker,selected,revive_hint,watching,followed]
+		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed,role,direct_spell,raid,gaze,selected,revive_hint,watching,followed,key]
 		if reading == _reading:return
 		_reading = reading
+		_spell_line=""
+		_delay=""
 		disabled = not available
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if available else Control.CURSOR_ARROW
 		if watching:
@@ -783,27 +841,42 @@ class MendPortrait extends BaseButton:
 		var description := "Silver Current restores up to %s health to %s in %s seconds." % [points(strength),who,points(duration)]
 		if not direct_spell.is_empty():
 			state = "Healing target" if selected else "Select healing target" if available else "Fallen" if health <= 0. else "Unavailable"
-			description = direct_spell + "  [2]"
-			if not blocker.is_empty() and health > 0.: description += "  ·  " + blocker
+			description = direct_spell + "  ["+key+"]"
 			instruction = ""
 			if available:
-				instruction = "Press 2 to heal. Click again for Auto." if selected else "Click the ally or portrait, then press 2 to heal."
+				if health>=maximum:
+					instruction="Full health. Click again for Auto." if selected else "Full health. Click to pin for the next wound."
+				elif selected:instruction="Press %s to heal. Click again for Auto."%key
+				else:instruction="Select the ally or portrait, then press %s to heal."%key
 		if raid or not direct_spell.is_empty():
 			description = "%s  ·  %s / %s health\n%s" % [role,points(health),points(maximum),description]
+		if not direct_spell.is_empty() and health>0.:
+			_spell_line=description
+			description=""
 		if not casting_to.is_empty(): description += " Casting on " + casting_to + "."
 		if not instruction.is_empty(): description += (" " if direct_spell.is_empty() else "\n") + instruction
 		if whiteout_exposed: description += "\nWhiteout · Outside shelter"
 		if gaze: description += "\nPearl Gaze · Exposed"
 		details = {"title":who, "binding":"LMB", "ready":available or underway, "state":state, "description":description}
 		accessibility_name = "Silver Current for " + who if direct_spell.is_empty() else state + "   ·   " + who + "   ·   " + direct_spell
-		accessibility_description = role + ". " + points(health) + " of " + points(maximum) + " health. " + state + ". " + description
-		if not revive_hint.is_empty():
-			details.effects = revive_hint
-			accessibility_description += " " + revive_hint
-		if raid and health>0. and health<=maximum*.25:
-			accessibility_description="Critical. "+accessibility_description
-		tooltip_text = accessibility_name + "\n" + accessibility_description
+		_health_line = role + ". " + points(health) + " of " + points(maximum) + " health. " + state + ". "
+		if not revive_hint.is_empty():details.effects = revive_hint
+		if raid and health>0. and health<=maximum*.25:_health_line="Critical. "+_health_line
+		_notes=description
+		_write_card(blocker if not _spell_line.is_empty() else "")
 		queue_redraw()
+
+	func show_delay(blocker:String)->void:
+		if _spell_line.is_empty() or blocker==_delay:return
+		_write_card(blocker)
+
+	func _write_card(blocker:String)->void:
+		_delay=blocker
+		var extra:="" if blocker.is_empty() else "  ·  "+blocker
+		details.description=_spell_line+extra+_notes
+		accessibility_description=_health_line+details.description
+		if details.has("effects"):accessibility_description+=" "+details.effects
+		tooltip_text=accessibility_name+"\n"+accessibility_description
 
 	func _draw() -> void:
 		if following:

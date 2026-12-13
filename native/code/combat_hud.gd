@@ -244,6 +244,7 @@ func refresh_tooltips():
 	party_frames.school_title = game.schools.title(tooltip_school)
 	party_frames.school_color = Schools.COLORS[tooltip_school]
 	party_frames.direct_heal = game.schools.book(Schools.HEALER)[1].title
+	party_frames.heal_binding = active_bindings[1]
 	var attuned_slot: int = FOCUS_SLOTS[tooltip_focus]
 	var damage_scale:=_damage(1.)
 	var aspect:int=game.schools.aspect_for(tooltip_school)
@@ -261,6 +262,9 @@ func refresh_tooltips():
 			var spell: Dictionary = game.schools.book(tooltip_school)[i]
 			title = spell.title
 			description = spell.text
+			if tooltip_school==Schools.HEALER and game.profile.healing_path==0:
+				if i==0:description="Hold %s to mend your ally or the most wounded."%active_bindings[0]
+				if i==1:description="Select an ally or portrait to pin them. Select again for Auto." if active_bindings[1]=="2" else "Use the D-pad up or down to cycle allies and Auto."
 			if i==1 and tooltip_focus==3 and game.profile.nacrewing:
 				focus="%s · Cloud Mantle recharges Mist Step on hit."%game.FOCI[3]
 			if i==attuned_slot and game.schools.aspect_for(tooltip_school):
@@ -302,6 +306,14 @@ func refresh_tooltips():
 		spells[i].accessibility_name = details[0]
 		spells[i].accessibility_description = "\n".join(details.slice(1))
 
+# Only spell 2 refuses to redirect from a healthy pin. Basic and group
+# spells still help other wounded allies. A party ward needs no patient.
+func _heal_hint(index:int,has_wound:bool)->String:
+	if index==3 or index>4:return ""
+	if index==1 and game.heal_slot>=-1 and game.mending.health_fraction(game,game.heal_slot)>=1.:
+		return "Target at full health"
+	return "" if has_wound else "No wounds to heal"
+
 func spell_detail(slot: int) -> Dictionary:
 	if slot < 0 or slot >= spells.size():
 		return {}
@@ -309,6 +321,9 @@ func spell_detail(slot: int) -> Dictionary:
 		refresh_tooltips()
 	var detail := spell_facts[slot].duplicate()
 	var blocker := cast_blocker(slot)
+	if blocker.is_empty() and slot in [1,2,4] and tooltip_school==Schools.HEALER and not game.town and not layout_preview:
+		# Hover can precede this frame's roster refresh.
+		blocker=_heal_hint(slot,game.schools.patient()>=-1)
 	detail.ready = blocker.is_empty()
 	var state := "Ready" if blocker.is_empty() else blocker
 	if slot == 4:
@@ -405,6 +420,8 @@ func refresh():
 		if i == 6:
 			count = game.potions
 			locked = count <= 0 or game.hp >= game.armour
+		if tooltip_school==Schools.HEALER and not game.town and not layout_preview:
+			locked = locked or not _heal_hint(i,party_frames.has_wound).is_empty()
 		if harbor_sample:
 			cooldown = 1.6 if i == 3 else 0.
 			charge = 71 if i == 4 else -1
