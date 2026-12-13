@@ -12,6 +12,9 @@ const SEA := Color("#a3cbc8")
 const AMBER := Color("#dfb78e")
 const RULE := Color("#485458")
 
+var page_width:=CARD_WIDTH
+var inner_width:float:
+	get:return page_width-2.*MARGIN
 var heading_font: Font
 var body_font: Font
 var details: Dictionary = {}
@@ -67,7 +70,7 @@ func arrange() -> void:
 	text_blocks.clear()
 	var binding := str(details.get("binding", ""))
 	var key_width := maxf(24, ceilf(body_font.get_string_size(binding, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x) + 12)
-	keycap = Rect2(CARD_WIDTH - MARGIN - key_width, ICON.position.y + 2, key_width, 22)
+	keycap = Rect2(page_width - MARGIN - key_width, ICON.position.y + 2, key_width, 22)
 	var key_height := body_font.get_height(15)
 	add_text(binding, Vector2(keycap.position.x, floorf(keycap.get_center().y - key_height * 0.5)),
 			key_width, body_font, 15, IVORY, HORIZONTAL_ALIGNMENT_CENTER)
@@ -79,20 +82,20 @@ func arrange() -> void:
 	state_color = SEA if details.get("ready", false) else AMBER
 	state_mark = Vector2(title_x + 3, roundf(state_y + body_font.get_height(15) * 0.5))
 	var status_height := add_text(str(details.get("state", "")), Vector2(title_x + 12, state_y),
-			CARD_WIDTH - MARGIN - title_x - 12, body_font, 15, state_color)
+			page_width - MARGIN - title_x - 12, body_font, 15, state_color)
 	header_rule = maxf(ICON.end.y, state_y + status_height) + 10
 
 	var y := header_rule + 9
-	y += add_text(str(details.get("description", "")), Vector2(MARGIN, y), INNER_WIDTH, body_font, 17, SILVER)
+	y += add_text(str(details.get("description", "")), Vector2(MARGIN, y), inner_width, body_font, 17, SILVER)
 	var effects:=str(details.get("effects",""))
 	if not effects.is_empty():
 		y+=6.
-		y+=add_text(effects,Vector2(MARGIN,y),INNER_WIDTH,body_font,16,SEA)
+		y+=add_text(effects,Vector2(MARGIN,y),inner_width,body_font,16,SEA)
 	chain_center_y = 0.0
 	if details.has("chain_count"):
 		y += 6
 		var count_label := "%d of %d targets in reach" % [details.chain_count, details.chain_limit]
-		var label_height := add_text(count_label, Vector2(MARGIN, y), INNER_WIDTH - 89, body_font, 15, SEA)
+		var label_height := add_text(count_label, Vector2(MARGIN, y), inner_width - 89, body_font, 15, SEA)
 		chain_center_y = roundf(y + label_height * 0.5)
 		y += label_height
 	shatter_band = Rect2()
@@ -104,12 +107,12 @@ func arrange() -> void:
 	if not cost.is_empty() or not recharge.is_empty():
 		metrics_top = y + 9
 		two_metrics = not cost.is_empty() and not recharge.is_empty()
-		var column_width := (INNER_WIDTH * 0.5 if two_metrics else INNER_WIDTH) - 16
+		var column_width := (inner_width * 0.5 if two_metrics else inner_width) - 16
 		var column_x := MARGIN + 9
 		var metric_height := 0.0
 		if not cost.is_empty():
 			metric_height = metric("Cost", cost, column_x, column_width)
-			column_x += INNER_WIDTH * 0.5
+			column_x += inner_width * 0.5
 		if not recharge.is_empty():
 			metric_height = maxf(metric_height, metric("Recharge", recharge, column_x, column_width))
 		metrics_bottom = metrics_top + metric_height + 12
@@ -120,11 +123,11 @@ func arrange() -> void:
 	if not focus_text.is_empty():
 		focus_top = y + 12
 		var inset := MARGIN + 10
-		var focus_width := INNER_WIDTH - 10
+		var focus_width := inner_width - 10
 		y = focus_top + add_text("Equipped focus", Vector2(inset, focus_top), focus_width, body_font, 14, BRASS)
 		y += add_text(focus_text, Vector2(inset, y), focus_width, body_font, 16, IVORY)
 
-	size = Vector2(CARD_WIDTH, ceilf(y + 14))
+	size = Vector2(page_width, ceilf(y + 14))
 	queue_redraw()
 
 func shatter_reading(card: Dictionary, top: float) -> float:
@@ -154,11 +157,11 @@ func shatter_reading(card: Dictionary, top: float) -> float:
 			summary = "%d %s shattered" % [eligible,"mark" if eligible == 1 else "marks"]
 			cue = "The star struck %d %s at impact." % [hits,"enemy" if hits == 1 else "enemies"]
 	var left := MARGIN + 9.
-	var width := INNER_WIDTH - 18.
+	var width := inner_width - 18.
 	var y := top + 5.
 	y += add_text(summary+"   ·   +"+bonus+" bonus damage",Vector2(left,y),width,body_font,16,IVORY)
 	y += add_text(cue,Vector2(left,y+2.),width,body_font,15,SILVER)+7.
-	shatter_band = Rect2(MARGIN,top,INNER_WIDTH,y-top)
+	shatter_band = Rect2(MARGIN,top,inner_width,y-top)
 	return y
 
 func metric(label: String, value: String, x: float, width: float) -> float:
@@ -194,18 +197,18 @@ func _draw() -> void:
 	if not str(details.get("state", "")).is_empty():
 		draw_colored_polygon(PackedVector2Array([state_mark + Vector2.UP * 3, state_mark + Vector2.RIGHT * 3,
 			state_mark + Vector2.DOWN * 3, state_mark + Vector2.LEFT * 3]), state_color)
-	draw_line(Vector2(MARGIN, header_rule), Vector2(CARD_WIDTH - MARGIN, header_rule), RULE, 1)
+	draw_line(Vector2(MARGIN, header_rule), Vector2(page_width - MARGIN, header_rule), RULE, 1)
 	if chain_center_y > 0.0:
 		draw_chain_links(int(details.chain_count), int(details.chain_limit))
 	if shatter_band.has_area():
 		draw_rect(shatter_band,Color("#16262f"))
 		draw_line(shatter_band.position+Vector2(1,4),Vector2(shatter_band.position.x+1,shatter_band.end.y-4),SEA.darkened(.29),2.)
 	if metrics_top > 0:
-		var band := Rect2(MARGIN, metrics_top, INNER_WIDTH, metrics_bottom - metrics_top)
+		var band := Rect2(MARGIN, metrics_top, inner_width, metrics_bottom - metrics_top)
 		draw_rect(band, Color("#182329"))
 		if two_metrics:
-			draw_line(Vector2(CARD_WIDTH * 0.5, metrics_top + 6),
-					Vector2(CARD_WIDTH * 0.5, metrics_bottom - 6), RULE, 1)
+			draw_line(Vector2(page_width * 0.5, metrics_top + 6),
+					Vector2(page_width * 0.5, metrics_bottom - 6), RULE, 1)
 	if focus_top > 0:
 		draw_line(Vector2(MARGIN + 1, focus_top + 4), Vector2(MARGIN + 1, size.y - 18), BRASS.darkened(0.25), 2)
 	for block in text_blocks:
@@ -213,7 +216,7 @@ func _draw() -> void:
 		paragraph.draw(get_canvas_item(), block.origin, block.tint)
 
 func draw_chain_links(count: int, limit: int) -> void:
-	var cursor := Vector2(CARD_WIDTH - MARGIN - 5 - 17 * (limit - 1), chain_center_y)
+	var cursor := Vector2(page_width - MARGIN - 5 - 17 * (limit - 1), chain_center_y)
 	for i in limit:
 		var active := i < count
 		if i > 0:

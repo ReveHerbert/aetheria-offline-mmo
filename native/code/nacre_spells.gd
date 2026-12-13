@@ -9,6 +9,16 @@ const BOOK:=[
 	{"title":"Winter Reliquary","text":"Encase the weakest ally in ice for 2 s. Block damage and heal in four pulses.","cost":22,"cd":12.},
 	{"title":"The Pale Accord","text":"Bind a foe and compel up to three nearby followers to strike it three times.","cost":0,"cd":25.}
 ]
+# Shared with the expedition grimoire. Duels keep their own values.
+const BREATH:=29.
+const GRAZE:=9.
+const WIND_HIT:=28.
+const WIND_PULSE:=15.
+const COMET:=117.
+const SHARD:=57.
+const MEND:=15.
+const ACCORD:=139.
+const COMPEL:=15.
 const U:=Vector3.UP
 const ICE:=Color("#80d1d1")
 const PEARL:=Color("#bee9d6")
@@ -142,7 +152,7 @@ func _cast(g,a,slot:int,target:Dictionary,patient:int)->void:
 				if g.profile.focus==3:g.cooldowns[6]=0.
 				target.frozen=maxf(target.frozen,.45 if target.boss else .95)
 			g.magic.frost(point)
-			_deal(g,a,target,28.,10.)
+			_deal(g,a,target,WIND_HIT,10.)
 		3:
 			var duration:=clampf(jaw.distance_to(point)/24.,.12,.60)
 			var bolt:Node3D=g.magic.group(duration+.06)
@@ -166,7 +176,7 @@ func _breath(g,a,target:Dictionary,jaw:Vector3,point:Vector3)->void:
 	var limit:=minf(distance+.75,_reach(a)) if a else distance+.75
 	var bonus:float=0. if a else g.watchfire.take_charge()
 	Frost.cast(g,1,1,jaw-U*1.41,point,true,false)
-	_deal(g,a,target,29.+bonus,13.)
+	_deal(g,a,target,BREATH+bonus,13.)
 	if distance<.1:return
 	var grazed:=0
 	for other in (a.units if a else g.enemies):
@@ -174,7 +184,7 @@ func _breath(g,a,target:Dictionary,jaw:Vector3,point:Vector3)->void:
 		var at:Vector3=other.node.global_position
 		if start.distance_to(at)>limit or start.direction_to(at).dot(forward)<.951 or not _clear(a,start,at):continue
 		g.magic.contacts.strike(g.magic,at+U*.67,forward,g.magic.Contact.FROST,.52)
-		_deal(g,a,other,9.,4.)
+		_deal(g,a,other,GRAZE,4.)
 		grazed+=1
 		if grazed==2:break
 
@@ -201,7 +211,7 @@ func _shelter(g,a,index:int,recipient:Node3D,jaw:Vector3)->void:
 
 func _mend(g,a)->void:
 	if a:a._heal(a.units[0],_ward.actor,13.)
-	else:g.schools.restore(_ward.index,15.,false)
+	else:g.schools.restore(_ward.index,MEND,false)
 
 func _bind(g,a,target:Dictionary,point:Vector3)->void:
 	if a:target.rooted=maxf(target.rooted,1.85)
@@ -216,7 +226,7 @@ func _bind(g,a,target:Dictionary,point:Vector3)->void:
 		followers.append(other)
 		if followers.size()==3:break
 	_accord={"foe":target,"followers":followers,"age":0.,"next":.24,"visual":collar}
-	_deal(g,a,target,139.,48.)
+	_deal(g,a,target,ACCORD,48.)
 
 func _compel(g,a)->void:
 	var victim:Dictionary=_accord.foe
@@ -233,7 +243,7 @@ func _compel(g,a)->void:
 		g.face(follower.node,at-source)
 		g.animate(follower.figure,"cast")
 		g.magic.arc(source+U,at+U*.85,HAUNT,.026)
-		_deal(g,a,victim,15.,5.)
+		_deal(g,a,victim,COMPEL,5.)
 
 func _move_comet(g,a,dt:float)->void:
 	_comet.age+=dt
@@ -255,14 +265,14 @@ func _move_comet(g,a,dt:float)->void:
 	if is_instance_valid(dart):dart.hide()
 	_comet={}
 	g.magic.frost(at)
-	_deal(g,a,target,117.,46.)
+	_deal(g,a,target,COMET,46.)
 	var count:=0
 	for other in (a.units if a else g.enemies):
 		if is_same(target,other) or other.hp<=0. or (a and other.team==0):continue
 		var point:Vector3=other.node.global_position
 		if point.distance_to(at)>4.65 or not _clear(a,at,point):continue
 		g.magic.arc(finish,point+U*.85,ICE,.027)
-		_deal(g,a,other,57.,21.)
+		_deal(g,a,other,SHARD,21.)
 		count+=1
 		if count==4:break
 
@@ -293,7 +303,7 @@ func _advance(g,a,dt:float)->void:
 			g.magic.contacts.strike(g.magic,point+U*.68,Vector3.DOWN,g.magic.Contact.FROST,.79)
 			if a:foe.rooted=maxf(foe.rooted,.16)
 			elif not foe.boss:foe.frozen=maxf(foe.frozen,.16)
-			_deal(g,a,foe,15.,5.)
+			_deal(g,a,foe,WIND_PULSE,5.)
 		if _wind.age>=4.-.00001:
 			_wind={}
 			flying=false

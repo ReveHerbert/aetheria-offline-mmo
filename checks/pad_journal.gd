@@ -145,6 +145,7 @@ func _start():
 			for i in 6:
 				tap(R)
 				expect_focus(book._paths[i])
+				expect(g.profile.school!=g.schools.HEALER,"path preview does not equip")
 			tap(OKAY)
 			expect(g.profile.school==g.schools.HEALER and g.profile.healing_path==5,"Water healer")
 			expect_focus(book._list)

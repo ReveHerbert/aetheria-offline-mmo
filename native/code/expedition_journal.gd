@@ -1,4 +1,8 @@
 extends VBoxContainer
+const Frame=preload("res://code/mariner_ui.gd")
+var _powers:=preload("res://code/instance_grimoire.gd").new()
+var _advice:Label
+var _folio_keys:Label
 const SeaRoutes=preload("res://code/sea_routes.gd")
 
 const MAP_ART = "res://art/expedition_journal.png"
@@ -9,7 +13,7 @@ const Horizons = preload("res://code/horizon_art.gd")
 const PassageRecord = preload("res://code/passage_record.gd")
 const EncounterScore = preload("res://code/encounter_score.gd")
 const PARCHMENT = Color("#ede7d7")
-const PEWTER = Color("#c3b9a7")
+const PEWTER = Color("#b5c8c8")
 const SILVER = Color("#d3c4a4")
 
 var selected_id := 0
@@ -90,19 +94,30 @@ class JournalRoom:
 	func room() -> Dictionary:
 		return entry
 
+func _draw()->void:
+	# Leave the frame's gilded scrollwork visible around the inset slate.
+	var body:=Rect2(Vector2(-10,-10),size+Vector2(20,20))
+	Frame.plate(self,body,Color("#10262c"),Color("#070f15"),Color("#b09d724d"),6.)
+	draw_texture_rect(Frame.SLATE,body.grow(-1),false,Color("#91bec113"))
+	var edge:=body.position.y+2.
+	draw_line(Vector2(4,edge),Vector2(size.x-4,edge),Color("#77a79d50"),1.)
+
 func setup(hud, initial_high_tide := false) -> void:
 	_hud = hud
 	_game = hud.game
 	name = "ExpeditionJournal"
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 13)
+	add_theme_constant_override("separation", 9)
 	var texture: Texture2D = load(MAP_ART)
 	for map in range(6):
 		_plates.append(hud.atlas(texture,map,2,3))
-	var top := _horizontal(self, 14)
-	var title := _text(top,"Instances",32,true)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var top := _horizontal(self, 10)
+	_text(top,"Instances",30,true,Color("#f5ddaa")).custom_minimum_size.x=191
+	top.add_child(_powers)
+	_folio_keys=_text(top,"Inspect   1–5",14,false,PEWTER)
+	_folio_keys.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_folio_keys.clip_text=true
 	if _game.town:
 		var arena:=Button.new()
 		_button(arena,"OpenArena","PvP    "+_game.key_label(KEY_O),_game.arena_lobby)
@@ -141,8 +156,10 @@ func setup(hud, initial_high_tide := false) -> void:
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tabs.add_child(tab)
 	_setup_list(index)
-	_index_hint = _text(index,"Double-click or press Enter to join.",15,false,PEWTER)
-	var right := _vertical(body,10)
+	_index_hint = _text(index,"",15,false,PEWTER)
+	_powers.setup(hud,_list,_index_hint)
+	_sync_role()
+	var right := _vertical(body,7)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_setup_hero(right)
 	_setup_route(right)
@@ -150,14 +167,14 @@ func setup(hud, initial_high_tide := false) -> void:
 	_details.follow_focus = true
 	_details.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_details)
-	var report := _vertical(_details, 7)
+	var report := _vertical(_details, 5)
 	report.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var subhead := _horizontal(report, 10)
 	var encounters := _text(subhead,"Opponents",19,true)
 	encounters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_record = _text(subhead,"",15,false,PEWTER)
 	_record.name = "HighTideRecord"
-	_encounters.add_theme_constant_override("separation", 8)
+	_encounters.add_theme_constant_override("separation", 5)
 	report.add_child(_encounters)
 	_rule(report)
 	_rewards = _text(report,"",15,false,SILVER)
@@ -238,9 +255,18 @@ func _button(button: Button, key: String, caption: String, action: Callable, pri
 	button.add_theme_font_override("font",_hud.words)
 	button.add_theme_font_size_override("font_size",17)
 	button.add_theme_color_override("font_color",PARCHMENT)
-	button.add_theme_stylebox_override("normal",_surface("#494333" if primary else "#23221d","#b89c65" if primary else "#5f5542",7))
-	button.add_theme_stylebox_override("hover",_surface("#524331","#d6b985",7))
-	button.add_theme_stylebox_override("pressed",_surface("#615442","#b2ac98",7))
+	button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	var idle:=_surface("#214740" if primary else "#0a192350","#b7a16d" if primary else "#71858368",7)
+	if not primary:
+		idle.border_width_top=0
+		idle.border_width_left=0
+		idle.border_width_right=0
+	button.add_theme_stylebox_override("normal",idle)
+	button.add_theme_stylebox_override("hover",_surface("#234040","#baa77c",7))
+	button.add_theme_stylebox_override("pressed",_surface("#324539","#ceb17b",7))
+	button.add_theme_color_override("font_hover_color",Color("#fff3d4"))
+	button.add_theme_color_override("font_pressed_color",Color("#ffe3a7"))
+	button.add_theme_color_override("font_color",Color("#ffebb9") if primary else Color("#c9d8d6"))
 	button.add_theme_stylebox_override("focus",_focus_frame())
 	if action.is_valid(): button.pressed.connect(action)
 
@@ -255,14 +281,14 @@ func _setup_list(parent: Control) -> void:
 	_list.add_theme_font_size_override("font_size",17)
 	_list.add_theme_constant_override("v_separation",5)
 	_list.add_theme_constant_override("icon_margin",9)
-	_list.add_theme_stylebox_override("panel",_surface("#131511","#564d3a",4))
-	var chosen := _surface("#48402f","#ab9567",3)
+	_list.add_theme_stylebox_override("panel",_surface("#050e14bd","#64737285",4))
+	var chosen := _surface("#1b3b39","#bda26d",3)
 	chosen.border_width_left = 3
 	_list.add_theme_stylebox_override("selected",chosen)
 	_list.add_theme_stylebox_override("selected_focus",chosen)
 	var focus := _focus_frame()
 	focus.set_border_width_all(1)
-	focus.border_color = Color("#ceb883")
+	focus.border_color = Color("#95bfb8")
 	_list.add_theme_stylebox_override("focus",focus)
 	_list.add_theme_color_override("font_color",PARCHMENT)
 	_list.add_theme_color_override("font_selected_color",Color("#faf1db"))
@@ -273,7 +299,7 @@ func _setup_list(parent: Control) -> void:
 func _setup_endless() -> void:
 	var panel := PanelContainer.new()
 	panel.name = "EndlessTide"
-	panel.add_theme_stylebox_override("panel",_surface("#11262d","#426d6a",6))
+	panel.add_theme_stylebox_override("panel",_surface("#132d3399","#45746c99",5))
 	add_child(panel)
 	var row := _horizontal(panel,11)
 	row.add_child(TideSigil.new())
@@ -289,7 +315,7 @@ func _setup_endless() -> void:
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		button.tooltip_text = "Deal damage or heal alongside %d allies. Fight until the party falls.\nIf you fall, your allies can revive you by clearing the wave." % (count-1)
 		button.accessibility_description = button.tooltip_text
-		button.add_theme_stylebox_override("normal",_surface("#1b403f","#719f95",8))
+		button.add_theme_stylebox_override("normal",_surface("#123535","#719f9596",7))
 		button.add_theme_stylebox_override("hover",_surface("#265452","#bce9d9",8))
 		button.add_theme_color_override("font_color",Color("#d1f6e8"))
 		row.add_child(button)
@@ -307,7 +333,7 @@ func _role_button(row: Control, button: Button, key: String, caption: String, in
 	button.toggle_mode = true
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var lit := _surface("#23363c","#b2ac98",7)
-	lit.bg_color = Color("#24221c").lerp(ink,.13)
+	lit.bg_color = Color("#0c1a21").lerp(ink,.16)
 	lit.border_color = ink.darkened(.23)
 	lit.border_width_bottom = 3
 	button.add_theme_stylebox_override("pressed",lit)
@@ -400,7 +426,42 @@ func _setup_roles() -> void:
 		button.tooltip_text = "F%d   ·   Healer   ·   %s\n%s   —   %s\n%s   —   %s" % [
 			id+1,caption,book[1].title,book[1].text,book[2].title,book[2].text]
 		_paths.append(button)
-	_sync_role()
+	_advice=_text(bar,"",16,false,Color("#aed3cb"))
+	_advice.size_flags_horizontal=SIZE_EXPAND_FILL
+	_advice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	# Preview the healing row without committing a change to the player's role.
+	_healer.focus_entered.connect(_preview_paths)
+	_healer.focus_exited.connect(_release_preview, CONNECT_DEFERRED)
+	for option in _paths:
+		option.focus_exited.connect(_release_preview, CONNECT_DEFERRED)
+
+func _preview_paths() -> void:
+	_path_heading.get_parent().show()
+	_advice.hide()
+
+func _release_preview() -> void:
+	if not is_inside_tree() or _healer.button_pressed:return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus != _healer and (not focus is Button or focus not in _paths):
+		_path_heading.get_parent().hide()
+		_advice.show()
+
+func _tactic()->String:
+	var s=_game.schools
+	var school:int=_game.profile.school
+	if school==s.HEALER:return ""
+	var aspect:int=s.aspect_for(school)
+	var kit:Array=s.book(school)
+	if _game.profile.nacrewing:return "Send Splinter Comet into a crowd. Save Winter Reliquary for a wounded ally."
+	match aspect:
+		1:return "Chill a pack with Icebound Gale to widen the blast of Splinterstorm."
+		2:return "Root a pack with Awaken Willow. Briar Harvest heals your weakest ally."
+		3:return "Mark foes with Astral Conjunction. Detonate the marks with Cometfall."
+		4:return "Bind souls with Funeral Toll. Reaping Arc restores health for each soul."
+		5:return "Dash, then use Silk Guillotine or Night Parade within 3 s for 50% more damage."
+	if school==2:return "Interrupt with Thunderclap. Use Forked Sky when enemies gather."
+	if school==4:return "Hold Tideglass for a heavy blow. Great Flood also shields the party."
+	return "Mark enemies with %s, then strike with %s before the marks fade."%[kit[1].title,kit[2].title]
 
 func _sync_role() -> void:
 	var healing: bool = _game.profile.school == _game.schools.HEALER
@@ -408,6 +469,9 @@ func _sync_role() -> void:
 	_damage.set_pressed_no_signal(not healing)
 	_healer.set_pressed_no_signal(healing)
 	_path_heading.get_parent().visible=healing
+	_advice.visible=not healing
+	_advice.text=_tactic()
+	_powers.refresh()
 	_healer.tooltip_text = "Heal the party with %s spells. Select any path to switch." % _paths[path].text
 	for id in _paths.size():
 		_paths[id].set_pressed_no_signal(healing and path == id)
@@ -429,13 +493,17 @@ func _choose_role(healing: bool, path := -1) -> void:
 			_game.set_nacrewing(true,_game.profile.nacre_skin,true)
 	elif not healing and aspect>0:_game.schools.choose_class(aspect)
 	else:_game.schools.choose(_game.schools.HEALER if healing else _damage_school)
+	var brief:=is_instance_valid(_boss_detail) and _boss_detail.button_pressed
 	_sync_role()
 	_show_destination(selected_id)
 	_list.grab_focus()
+	if brief:_boss_detail.button_pressed=true
 
 func _setup_hero(parent: Control) -> void:
 	_hero.clip_contents = true
-	_hero.add_theme_stylebox_override("panel",_surface("#17212b","#6c7676",1))
+	_hero.add_theme_stylebox_override("panel",_surface("#091722","#ac9369",1))
+	_new_ink.gradient.offsets=PackedFloat32Array([0.,.20,.43,.65,1.])
+	_new_ink.gradient.colors=PackedColorArray([Color("#05121afc"),Color("#07161ce7"),Color("#09171fbc"),Color("#06121a18"),Color("#08121a00")])
 	parent.add_child(_hero)
 	var layers := Control.new()
 	_hero.add_child(layers)
@@ -479,9 +547,9 @@ func _fit_window() -> void:
 	_hud.modal.offset_top = -extent.y*.5
 	_hud.modal.offset_right = extent.x*.5
 	_hud.modal.offset_bottom = extent.y*.5
-	_path_heading.text = "Healer paths   F1–F6  " if extent.x>=960 else "F1–F6  "
+	_path_heading.text = "Healer paths   F1–F6  " if extent.x>=1090 else "F1–F6  "
 	var extra := 68. if not _endless_buttons.is_empty() else 0.
-	_hero.custom_minimum_size.y = clampf(extent.y-499.-extra,108. if extra>0. else 135.,212.)
+	_hero.custom_minimum_size.y = clampf(extent.y-470.-extra,108. if extra>0. else 135.,236.)
 
 func select_category(start: int) -> void:
 	if start not in [0,10]: return
@@ -556,13 +624,22 @@ func _opening_kind(id: int, room: Dictionary) -> String:
 	return EncounterScore.kind_for(code,boss)
 
 func _opening_response(kind: String, boss: String) -> String:
+	var school:int=_game.profile.school
+	var healing:bool=school==_game.schools.HEALER
+	var kit:Array=_game.schools.book(school)
 	match kind:
 		"toll": return "Leave the first circle, then step inside the returning ring to expose the Bell Diver."
-		"pearl_gaze": return "Leave the circle before impact. Damage classes can interrupt the gaze with spell 2 when the iris opens."
-		"whiteout": return "Reach the lit watchfire before Whiteout lands. Cast your first spell (1) to return its flame."
+		"pearl_gaze":
+			if healing:return "Leave the circle before impact. Guard the party with %s while a damage dealer interrupts the open iris."%kit[3].title
+			return "Leave the circle before impact. When the iris opens, hit Velis with %s to interrupt the gaze."%kit[1].title
+		"whiteout":
+			if healing:return "Reach the lit watchfire before Whiteout lands. Use %s to shield the party if allies fall behind."%kit[3].title
+			return "Reach the lit watchfire before Whiteout lands. Cast %s to return its flame."%kit[0].title
 		"breath":
 			if boss == "Vaelora, Last of the Stars":
-				return "Sidestep White Breath. Arcane Wizards can strike the exposed Rimeheart with Chain Lightning (4)."
+				if healing:return "Sidestep White Breath. Use %s to shield the party, then %s to heal survivors."%[kit[3].title,kit[2].title]
+				if school==_game.schools.ARCANE:return "Sidestep White Breath. Strike Vaelora’s exposed Rimeheart with %s."%kit[3].title
+				return "Sidestep White Breath. Focus your attacks on Vaelora while her Rimeheart is exposed."
 			return "Move sideways out of the breath path before the dragon exhales."
 		"claw":
 			if boss == "Mourner in Pearl":
@@ -587,7 +664,7 @@ func _boss_row(row: Control, id: int, room: Dictionary) -> Button:
 	button.toggle_mode = true
 	button.tooltip_text = "Show or hide the opening attack and Wizard response."
 	for state in ["normal","hover","pressed"]:
-		var surface := _surface("#26251e" if state != "hover" else "#524331","#6a5a46" if state == "normal" else "#b89c65",3)
+		var surface := _surface("#18292f" if state != "hover" else "#24403e","#465a5b" if state == "normal" else "#b89c65",3)
 		surface.content_margin_left = 9.
 		button.add_theme_stylebox_override(state,surface)
 	column.add_child(button)
@@ -670,7 +747,7 @@ func _show_destination(id: int) -> void:
 	stops.append(_close)
 	stops.append(_damage)
 	stops.append(_healer)
-	if _healer.button_pressed:stops.append_array(_paths)
+	stops.append_array(_paths)
 	for i in stops.size():
 		stops[i].focus_next = stops[i].get_path_to(stops[(i+1)%stops.size()])
 		stops[i].focus_previous = stops[i].get_path_to(stops[posmod(i-1,stops.size())])
@@ -694,7 +771,8 @@ func _update_mode() -> void:
 		_record.text = "Best  %s   ·   %s" % [format_clear_time(tide_best),_clear_record(victories)] if tide_best>0 else _clear_record(victories)
 		var recovered: bool = _game.owns("equipment",3)
 		_rewards.text = "Recovered focus   Tideglass Prism" if recovered else "First High Tide victory   ·   Tideglass Prism"
-		_rewards.text += "\nEquip the prism to recharge Mist Step when Frostbind hits."
+		var opener:String=_game.schools.book(_game.profile.school)[1].title
+		_rewards.text+="\nRecharge Mist Step when an offensive second spell hits." if _game.profile.school==_game.schools.HEALER else "\nEquip the prism to recharge Mist Step when %s hits."%opener
 		_rewards.visible = true
 		_enter.text = "High Tide  ·  40" if _grand else "Enter High Tide"
 		return
@@ -777,12 +855,19 @@ func _close_journal() -> void:
 	_hud.close_journal()
 
 func _pad_hint() -> void:
-	_index_hint.text = "L1 / R1   Tabs     ·     Cross / A   Select"
+	_powers.scheme(true)
+	_folio_keys.text="Inspect   "+_game.harbor_pad.menu_keys()[3]
 	_close.text = "Back   Circle / B"
 
 func pad_button(key: int) -> bool:
 	if not is_visible_in_tree() or _hud.page != "finder": return false
 	_pad_hint()
+	if key in [JOY_BUTTON_X,JOY_BUTTON_Y]:
+		_powers.step(1 if key==JOY_BUTTON_X else -1)
+		return true
+	if _powers._pinned>=0:
+		_powers.clear()
+		if key in [JOY_BUTTON_B,JOY_BUTTON_BACK]:return true
 	var current := get_viewport().gui_get_focus_owner()
 	if not current or not is_ancestor_of(current): current = _list
 	match key:
@@ -822,7 +907,7 @@ func _pad_step(current: Control, key: int) -> void:
 		return
 	# Traverse by section, independent of scroll position and monitor aspect.
 	# Top links and Endless Tide only exist when opened from town.
-	var rows: Array = [_arena_buttons + [_close], [_damage,_healer] + (_paths if _healer.button_pressed else [])]
+	var rows: Array = [_arena_buttons + [_close], [_damage,_healer] + (_paths if _path_heading.get_parent().visible else [])]
 	if not _endless_buttons.is_empty(): rows.append(_endless_buttons)
 	rows.append_array([[_dungeons,_raids],[_list],[_direct,_voyage,_forty] if _forty.visible else [_direct,_voyage],[_boss_detail],[_tide_toggle],[_enter]])
 	for i in rows.size():
@@ -845,16 +930,35 @@ func _pad_step(current: Control, key: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or _hud==null or _hud.page!="finder": return
-	if (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
-		_index_hint.text = "Double-click or press Enter to join."
+	var mouse_return:bool= event is InputEventMouseMotion and _powers._pad_keys and event.relative.length_squared()>4.
+	if mouse_return or ((event is InputEventKey or event is InputEventMouseButton) and event.pressed):
 		_close.text = "Close   Esc"
+		_folio_keys.text="Inspect   1–5"
+		_powers.scheme(false)
+		if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			if _powers.page_click(event.position):
+				get_viewport().set_input_as_handled()
+				return
+			var over:=get_viewport().gui_get_hovered_control()
+			if not _powers.get_global_rect().has_point(event.position) and (not over is Button or over not in _paths) and over not in [_healer,_damage]:
+				_powers.clear()
 	# Controller input is routed through HarborPad to track held buttons.
 	if event is InputEventJoypadButton: return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_close_journal()
+		if _powers._pinned>=0:_powers.clear()
+		else:_close_journal()
 	elif event is InputEventKey and event.pressed and not event.echo and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
+		if key in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_KP_1,KEY_KP_2,KEY_KP_3,KEY_KP_4,KEY_KP_5]:
+			get_viewport().set_input_as_handled()
+			_powers.toggle(key-KEY_KP_1 if key>=KEY_KP_1 else key-KEY_1)
+			return
+		if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE] and _powers._pinned>=0:
+			_powers.clear()
+			get_viewport().set_input_as_handled()
+			return
+		if key<KEY_F1 or key>KEY_F6:_powers.clear()
 		if key==KEY_B and _forty.visible:
 			get_viewport().set_input_as_handled()
 			_choose_grand()

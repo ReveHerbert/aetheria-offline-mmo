@@ -195,8 +195,16 @@ func _healing_line(slot:int)->String:
 	return "" if slot==4 else label+"   "+_mend(base)
 
 func _spell_numbers(slot:int,aspect:int)->String:
-	if game.profile.get("nacrewing",false):return ""
 	if slot>5:return ""
+	if game.profile.get("nacrewing",false):
+		const Wing=preload("res://code/nacre_spells.gd")
+		match slot:
+			1:return _hit_pair("Breath",Wing.BREATH)+"\n"+_hit_pair("Graze",Wing.GRAZE)
+			2:return _hit_pair("Impact",Wing.WIND_HIT)+"\n"+_hit_pair("4 ×",Wing.WIND_PULSE)
+			3:return _hit_pair("Comet",Wing.COMET)+"\n"+_hit_pair("Shard",Wing.SHARD)
+			4:return "Heal   4 × "+_mend(Wing.MEND)+"    ·    Protected for 2 s"
+			5:return _hit_pair("Bind",Wing.ACCORD)+"\n"+_hit_pair("Each strike",Wing.COMPEL)
+		return ""
 	var kind:=tooltip_school
 	var arcane:=kind==Schools.ARCANE and aspect==0
 	var raw:float=[0.,31.,47.,game.FallingStar.BASE_DAMAGE,76.,game.AurelFlight.DAMAGE][slot] if arcane else Schools.base_hit(kind,aspect,slot)
@@ -253,6 +261,8 @@ func refresh_tooltips():
 			var spell: Dictionary = game.schools.book(tooltip_school)[i]
 			title = spell.title
 			description = spell.text
+			if i==1 and tooltip_focus==3 and game.profile.nacrewing:
+				focus="%s · Cloud Mantle recharges Mist Step on hit."%game.FOCI[3]
 			if i==attuned_slot and game.schools.aspect_for(tooltip_school):
 				focus="%s · %s"%[game.FOCI[tooltip_focus],game.schools.focus_text(tooltip_focus)]
 			if i == 2 and not game.profile.nacrewing and Schools.RESONANCE.has(tooltip_school) and game.schools.aspect_for(tooltip_school)==0:
