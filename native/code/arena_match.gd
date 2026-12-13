@@ -701,6 +701,7 @@ func _hurt(u:Dictionary,foe:Dictionary,power:float):
 	if foe.hp<=0.:
 		if heal_target>=0 and (is_same(foe,units[heal_target]) or is_same(foe,units[0])):heal_target=-1
 		u.kills+=1
+		if state=="battle" and u.team==0 and foe.team!=0:game.season.defeated()
 		foe.node.rotation.z=PI*.5
 		foe.node.position.y=.28
 		game.animate(foe.figure,"idle")

@@ -3,6 +3,9 @@ const SeaRoutes=preload("res://code/sea_routes.gd")
 
 # Experience belongs to the wizard, regardless of character appearance.
 # A milestone is a permanent earned chest. Opening and wearing are separate.
+const KILL_XP:=10
+var moons:=preload("res://code/six_moons.gd").new()
+var _pending:=false
 const ID:="moonwake_01"
 const TITLE:="Moonwake"
 const VICTORY_XP:=150
@@ -46,6 +49,7 @@ static func expedition_xp(site:int,high:bool)->int:
 func setup(g)->void:
 	game=g
 	restore(g.profile.get("season",{}))
+	moons.restore(g.profile.get("previous_passages",{}).get(moons.ARCHIVE,{}),xp,int(Time.get_unix_time_from_system()))
 	_sync()
 
 func restore(raw:Variant)->void:
@@ -111,33 +115,51 @@ func next_reward()->int:
 	return ORDER.back()
 
 func armour_bonus()->float:
-	return (100. if wearing(0) else 0.)+(120. if wearing(6) else 0.)+(240. if wearing(7) else 0.)+(300. if wearing(4) else 0.)
+	return moons.stat(equipped,moons.ARMOUR,100)+(100. if wearing(0) else 0.)+(120. if wearing(6) else 0.)+(240. if wearing(7) else 0.)+(300. if wearing(4) else 0.)
 
 func power()->float:
-	return 1.+(.06 if wearing(2) else .0)+(.08 if wearing(5) else .0)+(.12 if wearing(8) else .0)
+	return 1.+.01*moons.stat(equipped,moons.POWER,5)+(.06 if wearing(2) else .0)+(.08 if wearing(5) else .0)+(.12 if wearing(8) else .0)
 
 func mending()->float:
-	return 1.+(.10 if wearing(3) else .0)+(.08 if wearing(5) else .0)
+	return 1.+.01*moons.stat(equipped,moons.HEALS,5)+(.10 if wearing(3) else .0)+(.08 if wearing(5) else .0)
 
 func _sync()->void:
+	if moons.ready and game.profile.has("previous_passages"):
+		game.profile.previous_passages[moons.ARCHIVE]=moons.state()
 	game.profile.season={"id":ID,"xp":xp,"opened":opened,"equipped":equipped,"forms":_forms.duplicate()}
 	game.armour=game.Balance.WIZARD+armour_bonus()
 	if game.town:game.hp=game.armour
 
 func _commit()->bool:
+	_pending=false
 	_sync()
 	saved=game.save()==OK
 	return saved
 
-func award(amount:int=VICTORY_XP)->void:
+func defeated(count:int=1)->void:
+	if count<=0:return
+	award(KILL_XP*mini(count,10000),true)
+
+func _flush()->void:
+	if not _pending or not is_instance_valid(game):return
+	_pending=false
+	saved=game.save()==OK
+
+func award(amount:int=VICTORY_XP,deferred:=false)->void:
 	if amount<=0 or amount%5!=0:return
 	var old:=xp
 	last_gain=mini(MAX_XP-xp,amount)
 	xp+=last_gain
+	moons.earn(last_gain,int(Time.get_unix_time_from_system()))
 	last_chest=-1
 	for id in ORDER:
 		if old<target(id) and unlocked(id):last_chest=id
-	_commit()
+	if deferred:
+		_sync()
+		if not _pending:
+			_pending=true
+			_flush.call_deferred()
+	else:_commit()
 	notice="+%d seasonal XP    ·    %d total"%[last_gain,xp] if old<MAX_XP else "Seasonal XP at maximum"
 	if last_chest>=0:notice+="    ·    New chest!  Open with %s at college"%game.key_label(KEY_J)
 	if game.free_flight:notice+="    ·    Session only"

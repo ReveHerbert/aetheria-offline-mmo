@@ -1841,6 +1841,7 @@ func hit(enemy,n,personal:=true):
 	enemy.hp=maxf(0.,enemy.hp-n*Balance.DAMAGE*multiplier);charge=minf(100.,charge+n*.042)
 	if personal:meter.record(0,enemy,before-enemy.hp,crit)
 	if enemy.hp<=0:
+		season.defeated()
 		hide_score_marks(enemy)
 		if enemy.boss:
 			if enemy.has("summons"):enemy.summons.dismiss(self)

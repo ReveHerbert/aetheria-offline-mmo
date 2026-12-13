@@ -10,7 +10,10 @@ const GREY:=Color("#b2c7ca")
 const LINE:=Color("#36565d")
 const INK:=Color("#0c1a21")
 const SLOTS:=[5,4,7,6,1,3,2,0,8]
-enum { DETAILS, FORMS, GUIDE }
+enum { DETAILS, FORMS, GUIDE, TRACK }
+var track:Button
+var chapters:Array[Control]=[]
+var chapter:=0
 var panel:=DETAILS
 var _previous_panel:=DETAILS
 var form_button:Button
@@ -135,7 +138,11 @@ func setup(hud)->void:
 	status=_label("Status","",473,338,475,29,17,GOLD)
 	action=_button("Claim","",_activate,473,377,476,47)
 	_label("Where","Equipment bonuses apply to dungeons and raids.",473,429,481,26,15,GREY)
-	_label("SeasonTitle","Moonwake   /   Treasure path",14,473,420,40,23,PEARL,true)
+	_label("SeasonTitle","Moonwake",14,473,177,40,22,PEARL,true)
+	s.moons.refresh(int(Time.get_unix_time_from_system()))
+	chapter=mini(5,floori(s.moons.rank/30.))
+	track=_button("Almanac","",_track,195,472,235,43)
+	track.add_theme_color_override("font_color",SEA)
 	activities=_button("SeasonGuide","Ways to earn XP",_guide,444,472,182,43)
 	activities.tooltip_text="See victory rewards and track your first discoveries."
 	details.assign([header,totals,item,type_text,title,effect,story,status,action,get_node("Where")])
@@ -159,27 +166,93 @@ func _process(_dt:float)->void:
 		_refresh()
 
 func _choose(id:int)->void:
-	if panel==GUIDE:_show_panel(_previous_panel)
+	if panel in [GUIDE,TRACK]:_show_panel(_previous_panel)
 	selected=id
 	chosen=maxi(0,s.variant(id))
 	_refresh()
+
+func _track()->void:
+	if chapters.is_empty():
+		chapters.append(_label("SeasonNumber","",470,78,484,36,23,PEARL,true))
+		chapters.append(_label("SeasonDate","",471,115,480,26,17,GOLD))
+		for i in 6:
+			var b:=_button("Phase%d"%i,"",_chapter.bind(i),471,157+39*i,480,35)
+			b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+			chapters.append(b)
+		chapters.append(_label("NextRank","",471,393,480,26,17,SEA))
+		chapters.append(_label("Seal","Nine pieces worn  ·  Each chapter adds 100 armour, 5% power & healing",471,423,484,30,15,PEARL))
+	if panel==TRACK:
+		_show_panel(_previous_panel)
+	else:
+		if panel!=GUIDE:_previous_panel=panel
+		_show_panel(TRACK)
+	_refresh()
+
+func _chapter(index:int)->void:
+	chapter=index
+	_refresh()
+
+func _refresh_track()->void:
+	var m=s.moons
+	track.text="Back to gear" if panel==TRACK else "Six Moons    ·    Rank %d / 180"%m.rank
+	track.tooltip_text="Follow six months of permanent upgrades for your gear. Earn 10 XP per enemy plus activity bonuses."
+	get_node("SeasonTitle").text=m.NAMES[chapter] if panel==TRACK else "Moonwake"
+	get_node("Rules").text=("Select an item for details. Upgrades stay on your gear after the season ends." if panel==TRACK else "+10 XP per enemy   ·   Bonus XP for completed activities.  ")+("   Free Flight progress is temporary." if g.free_flight else "")
+	if panel!=TRACK:return
+	_fit(get_node("SeasonNumber"),"Six Moons    /    Rank %d of 180"%m.rank,23)
+	var period:String=("Until "+Time.get_datetime_string_from_unix_time(m.finish,true).substr(0,16)+" UTC") if m.finish>0 else "Six months from your first XP"
+	_fit(get_node("SeasonDate"),"%s   ·   %d XP this season"%[period,m.points],17)
+	for i in 6:
+		var b:Button=get_node("Phase%d"%i)
+		var count:int=clampi(m.rank-i*30,0,30)
+		b.text="   %s    ·    %d – %d"%[m.NAMES[i],i*30+1,i*30+30]
+		b.tooltip_text="%d / 30 ranks    ·    %d XP per rank"%[count,m.FEES[i]]
+		b.accessibility_description=b.tooltip_text
+		b.add_theme_stylebox_override("normal",h.style(Color("173b3f") if i==chapter else Color("101e23"),GOLD if i==chapter else LINE))
+		if not b.has_meta("pips"):
+			b.set_meta("pips",true)
+			b.draw.connect(_marks.bind(b,i))
+		b.queue_redraw()
+	var next:String="All six seals earned. Your equipment keeps its power." if m.rank==180 else "%d XP to rank %d    ·    Best rank %d"%[m.threshold(m.rank+1)-m.points,m.rank+1,m.best]
+	_fit(get_node("NextRank"),next,17)
+	for i in 9:
+		var slot:int=m.ORDER[i]
+		var need:int=chapter*30+m.SEALS[i]
+		var ready:bool=m.best>=need
+		var b:Button=path[slot]
+		b.get_node("Artwork").configure(s.ICONS[slot],not ready)
+		var level:Label=get_node("Level%d"%slot)
+		level.text="Rank %d"%need
+		level.add_theme_color_override("font_color",SEA if ready else GREY)
+		b.tooltip_text="%s   ·   %s %s\nRank %d    /    %d XP\n%s\n%s"%[s.NAMES[slot],m.NAMES[chapter],s.SLOTS[slot],need,m.threshold(need),m.bonus(slot,chapter+1),"Earned permanently" if ready else "Equip the item to use this upgrade once earned."]
+		b.accessibility_name=b.tooltip_text
+
+func _marks(b:Button,i:int)->void:
+	var count:int=clampi(s.moons.rank-i*30,0,30)
+	for j in 30:
+		var x:=245.+j*7.4
+		var seal:bool=(j+1) in s.moons.SEALS or j==29
+		var c:Color=(GOLD if seal else SEA) if j<count else (Color("967855") if seal else LINE)
+		b.draw_rect(Rect2(x,10. if seal else 13.,4.,15. if seal else 9.),c)
 
 func _guide()->void:
 	if itinerary.is_empty():_build_guide()
 	if panel==GUIDE:
 		_show_panel(_previous_panel)
 	else:
-		_previous_panel=panel
+		if panel!=TRACK:_previous_panel=panel
 		_show_panel(GUIDE)
+	_refresh()
 
 func _show_panel(mode:int)->void:
 	panel=mode
 	for node in details:node.visible=panel==DETAILS
 	for node in forms:node.visible=panel==FORMS
 	for node in itinerary:node.visible=panel==GUIDE
+	for node in chapters:node.visible=panel==TRACK
 	_show_icon()
 	if panel==FORMS:_refresh_forms()
-	form_button.visible=panel!=GUIDE
+	form_button.visible=panel not in [GUIDE,TRACK]
 	form_button.text="Item details" if panel==FORMS else "Legendaries"
 	form_button.tooltip_text="Return to the selected item." if panel==FORMS else "Compare eight legendary forms for this slot."
 	activities.text=("Legendaries" if _previous_panel==FORMS else "Item details") if panel==GUIDE else "Ways to earn XP"
@@ -255,16 +328,16 @@ func _select_form(index:int)->void:
 func _refresh_forms()->void:
 	var locked:bool=not s.owned(selected)
 	form_title.text="LEGENDARY    /    "+s.SLOTS[selected].to_upper()
-	_fit(form_base,"%s   ·   %s"%[s.NAMES[selected],s.EFFECTS[selected]],18)
+	_fit(form_base,"%s   ·   %s"%[s.NAMES[selected],s.moons.effect(selected,s.EFFECTS[selected])],18)
 	for i in 8:
 		var b:=choices[i]
 		var caption:String=s.legendary_name(selected,i)
 		var power:String=s.legendary_text(selected,i)
 		_fit(b.get_node("Name"),caption,17)
 		b.get_node("Seal").configure(selected,i,locked)
-		b.tooltip_text="%s\n%s\n%s"%[caption,s.EFFECTS[selected],power]
+		b.tooltip_text="%s\n%s\n%s"%[caption,s.moons.effect(selected,s.EFFECTS[selected]),power]
 		b.accessibility_name=caption
-		b.accessibility_description=s.EFFECTS[selected]+". "+power
+		b.accessibility_description=s.moons.effect(selected,s.EFFECTS[selected])+". "+power
 		if i%2==0:b.focus_neighbor_left=b.get_path_to(gear[selected])
 	_preview(chosen)
 
@@ -301,7 +374,7 @@ func _preview(index:int)->void:
 	apply_form.tooltip_text=choices[chosen].tooltip_text
 	apply_form.accessibility_description=choices[chosen].tooltip_text.replace("\n","   ")
 	restore_base.disabled=not owned or current<0
-	restore_base.tooltip_text="%s\n%s\n%s"%[s.NAMES[selected],s.EFFECTS[selected],s.FLAVOUR[selected]]
+	restore_base.tooltip_text="%s\n%s\n%s"%[s.NAMES[selected],s.moons.effect(selected,s.EFFECTS[selected]),s.FLAVOUR[selected]]
 	restore_base.accessibility_description=restore_base.tooltip_text.replace("\n","   ")
 	# Browse with the arrows. Tab moves directly from a preview to an action.
 	var next:=apply_form if not apply_form.disabled else restore_base if not restore_base.disabled else form_button
@@ -351,7 +424,7 @@ func _build_guide()->void:
 	_row(104,"Dungeon","%d   /   %d XP"%[s.expedition_xp(0,false),s.expedition_xp(0,true)])
 	_row(130,"Raid","%d   /   %d XP"%[s.expedition_xp(10,false),s.expedition_xp(10,true)])
 	_row(156,"Arena   ·   2v2, 3v3, 5v5, 2v2v2","%d XP"%s.VICTORY_XP)
-	itinerary.append(_label("Defeat","Defeat or draw   +%d XP      ·      Leaving a match early pays 0."%s.FINISH_XP,470,184,488,24,15,GREY))
+	itinerary.append(_label("Defeat","Defeat or draw   +%d XP    ·    Leave early to keep only kill XP."%s.FINISH_XP,470,184,488,24,15,GREY))
 	itinerary.append(_label("Discoveries","FIRST DISCOVERIES",470,216,253,26,16,SEA))
 	itinerary.append(_label("Completed","Found",736,216,80,26,15,GREY,false,HORIZONTAL_ALIGNMENT_RIGHT))
 	itinerary.append(_label("Reward","XP each",838,216,117,26,15,GREY,false,HORIZONTAL_ALIGNMENT_RIGHT))
@@ -387,7 +460,7 @@ func _tint_slot(b:Button,id:int,chest:bool,power:String)->void:
 	style.set_content_margin_all(0)
 	b.add_theme_stylebox_override("normal",style)
 	b.add_theme_stylebox_override("hover",h.style(fill.lightened(.10),glow))
-	var tip:="%s   ·   %s\n%s"%[_item_name(id),s.RARITY[tier],s.EFFECTS[id]]
+	var tip:="%s   ·   %s\n%s"%[_item_name(id),s.RARITY[tier],s.moons.effect(id,s.EFFECTS[id])]
 	if not power.is_empty():tip+="\n"+power
 	tip+="\n"+("Equipped" if worn else "In collection" if owned else "Open chest" if earned else "%d XP required"%s.target(id))
 	b.accessibility_name=tip.replace("\n","   ")
@@ -428,7 +501,7 @@ func _refresh()->void:
 	type_text.add_theme_color_override("font_color",tint)
 	_fit(title,_item_name(id),26)
 	title.add_theme_color_override("font_color",tint)
-	effect.text=s.EFFECTS[id]
+	_fit(effect,s.moons.effect(id,s.EFFECTS[id]),19)
 	var power:String=s.legendary_text(id)
 	var legendary:=not power.is_empty()
 	_power(story,power if legendary else s.FLAVOUR[id])
@@ -439,7 +512,7 @@ func _refresh()->void:
 	item.configure(s.ICONS[id],false)
 	if index>=0:large_icon.configure(id,index,false)
 	_show_icon()
-	progress.text="%d seasonal XP"%s.xp
+	progress.text="%d lifetime XP"%s.xp if panel==TRACK else "%d seasonal XP"%s.xp
 	var remaining:int=s.target(id)-s.xp
 	status.text="Equipped" if worn else "In your collection" if owned else "A chest is waiting for you." if unlocked else "%d seasonal XP to go"%remaining
 	action.text="Unequip" if worn else "Equip" if owned else "Open chest" if unlocked else "Unlock at %d XP"%s.target(id)
@@ -451,7 +524,9 @@ func _refresh()->void:
 		var ability:String=power if slot==id else s.legendary_text(slot)
 		_tint_slot(gear[slot],slot,false,ability)
 		_tint_slot(path[slot],slot,true,ability)
+		get_node("Level%d"%slot).text=str(s.target(slot))
 		get_node("Level%d"%slot).add_theme_color_override("font_color",SEA if s.owned(slot) else GOLD if s.unlocked(slot) else GREY)
+	_refresh_track()
 	if panel==FORMS:_refresh_forms()
 	queue_redraw()
 
@@ -488,6 +563,7 @@ func _draw()->void:
 	for i in 8:
 		var start:=Vector2(92.+108.*i,555.)
 		var t:=clampf(float(s.xp-s.MILESTONES[i])/(s.MILESTONES[i+1]-s.MILESTONES[i]),0.,1.)
+		if panel==TRACK:t=clampf(float(s.moons.best-chapter*30-s.moons.SEALS[i])/(s.moons.SEALS[i+1]-s.moons.SEALS[i]),0.,1.)
 		draw_line(start,start+Vector2(38,0),LINE,2.)
 		if t>0.:draw_line(start,start+Vector2(38*t,0),GOLD,2.)
 	for id in gear:
