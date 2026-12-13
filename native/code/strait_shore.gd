@@ -5,7 +5,7 @@ extends RefCounted
 static var _chart: ArrayMesh
 static var _shore: ArrayMesh
 
-static func build(isle: Node3D) -> void:
+static func build(isle: Node3D,show_bearings:=true) -> void:
 	if _chart == null:
 		var alloy := ShaderMaterial.new()
 		alloy.shader = preload("res://code/strait_shore.gdshader")
@@ -19,6 +19,7 @@ static func build(isle: Node3D) -> void:
 		mason.harbor()
 		_shore = mason.finish()
 	for geometry: ArrayMesh in [_chart, _shore]:
+		if not show_bearings and geometry==_chart:continue
 		var piece := MeshInstance3D.new()
 		piece.name = "PilotsChart" if geometry == _chart else "DrownedViaduct"
 		piece.mesh = geometry

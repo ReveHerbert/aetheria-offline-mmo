@@ -123,7 +123,7 @@ func setup(hud, initial_high_tide := false) -> void:
 	if _game.town:
 		var arena:=Button.new()
 		_button(arena,"OpenArena","PvP    "+_game.key_label(KEY_O),_game.arena_lobby)
-		arena.tooltip_text="Offline arena   ·   Face AI teams, view local ratings or enter a battleground."
+		arena.tooltip_text="Offline arena   ·   Fight local AI. Pick Last Watch for one life in 5v5, 10v10 or 20v20."
 		top.add_child(arena)
 		_arena_buttons.append(arena)
 		var crew:=Button.new()

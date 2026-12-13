@@ -45,7 +45,7 @@ static func _avoid(g)->Array[Rect2]:
 			var z:float=view._zoom
 			var origin:Vector2=view._origin
 			var reserved:=[Rect2(24,0,226,194),Rect2(1190,0,226,194),Rect2(298,610,848,190),Rect2(568,0,304,87)]
-			if arena.get("size_mode")==10:
+			if arena.get("size_mode") in [10,20] or arena.get("elimination"):
 				reserved[0]=view._strait_roster_box(0)
 				reserved[1]=view._strait_roster_box(1)
 				reserved[3]=view._strait_score_box()

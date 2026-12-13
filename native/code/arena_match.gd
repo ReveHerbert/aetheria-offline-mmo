@@ -11,24 +11,47 @@ const Ladder = preload("res://code/arena_ladder.gd")
 const Strait = preload("res://code/strait_routes.gd")
 var crown=preload("res://code/watch_crown.gd").new()
 var receipt:Dictionary={}
+const LastWatch=preload("res://code/last_watch.gd")
+var elimination:=false
+var watch_size:=0
+var _turn:=0
 var _before_strait:=2
 
 func battleground(strait:=false)->void:
+	_field(10 if strait else 5,false)
+
+func _select_watch(count:=0)->void:
+	if state!="lobby" or choosing:return
+	if count==0:
+		match watch_size:
+			0:watch_size=5
+			5:watch_size=10
+			10:watch_size=20
+			_:watch_size=0
+	elif LastWatch.ARMOUR.has(count):watch_size=count
+	view.queue_redraw()
+
+func last_stand(count:int)->void:
+	if not LastWatch.ARMOUR.has(count) or choosing:return
+	if state=="" and (game.gates.pending>=0 or game.hud.page not in ["","finder"]):return
+	_field(count,true)
+
+func _field(count:int,one_life:bool)->void:
 	if state!="lobby" and (state!="" or not game.town):return
+	var strait:=count>=10
 	_before_strait=format_id()
 	var next:=_next_map
 	_next_map=0
 	map_id=0
 	PILLARS=Courts.LAYOUTS[0]
 	ROCK=Courts.RADII[0]
-	open(true,strait)
+	open(true,strait,one_life)
 	_next_map=next
-	if strait:
-		size_mode=10
-		team_count=2
-	else:set_format(5)
-	crown.active=true
-	VITALITY=Balance.DUELIST*(2.25 if strait else 1.75)
+	size_mode=count
+	team_count=2
+	crown.active=not one_life
+	elimination=one_life
+	VITALITY=Balance.DUELIST*(LastWatch.ARMOUR[count] if one_life else 2.25 if strait else 1.75)
 	start()
 var map_id := 0
 var _next_map := 0
@@ -43,7 +66,9 @@ const BOT_INTERVAL := .84
 const PLATE:={2:6.4,3:3.0,5:4.7,222:4.85}
 var VITALITY:float=Balance.DUELIST*PLATE[2]
 const TITLES := ["","Aven","Senn","Idris","Lyr","Enne","Isolde","Bastien","Vesper","Darian",
-	"Neris","Orin","Sable","Gwyne","Silas","Iona","Corin","Maren","Tallis","Fenn"]
+	"Neris","Orin","Sable","Gwyne","Silas","Iona","Corin","Maren","Tallis","Fenn",
+	"Aveline","Lirien","Rhosyn","Irielle","Sorrel","Caelan","Corven","Merle","Sevrin","Ronan",
+	"Miriel","Enid","Yvaine","Maerin","Nimue","Theon","Berenice","Aldin","Pharos","Tavia"]
 var game
 var view
 var state := ""
@@ -73,6 +98,7 @@ func format_label()->String:
 
 func set_format(id:int)->void:
 	if id not in FORMATS or state not in ["","lobby"]:return
+	watch_size=0
 	team_count=3 if id==222 else 2
 	size_mode=2 if id==222 else id
 	VITALITY=Balance.DUELIST*PLATE[id]
@@ -103,20 +129,23 @@ func setup(g):
 	view.setup(self)
 
 func map_name() -> String:
+	if elimination:return "The Last Watch"
 	if size_mode==10:return "The Strait"
 	return Courts.NAMES[map_id]
 
 func _reset_field() -> void:
+	watch_size=0
 	crown.active=false
 	crown.POSTS=crown.ABBEY_POSTS
-	if size_mode==10:
+	if elimination or size_mode==10:
+		elimination=false
 		team_count=3 if _before_strait==222 else 2
 		size_mode=2 if _before_strait==222 else _before_strait
 		PILLARS=Courts.LAYOUTS[map_id]
 		ROCK=Courts.RADII[map_id]
 		VITALITY=Balance.DUELIST*PLATE[_before_strait]
 
-func open(wide:=false,strait:=false):
+func open(wide:=false,strait:=false,one_life:=false):
 	book_error=false
 	_reset_field()
 	set_format(format_id())
@@ -159,7 +188,7 @@ func open(wide:=false,strait:=false):
 	game.world.stage.add_child(_isle)
 	if strait:
 		_isle.build(game,PILLARS,ROCK,map_id,Strait.DEPTH,Strait.BREADTH)
-		preload("res://code/strait_shore.gd").build(_isle)
+		preload("res://code/strait_shore.gd").build(_isle,not one_life)
 	else:_isle.build(game,PILLARS,ROCK,map_id,crown.STRETCH if wide else 1.)
 	game.player.position=Vector3(0,0,2.1 if map_id==0 else 4.55)
 	game.player.rotation.y=-.28
@@ -224,6 +253,9 @@ func respec(id:int):
 
 func start():
 	if state not in ["lobby","result"]:return
+	if state=="lobby" and watch_size>0:
+		last_stand(watch_size)
+		return
 	game.nacre_spells.reset()
 	game.leap.reset()
 	game.schools.paths.reset()
@@ -239,6 +271,7 @@ func start():
 	dash_cd=0.
 	time_left=ROUND
 	duel_seconds=0.
+	_turn=0
 	winner=-1
 	spectator=0
 	receipt.clear()
@@ -248,9 +281,12 @@ func start():
 	heal_target=-1
 	var allies:=[game.profile.school,2 if game.profile.school!=2 else 4,1 if game.profile.school==6 else 6,5,0]
 	var foes:=[5,0 if size_mode>=3 else 1,6,3,4]
-	if size_mode==10:
+	if size_mode>=10:
 		allies.append_array([1,3,6,4,2])
 		foes.append_array([2,4,6,1,3])
+	if size_mode==20:
+		allies.append_array(LastWatch.RESERVES)
+		foes.append_array(LastWatch.RIVALS)
 	var teams:=[allies,foes,[0,4]]
 	for i in size_mode*team_count:
 		var team:=floori(float(i)/size_mode)
@@ -258,12 +294,8 @@ func start():
 		var school:int=teams[team][offset]
 		var side:=1. if team else -1.
 		var pos:=Vector3(6.4*side,0.,(offset-(size_mode-1)*.5)*2.65)
-		if size_mode==10:pos=Strait.spawn(team,offset)
-		if size_mode==5:
-			# Compact chevron, reflected across the centre. Each team
-			# has one rear support, an open centre and two flanks.
-			var flank:float=[0.,-2.,2.,-3.98,3.98][offset]
-			pos=Vector3(side*(7.3 if offset==2 else 6.15),0.,side*flank)
+		if size_mode>=10:pos=LastWatch.spawn(team,offset) if elimination else Strait.spawn(team,offset)
+		if size_mode==5:pos=LastWatch.chevron(team,offset)
 		if team_count==3:pos=Triad.spawn(map_id,i)
 		var u:Dictionary
 		if rematch:
@@ -281,6 +313,9 @@ func start():
 			"stun":0.,"rooted":0.,"immune":0.,"mark":-1,"mark_time":0.,
 			"bloom":0.,"choice":-1,"rethink":0.,"pause":.32+.14*(offset if team_count==3 or size_mode>=5 else i),
 			"barrier":0.,"cast":0.,"lane":pos.z},true)
+		if elimination:
+			# Let all four wings take the initiative in the first second.
+			u.pause=.32+.14*(offset%5)+.035*floori(offset/5.)
 		if i>0:_train(u)
 		# The current round keeps its form while the fallen player browses
 		# a different loadout. Respawn and rematch apply the new selection.
@@ -293,7 +328,7 @@ func start():
 	game.meter.begin(true)
 	# The allied group always starts on the west side. Keep a rematch
 	# independent of any camera changes while spectating.
-	if team_count==3:
+	if elimination or team_count==3:
 		target=_best_enemy(0)
 		_isle._wizard=game.player
 	game.world.face_view(Vector3.RIGHT)
@@ -302,7 +337,10 @@ func start():
 
 func _camera(dt:=0.):
 	var subject:Node3D=game.player
-	if team_count==3 and not units.is_empty() and units[0].hp<=0.:
+	if elimination and not units.is_empty() and units[0].hp<=0.:
+		if units[spectator].hp<=0.:LastWatch.watch(self)
+		if spectator>0:subject=units[spectator].node
+	elif team_count==3 and not units.is_empty() and units[0].hp<=0.:
 		var choice:=1 if units[1].hp>0. else target
 		if not _enemy(0,choice) and choice!=1:choice=_best_enemy(0)
 		if choice>=1 and units[choice].hp>0.:
@@ -324,7 +362,7 @@ func _camera(dt:=0.):
 		var ratio:float=game.get_viewport().get_visible_rect().size.aspect()
 		var tight:=clampf((1.78-ratio)*1.5,0.,.66)
 		var dist:=_zoom+1.6+tight*2.7
-		if crown.active:
+		if crown.active or elimination:
 			aim=subject.position*Vector3(.87,0.,.86)+Vector3(0.,.86,0.)
 		else:
 			# The spectator can be on either side. Keep the hero on the
@@ -332,9 +370,9 @@ func _camera(dt:=0.):
 			var drift:float=clampf((24.-_zoom)*.051+tight*.31,.22,.69)
 			aim=subject.position*drift+Vector3(0.,.84,0.)
 		camera.global_position=aim+game.world.Lens.FIELD.normalized()*dist
-	elif crown.active:
+	elif crown.active or elimination:
 		aim.z=subject.position.z*clampf(.62+(21.3-_zoom)*.043,.53,.9)
-		if size_mode==10:
+		if size_mode>=10:
 			aim.x=subject.position.x*.83
 			aim.z=subject.position.z*.85
 		camera.global_position=aim+Vector3(.06,.811,.626).normalized()*(_zoom+1.6)
@@ -447,6 +485,7 @@ func pad_button(key:int)->void:
 	match state:
 		"lobby":
 			if key==JOY_BUTTON_A:start()
+			elif key==JOY_BUTTON_LEFT_STICK:_select_watch()
 			elif key==JOY_BUTTON_Y:battleground()
 			elif key==JOY_BUTTON_RIGHT_STICK:battleground(true)
 			elif key==JOY_BUTTON_B:leave()
@@ -469,6 +508,9 @@ func pad_button(key:int)->void:
 	if state!="battle":return
 	if key==JOY_BUTTON_START:
 		_pause()
+		return
+	if elimination and units[0].hp<=0. and key in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
+		LastWatch.watch(self,1 if key==JOY_BUTTON_DPAD_RIGHT else -1)
 		return
 	if not pad.fighting(game):return
 	match key:
@@ -550,6 +592,12 @@ func handle(event:InputEvent) -> bool:
 		elif down and num:_apply(num-1)
 		elif click.begins_with("school"):_apply(click.trim_prefix("school").to_int())
 		elif not choosing:
+			if down and key==KEY_L and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+				_select_watch()
+				return true
+			if click.begins_with("watch"):
+				_select_watch(click.trim_prefix("watch").to_int())
+				return true
 			if down and key==KEY_TAB:
 				var step:=-1 if event.shift_pressed else 1
 				set_format(FORMATS[posmod(FORMATS.find(format_id())+step,FORMATS.size())])
@@ -578,7 +626,8 @@ func handle(event:InputEvent) -> bool:
 		_pause()
 		return true
 	if down and key==KEY_TAB:
-		_cycle(1)
+		if elimination and units[0].hp<=0.:LastWatch.watch(self,-1 if event.shift_pressed else 1)
+		else:_cycle(1)
 		return true
 	if state!="battle" or units[0].hp<=0.:return true
 	if down:
@@ -671,8 +720,8 @@ func _enemy(i:int,j:int) -> bool:
 
 func _floor(point:Vector3) -> Vector3:
 	point.y=0.
-	var edge:=Vector2(point.x/11.,point.z/(6.3*crown.STRETCH if crown.active else 6.3)).length()
-	if size_mode==10:edge=Vector2(point.x/(11.*Strait.BREADTH),point.z/(6.3*Strait.DEPTH)).length()
+	var edge:=Vector2(point.x/11.,point.z/(6.3*crown.STRETCH if crown.active or elimination else 6.3)).length()
+	if size_mode>=10:edge=Vector2(point.x/(11.*Strait.BREADTH),point.z/(6.3*Strait.DEPTH)).length()
 	if edge>1.:point/=edge
 	for p in PILLARS:
 		var offset:Vector3=point-p
@@ -757,6 +806,10 @@ func _best_enemy(id:int) -> int:
 		var covered:=_blocked(u.node.position,candidate.node.position)
 		if covered:weight+=4.
 		if candidate.school==6:weight-=.8
+		if elimination and id!=0 and not covered and dist<=RANGE:
+			# Commit to a finish across a lane when a vulnerable opponent
+			# is exposed. Respect line of sight even during a retreat.
+			weight-=4.2*(1.-smoothstep(.15,.55,candidate.hp/VITALITY))
 		# Estimate pressure from the visible third duo, without consulting
 		# another wizard's private target or the player's selection.
 		if team_count==3 and id!=0:
@@ -1190,16 +1243,19 @@ func _resolve(dt:float):
 		return
 	# A knockout removes just that duo. At the time limit compare only
 	# living teams, keeping a draw if the two leaders have the same HP.
-	var peak:float=life.max()
-	winner=-1
-	for team in team_count:
-		if lives[team]==0 or not is_equal_approx(life[team],peak):continue
-		if winner>=0:
-			winner=-1
-			break
-		winner=team
 	state="result"
-	receipt=Ladder.finish(game.profile.arena_ladder[str(format_id())],units,winner)
+	if elimination:
+		winner=LastWatch.winner(lives,life)
+	else:
+		var peak:float=life.max()
+		winner=-1
+		for team in team_count:
+			if lives[team]==0 or not is_equal_approx(life[team],peak):continue
+			if winner>=0:
+				winner=-1
+				break
+			winner=team
+		receipt=Ladder.finish(game.profile.arena_ladder[str(format_id())],units,winner)
 	game.season.award(game.season.VICTORY_XP if winner==0 else game.season.FINISH_XP)
 	game.leap.reset()
 	release_keys()
@@ -1219,7 +1275,16 @@ func tick(dt:float):
 	if game.profile.nacrewing:game.nacre_spells.tick_pvp(self,dt)
 	dash_cd=maxf(0.,dash_cd-dt)
 	game.schools.paths.tick(game,true)
-	for i in units.size():_advance(i,dt)
+	if elimination:
+		# Interleave both fronts. If two stuns are ready on the same tick,
+		# neither side should always be first just because of roster order.
+		for offset in size_mode:
+			var first:=(_turn+offset)%2
+			_advance(offset+first*size_mode,dt)
+			_advance(offset+(1-first)*size_mode,dt)
+		_turn+=1
+	else:
+		for i in units.size():_advance(i,dt)
 	if units[0].hp>0.:game.leap.tick(game.player,dt,units[0].stun<=0. and units[0].rooted<=0.)
 	_camera(dt)
 	_resolve(dt)
