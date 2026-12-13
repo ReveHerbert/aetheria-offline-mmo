@@ -1,6 +1,6 @@
-# Stillwater 7.0.30 · Leviathan Rising
+# World of Wizardry Online 10.0
 
-World of Wizard Gang is an offline Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
+This edition is a local Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
 
 ## Blackbriar
 

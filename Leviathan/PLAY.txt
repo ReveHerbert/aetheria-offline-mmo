@@ -1,10 +1,10 @@
-STILLWATER 7.0.30    /    LEVIATHAN RISING
+WORLD OF WIZARDRY ONLINE    /    10.0
 
-Close other versions before you start Stillwater-7.0.30.exe. Keep all the
+Close other versions before you start World-of-Wizardry-Online-10.0.exe. Keep all the
 files in this folder together. This edition continues your Moonwake save.
 Running an older version on that profile can overwrite newer settings.
 
-LEVIATHAN RISING
+This edition runs locally with AI companions and opponents.
 
 BLACKBRIAR   /   7.0.30
 

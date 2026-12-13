@@ -1,11 +1,11 @@
 extends Control
 
 const HARBOR := "res://realm.tscn"
-const PAINTING := "res://art/crown_of_the_deep.png"
+const PAINTING := "res://art/blue_hour.png"
 const Enamel=preload("res://code/mariner_ui.gd")
-const INK := Color("#061411")
-const PAPER := Enamel.IVORY
-const SILVER := Enamel.SILVER
+const INK := Color("#06112a")
+const PAPER := Color("fbf6df")
+const SILVER := Color("daecff")
 const BRONZE := Enamel.BRASS
 
 var panorama: Texture2D
@@ -13,6 +13,7 @@ var art_rect:=Rect2()
 var title_font: Font
 var body_font: Font
 var veil: GradientTexture2D
+var shade: GradientTexture2D
 var status := "Opening the college gates"
 var progress := 0.0
 var retry: Button
@@ -24,7 +25,7 @@ func _ready() -> void:
 		get_tree().call_deferred("change_scene_to_file", HARBOR)
 		return
 	prepare_chart()
-	# Present the moon keeper before decoding the city and its cast.
+	# Present the blue hour before decoding the city and its cast.
 	await RenderingServer.frame_post_draw
 	if "--qa" in OS.get_cmdline_user_args() and "--arrival-qa" in OS.get_cmdline_user_args():
 		var trial = load("res://tests/arrival_trial.gd")
@@ -130,18 +131,26 @@ func prepare_chart()->void:
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	var gradient:=Gradient.new()
 	gradient.offsets=PackedFloat32Array([0.,.07,.26,.50,.92,1.])
-	gradient.colors=PackedColorArray([INK,Color(INK,.61),Color(INK,.30),Color(INK,0.),Color(INK,0.),INK])
+	gradient.colors=PackedColorArray([Color(INK,.50),Color(INK,.44),Color(INK,.34),Color(INK,0.),Color(INK,0.),Color(INK,.14)])
 	veil=GradientTexture2D.new()
 	veil.gradient=gradient
 	veil.width=512
 	veil.height=2
 	veil.fill_from=Vector2.ZERO
 	veil.fill_to=Vector2.RIGHT
+	var dusk:=Gradient.new()
+	dusk.colors=PackedColorArray([Color(INK,0.),Color(INK,.78)])
+	shade=GradientTexture2D.new()
+	shade.gradient=dusk
+	shade.width=2
+	shade.height=256
+	shade.fill_from=Vector2.ZERO
+	shade.fill_to=Vector2.DOWN
 	resized.connect(_place_chart)
 	_place_chart()
 
 func _place_chart()->void:
-	# Keep the wizard, title and eclipse in the composition even on ultrawide monitors.
+	# Keep the bell tower, title and crescent in the composition even on ultrawide monitors.
 	var dimensions:=Vector2(1440.,810.)*minf(size.x/1440.,size.y/810.)
 	art_rect=Rect2((size-dimensions)*.5,dimensions)
 	if is_instance_valid(retry):
@@ -159,7 +168,7 @@ func _draw() -> void:
 	draw_texture_rect(veil,art_rect,false)
 	draw_set_transform(art_rect.position,0.,Vector2.ONE*art_rect.size.x/1440.)
 	# The compass and rays are aligned with the vertical axis of the chapter title.
-	var at:=Vector2(258.,123.)
+	var at:=Vector2(282.,153.)
 	for j in 56:
 		var ray:=Vector2.from_angle(j*TAU/56.)
 		var h:=44.+(13. if j%7==0 else 8. if j%2==0 else 2.)
@@ -170,19 +179,22 @@ func _draw() -> void:
 		Enamel.gem(self,at+Vector2(107.*side,0),4.,Enamel.LIGHT)
 		for hand:float in [-1.,1.]:
 			Enamel.volute(self,at+Vector2(63.*side,1.*hand),Vector2(side,0),Vector2(0,hand),39.)
-	_ink(body_font,Vector2(18.,196.),"WORLD OF WIZARD GANG",18,Enamel.LIGHT,480.,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(title_font,Vector2(3.,276.),"Leviathan",62,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(title_font,Vector2(3.,348.),"Rising",77,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(body_font,Vector2(18.,392.),"S T I L L W A T E R      /      "+str(ProjectSettings.get_setting("application/config/version","7.0")).replace("."," . "),18,Enamel.FOAM,480.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(title_font,Vector2(12.,256.),"World of",41,PAPER,540.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(title_font,Vector2(12.,340.),"Wizardry",83,PAPER,540.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(title_font,Vector2(12.,387.),"O N L I N E",32,Color("#d8eaff"),540.,HORIZONTAL_ALIGNMENT_CENTER)
+	for sign_x:float in [-1.,1.]:
+		draw_line(Vector2(282.+sign_x*106.,376.),Vector2(282.+sign_x*202.,376.),BRONZE,1.,true)
+		Enamel.gem(self,Vector2(282.+sign_x*105.,376.),3.5,PAPER)
+	draw_texture_rect(shade,Rect2(0.,512.,1440.,298.),false)
 	var y:=678.
 	var start:=111.
 	var finish:=1329.
 	var edge:=lerpf(start,finish,progress)
-	_ink(title_font,Vector2(start,650.),"Stillwater College",29,PAPER,900.)
-	_ink(body_font,Vector2(start,716.),status,21,SILVER,840.)
-	_ink(body_font,Vector2(finish-112.,716.),"%d %%"%floori(progress*100.),21,Enamel.LIGHT,112.,HORIZONTAL_ALIGNMENT_RIGHT)
+	_ink(title_font,Vector2(start,650.),"Stillwater College",27,PAPER,900.)
+	_ink(body_font,Vector2(start,716.),status,23,Color.WHITE,840.)
+	_ink(body_font,Vector2(finish-112.,716.),"%d %%"%floori(progress*100.),23,PAPER,112.,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(start,y),Vector2(finish,y),Color("#040f15"),8.)
-	draw_line(Vector2(start,y),Vector2(finish,y),Color("#4f645d"),3.)
+	draw_line(Vector2(start,y),Vector2(finish,y),Color("#637c95"),3.)
 	for stop in [start,finish]:
 		Enamel.gem(self,Vector2(stop,y),6.,BRONZE)
 	for tick in range(1,20):
@@ -190,7 +202,7 @@ func _draw() -> void:
 		var d:=6. if tick%5==0 else 3.
 		draw_line(Vector2(x,y-d),Vector2(x,y+d),BRONZE,1.)
 	if progress>0.:
-		draw_line(Vector2(start,y),Vector2(edge,y),Enamel.FOAM,2.)
+		draw_line(Vector2(start,y),Vector2(edge,y),SILVER,2.)
 		draw_circle(Vector2(edge,y),9.,INK,true,-1,true)
 		Enamel.gem(self,Vector2(edge,y),7.)
 	draw_set_transform(Vector2.ZERO)

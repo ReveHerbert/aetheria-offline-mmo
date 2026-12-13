@@ -1,10 +1,10 @@
-STILLWATER 7.0.30    /    LEVIATHAN RISING
+WORLD OF WIZARDRY ONLINE    /    10.0
 
-Ferme les autres versions avant de lancer Stillwater-7.0.30.exe.
-Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
+Ferme les autres versions avant de lancer World-of-Wizardry-Online-10.0.exe.
+Garde tout le dossier ensemble. Le profil de Stillwater est conservé.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
-LEVIATHAN RISING
+Cette version fonctionne en local avec des compagnons et des adversaires IA.
 
 LA RONCE NOIRE   /   7.0.30
 
