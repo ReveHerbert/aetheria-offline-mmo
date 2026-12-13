@@ -2,11 +2,11 @@ extends MeshInstance3D
 
 # Motion samples stay in world space. A bank or a dive leaves the wake
 # on the former track. The shader never rotates it with the new heading.
-const SEA:=[1,3,19,20,21,22,23,24,25,29,30]
+const SEA:=[1,3,19,20,21,22,23,24,25,29,30,33,35]
 const DRAKE:=preload("res://code/mount_stature.gd").DRAGONS
 const COAT:=["ffcd82","3fcdc9","48c5a5","91b7ea","7cb582","899dcd","cbc2a0","9cdee8","3fac92","62af8f","e3ba83","eb8763",
 	"fd9b5b","87f2c9","72b6f2","d8faf4","bf74af","f27e3f","fddd79","6ac6a3","e39b5c","82be6c","bca265","63cabf",
-	"5694bf","f6c68f","aa82b8","82bfbd","edc55b","91cbc7","aacfc6","acade9","ff9e59"]
+	"5694bf","f6c68f","aa82b8","82bfbd","edc55b","91cbc7","aacfc6","acade9","ff9e59","88e9ff","bce685","ffa246","a5d6fa"]
 const COUNT:=22
 const STEP:=1./28.
 static var web:ArrayMesh
@@ -46,7 +46,7 @@ func rig(mount:Node3D,species:int)->void:
 	gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 	top_level=true
 	custom_aabb=AABB(Vector3(-48,-48,-48),Vector3.ONE*96)
-	wing=1.73 if id in DRAKE else 1.07 if id in [1,3,17,18,28,31] else .66 if id in SEA else .4
+	wing=1.73 if id in DRAKE else 1.46 if id==33 else 1.91 if id==35 else 1.07 if id in [1,3,17,18,28,31] else .66 if id in SEA else .4
 	port.resize(COUNT)
 	starboard.resize(COUNT)
 	visible=false

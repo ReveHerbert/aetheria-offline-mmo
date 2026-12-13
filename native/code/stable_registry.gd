@@ -30,7 +30,11 @@ const NAMES := ["Ivory Drake","Veil Manta","Obsidian Seadrake","The Starwhale","
 	"Crown of the Abyss",
 	"Pearlcoil",
 	"Luna of the Veil",
-	"Ashen Jackal"
+	"Ashen Jackal",
+	"Cathedral Ray",
+	"Fenwarden",
+	"Solstice Ray",
+	"Rimewood Hart"
 ]
 const KEYS := ["","","","starwhale","undertow_hart",
 	"wispveil",
@@ -57,7 +61,7 @@ const KEYS := ["","","","starwhale","undertow_hart",
 	"geode_ram",
 	"prism_stag",
 	"sunvault",
-	"abyss_crown","pearlcoil","veil_luna","ashen_jackal"
+	"abyss_crown","pearlcoil","veil_luna","ashen_jackal","cathedral_ray","fenwarden","solstice_ray","rimewood_hart"
 ]
 # Milestones are cumulative. A bond earned in the earlier preview still
 # grants access, independent of the current season's total.
@@ -65,7 +69,7 @@ const UNLOCK_XP := [
 	0,150,225,450,1350,
 	300,825,600,1650,750,900,375,
 	1800,2475,1200,975,2175,1500,2850,
-	675,1275,2025,1425,2325,1575,2700,525,1950,1050,3150,450,1800,3300
+	675,1275,2025,1425,2325,1575,2700,525,1950,1050,3150,450,1800,3300,3450,3600,3750,3900
 ]
 const RIG := [0,1,2,1,0,
 	0,
@@ -92,7 +96,7 @@ const RIG := [0,1,2,1,0,
 	0,
 	0,
 	0,
-	0,0,0,0
+	0,0,0,0,0,0,0,0
 ]
 const PORTRAIT := [
 	"The tide remembers the shape of its wings. When the sea falls still, so does its heart.",
@@ -127,7 +131,11 @@ const PORTRAIT := [
 	"Her lanterns answer the lights of ships that have long since sailed beyond the horizon.",
 	"A tide horse with a curled tail. She brings pearls to those who mend the nets.",
 	"The circles in her silken sails remember every moon that rose above the abbey.",
-	"He guards the coals of the last lighthouse. At dusk his wings catch fire."
+	"He guards the coals of the last lighthouse. At dusk his wings catch fire.",
+	"The abbey lost its windows in a gale. At dawn, the glass rose from the shallows on a pair of wings.",
+	"Each spring a pair of wrens follows him across the fen to nest between his antlers.",
+	"Two suns travel beneath the water. When she turns, summer lights the seafloor.",
+	"The first frost of winter hangs from his crown until the last snow melts."
 ]
 
 static func sanitize(value: Variant) -> Dictionary:

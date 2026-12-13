@@ -38,6 +38,10 @@ const FRAME := [
 	Vector4(1.34,.174,6.42,2.4),
 	Vector4(1.16,.22,7.44,3.14),
 	Vector4(1.23,.174,6.65,2.8),
+	Vector4(1.03,.295,7.84,3.98),
+	Vector4(1.78,.169,8.94,2.51),
+	Vector4(.88,.315,10.45,4.47),
+	Vector4(1.83,.17,9.34,2.65),
 ]
 
 static func place(camera:Camera3D, size:Vector2i, mount:int, zoom:=1.,scale_factor:=1.) -> void:

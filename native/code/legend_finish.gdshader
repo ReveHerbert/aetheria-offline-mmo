@@ -183,8 +183,8 @@ void fragment(){
 		vec3 wear=.61*pat+.39*pits;
 		float tide=smoothstep(.011,.147,wear.g);
 		vec3 dust=(.018+wear)*vec3(.66,.77,.81);
-		bool swimmer=(species>21.5 && species<25.5) || species==30.;
-		bool fur=species==32. || species<11.5 || (species>25.5 && species<27.5);
+		bool swimmer=(species>21.5 && species<25.5) || species==30. || species==33. || species==35.;
+		bool fur=species==36. || species==34. || species==32. || species<11.5 || (species>25.5 && species<27.5);
 		if(k<.5 || k>7.5){
 			vec3 worn=dye*(.59+.69*tide)+dust*(.18+.16*luma);
 			dye=mix(worn,dust*(.78+.12*luma),swimmer?.135:.218);
@@ -235,7 +235,7 @@ void fragment(){
 	if(k<7.5){
 		float tidefilm=.5+.5*cos(dot(bind_pos,vec3(3.13,5.74,-2.16))+grazing*6.2+wash*1.52);
 		vec3 opal=mix(vec3(.13,.41,.42),vec3(.52,.38,.18),tidefilm);
-		bool marine=(species>=19. && species<=25.) || species==29. || species==30.;
+		bool marine=(species>=19. && species<=25.) || species==29. || species==30. || species==33. || species==35.;
 		bool plume=k>=4.5 && k<5.5;
 		float polish=marine?.23:(plume?.29:.12);
 		float silk_edge=grazing*(.35+.65*valley);
@@ -298,6 +298,18 @@ void fragment(){
 			glint+=vec3(.24,.57,.53)*breeze*(.029+film*.113)*(.68+.32*aloft);
 			depth+=.0015*film;
 		}
+	}
+	if(species==36. && k>5.5 && k<6.5){
+		float catchlight = pow(max(.0, sin(13.*bind_pos.y+4.*bind_pos.x+1.55*TIME)), 8.);
+		dye=mix(dye,tint,.62);
+		glint+=tint*(.08+.31*grazing+.17*catchlight);
+		rough=.21+.1*wash;
+	}
+	if(species==34. && k>4.5 && k<5.5){
+		// Damp fern blades catch a thin band of light over the antler tines.
+		dye=mix(dye,tint*(.61+.56*valley),.52);
+		glint+=tint*grazing*(.27+.25*wash);
+		rough=.38+.21*wash;
 	}
 	NORMAL=chase(VERTEX,n,depth);
 	ALBEDO=OUTPUT_IS_SRGB?pow(max(vec3(.0),dye),vec3(.454545)):dye;

@@ -1,7 +1,9 @@
 extends Node3D
 const FINISH=preload("res://code/legend_finish.gdshader")
 const SADDLE=preload("res://code/legend_saddle.gd")
-const FAMILIES=[preload("res://code/legend_cats.gd"),preload("res://code/legend_wings.gd"),preload("res://code/legend_turtles.gd"),preload("res://code/legend_tides.gd"),preload("res://code/legend_relics.gd"),preload("res://code/legend_leviathan.gd")]
+const FAMILIES=[preload("res://code/legend_cats.gd"),preload("res://code/legend_wings.gd"),preload("res://code/legend_turtles.gd"),preload("res://code/legend_tides.gd"),preload("res://code/legend_relics.gd"),preload("res://code/legend_leviathan.gd"),
+	preload("res://code/legend_cathedral.gd"),preload("res://code/legend_fenwarden.gd"),
+	preload("res://code/solstice_ray.gd"),preload("res://code/rimewood_hart.gd")]
 static var _cache:={}
 static var _paints:={}
 static var _sails:={}
@@ -30,7 +32,7 @@ static func dress(figure:Node3D,id:int,style:int) -> void:
 func _build(id:int) -> void:
 	_id=id
 	if not _cache.has(id):
-		var family:=0 if id<12 else 1 if id<19 else 2 if id<22 else 3 if id<26 else 4 if id<30 else 5
+		var family:=0 if id<12 else 1 if id<19 else 2 if id<22 else 3 if id<26 else 4 if id<30 else 5 if id<33 else 6+(id-33)
 		var maker=FAMILIES[family].new()
 		maker.sculpt(id)
 		SADDLE.fit(maker,id)
@@ -80,11 +82,15 @@ func _livery(style:int) -> void:
 		var index:=_id*4+style
 		if not _sails.has(index):
 			var film:=ShaderMaterial.new()
-			film.shader=preload("res://code/ivory_sail.gdshader")
+			match _id:
+				33:film.shader=preload("res://code/cathedral_glass.gdshader")
+				35:film.shader=preload("res://code/solstice_glass.gdshader")
+				_:film.shader=preload("res://code/ivory_sail.gdshader")
 			film.set_shader_parameter("tissue",preload("res://art/membrane.webp"))
 			film.set_shader_parameter("livery",style)
-			film.set_shader_parameter("moon_silk",true)
-			film.set_shader_parameter("legend",_id)
+			if _id not in [33,35]:
+				film.set_shader_parameter("moon_silk",true)
+				film.set_shader_parameter("legend",_id)
 			_sails[index]=film
 		node.material_override=_sails[index]
 
@@ -108,8 +114,8 @@ func motion(pace:float,flight:float,bank:float,phase:float=-1.) -> void:
 
 func _process(dt:float) -> void:
 	_clock=fmod(_clock+dt,TAU*100.)
-	var swim:=_id in [22,23,24,25,29,30]
-	var heavy:=_id in [9,10,11,19,20,21,26]
+	var swim:=_id in [22,23,24,25,29,30,33,35]
+	var heavy:=_id in [9,10,11,19,20,21,26,34]
 	var great:=_id>=12 and _id<=16 and is_inside_tree() and global_basis.x.length()>4.
 	_beat=fmod(_beat+dt*(.42 if great else 1.)*(1.9+_speed*(7.2 if heavy else 10.1)),TAU)
 	var old:=_flight
@@ -123,7 +129,13 @@ func _process(dt:float) -> void:
 		if absf(_flight-old)>.0001 or (old!=_air and absf(_flight-_air)<.0001):
 			node.set_instance_shader_parameter("aloft",_flight)
 		var side:float=-1. if key.contains("_l") else 1.
-		if key.begins_with("leg_"):
+		if _id==35 and key.begins_with("wing_"):
+			var swell:=_clock*2.15
+			var lift:=.05+(.09+.17*_flight)*(1.-.7*glide)*sin(swell)-.025*cos(2.*swell)
+			node.rotation=Vector3(.035*cos(swell),side*.035*cos(swell),side*lift-.08*_bank)
+		elif _id==35 and key=="tail":
+			node.rotation=Vector3(.054*cos(_clock*1.9)+.039*_flight,.118*sin(_clock*1.73)-.25*_bank,.025*sin(_clock))
+		elif key.begins_with("leg_"):
 			var fore:=key.ends_with("f")
 			var wave:=_beat+(PI if (side<0.)==fore else 0.)
 			if key.ends_with("m"):wave+=PI
@@ -147,6 +159,10 @@ func _process(dt:float) -> void:
 						reach=.492 if _id in [15,17,18] else .388
 						clearance=.001
 					lift=maxf(lift,reach*sin(pitch)-_cache_pivot(key).y*(1.-cos(pitch))-clearance)
+				if _id==34:
+					# Keep the rear edge of each hoof level with the ground on the return stroke.
+					var extent:=maxf(.146*sin(pitch),-.042*sin(pitch)) if fore else maxf(.119*sin(pitch),-.069*sin(pitch))
+					lift=maxf(.091*maxf(0.,cos(wave))*_speed,extent-_cache_pivot(key).y*(1.-cos(pitch)))
 				node.position.y=_cache_pivot(key).y+lift*(1.-_flight)
 				if _id in [12,13,14,15,16]:
 					# The fold eases out a few frames later than the landing.
@@ -156,6 +172,8 @@ func _process(dt:float) -> void:
 			var flap:=sin(wing)+.21*sin(2.*wing+.4)
 			var spread:=.084 if _id==25 else .15 if swim else .54 if _id!=28 else .76
 			node.rotation=Vector3(.072*cos(wing)*_flight,side*(.091*_flight*cos(wing)+.21*glide),side*(.04*sin(1.7*_clock)+spread*flap*(1.-.82*glide)*maxf(.42 if swim else .0,_flight))-.34*_bank)
+		elif key=="neck" and _id==34:
+			node.rotation=Vector3(.013*sin(_clock*1.52)+.019*sin(_beat)*_speed,.024*sin(_clock*.73)-.09*_bank,0.)
 		elif key=="tail":
 			node.rotation=Vector3(.057*cos(_clock*2.65)+.086*_flight,.11*sin(_clock*1.82)+.168*_speed*sin(_beat*.5)-_bank,.033*sin(_clock*1.7))
 			if _controlled and _id>=12 and _id<=16:node.rotation*=1.-.78*_flight

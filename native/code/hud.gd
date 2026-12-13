@@ -326,7 +326,9 @@ func open(which:String):
 			character_menu(content,"equipment")
 			content.add_child(button("Back to equipment",func():open("equipment")))
 			return
-		"stable":character_menu(content,which)
+		"stable":
+			character_menu(content,which)
+			return
 		"settings":
 			modal.offset_top=-312.
 			modal.offset_bottom=312.

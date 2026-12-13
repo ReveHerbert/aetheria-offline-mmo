@@ -195,6 +195,17 @@ func studio() -> void:
 	var ink:=ShaderMaterial.new()
 	ink.shader=preload("res://code/stable_pool.gdshader")
 	ink.set_shader_parameter("tide",preload("res://art/slate.webp"))
+	ink.set_shader_parameter("valley",preload("res://art/blue_hour.png"))
+	var horizon:=MeshInstance3D.new()
+	var canvas:=QuadMesh.new()
+	canvas.size=Vector2(2.,2.)
+	horizon.mesh=canvas
+	horizon.position=Vector3(0,0,-1.)
+	horizon.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var distance:ShaderMaterial=ink.duplicate()
+	distance.set_shader_parameter("horizon",true)
+	horizon.material_override=distance
+	camera.add_child(horizon)
 	pool.material_override=ink
 	pool.position.y=-.012
 	preview.add_child(pool)
@@ -347,7 +358,7 @@ func update_book() -> void:
 	else:
 		var threshold:int=Registry.UNLOCK_XP[selected]
 		status.text="%d seasonal XP to go. Riding never spends XP."%(threshold-g.season.xp)
-		if selected>=30:status.text="Clear %s or earn %d more XP."%[g.routes[selected-12].name,threshold-g.season.xp]
+		if selected in [30,31,32]:status.text="Clear %s or earn %d more XP."%[g.routes[selected-12].name,threshold-g.season.xp]
 		action.text="Unlock at %d XP"%threshold
 		action.disabled=true
 

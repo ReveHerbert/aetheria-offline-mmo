@@ -36,7 +36,7 @@ func fit(figure: Node3D, beast: Node3D, kind: int) -> void:
 	# the robe and shins need the folded pose to clear the shell.
 	var legend:=saddle.get_node_or_null("Legend")
 	var mount_id:=int(legend.get("_id")) if legend else -1
-	cut=1 if mount_id in [19,20,21,25,28,29,31] else kind
+	cut=1 if mount_id in [19,20,21,25,28,29,31,33,35] else kind
 	dragon_lap=kind==2 or (kind==0 and legend==null and saddle.has_node(^"OldWatch") and saddle.get_node(^"Joint16").visible)
 	head=body.get_node("Joint10")
 	var tack:=saddle.get_node_or_null("PortraitTack") as Node3D
