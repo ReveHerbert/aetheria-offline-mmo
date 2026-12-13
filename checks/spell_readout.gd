@@ -184,6 +184,8 @@ func _start():
 	g.hp=g.armour
 	for a in g.companions:a.hp=a.max_hp
 	expect(g.companions.size()==19,"raid")
+	var topped_off:=0
+	var wounded:=0
 	for path in [4,1,3,2,5,0]:
 		sc.select_path(path)
 		for a in g.companions:
@@ -192,9 +194,25 @@ func _start():
 			g.cooldowns[4]=0.
 			g.mana=100.
 			g.cast(4,true)
+			check(a.tag,"2","Ward")
+			expect(rail.caption.contains("%d%%"%hud.PartyFrames.health_percentage(a.hp/a.max_hp)),"portrait before heal "+a.tag)
+			var before:float=a.hp
 			g.cast(2,true)
-			check(a.tag,"","Ward")
-			expect(rail.caption.contains("%d%%"%hud.PartyFrames.health_percentage(a.hp/a.max_hp)),"portrait rounding "+a.tag)
+			expect(a.hp>before and a.hp<=a.max_hp,"effective heal "+a.tag)
+			if a.hp>=a.max_hp:
+				# Auto releases a fully healed patient. A manual selection stays visible.
+				topped_off+=1
+				check("Party ward","","3.0 s")
+			else:
+				wounded+=1
+				check(a.tag,"","Ward")
+				expect(rail.caption.contains("%d%%"%hud.PartyFrames.health_percentage(a.hp/a.max_hp)),"portrait rounding "+a.tag)
 			a.hp=a.max_hp
+			g.heal_slot=a.slot
+			check(a.tag,"","Ward")
+			expect("Full" in rail.caption,"pinned after heal "+a.tag)
+			g.heal_slot=-2
+	expect(topped_off>0 and wounded>0 and topped_off+wounded==114,"both post-heal states")
+	print("After 114 heals: full=",topped_off," wounded=",wounded)
 	print("SPELL_READOUT checks=",assertions," failures=",failures)
 	g.end_session(0 if failures.is_empty() else 1)

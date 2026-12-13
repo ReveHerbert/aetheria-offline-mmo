@@ -111,6 +111,7 @@ func _healer(hud):
 	caption=("Auto   " if auto else "")+tag
 	if ratio>=1.:
 		caption+="   ·   Full"
+		if g.schools.ward>g.clock:_ward_clock(g)
 		return
 	caption+="   %d%%"%hud.PartyFrames.health_percentage(ratio)
 	_show_key(hud,2)
@@ -122,11 +123,13 @@ func _healer(hud):
 			if ratio<.5:caption+="   ·   +33%"
 		3:caption+="   ·   Echo"
 		4:caption+="   ·   %d/3 buds"%g.schools.paths.buds(patient)
-	if g.schools.ward>g.clock:
-		_timer(g.schools.ward-g.clock,3.)
-		# Keep the patient and their health visible alongside the ward clock.
-		caption=caption.replace("   "," ").replace(" buds","").replace(" pulses","").replace(" pulse","")
-		duration="Ward "+duration
+	if g.schools.ward>g.clock:_ward_clock(g)
+
+func _ward_clock(g):
+	_timer(g.schools.ward-g.clock,3.)
+	# Keep the selected patient visible even when the last heal topped them off.
+	caption=caption.replace("   "," ").replace(" buds","").replace(" pulses","").replace(" pulse","")
+	duration="Ward "+duration
 
 func _star(hud):
 	var card:Dictionary=hud.starfall_card

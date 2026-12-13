@@ -126,13 +126,35 @@ static func recharge(c:CanvasItem,box:Rect2,left:float)->void:
 	c.draw_colored_polygon(points,shade)
 	c.draw_line(center,edge,Color("#ffe6b7b2"),1.15,true)
 
+# Pages carry four schools or five specializations. Keep 112 px of each 120 px cell so
+# neighboring colors stay out of the beveled edge at every HUD scale.
+const PAGES := ["res://art/grimoire_elements.png", "res://art/grimoire_tides.png", "res://art/grimoire_menders.png", "res://art/grimoire_aspects.png"]
+static var _pages := {}
+
+static func _illumination(family:int,slot:int)->Texture2D:
+	if family<0 or family in [12,13] or family>18 or slot<1 or slot>5:return null
+	var page:=3 if family>=14 else (family >> 2)
+	if not _pages.has(page):
+		_pages[page]=load(PAGES[page]) if ResourceLoader.exists(PAGES[page]) else null
+	var sheet:=_pages[page] as Texture2D
+	if not sheet:return null
+	var tile:=sheet.get_size()/Vector2(5.,5. if page==3 else 4.)
+	var stamp:=AtlasTexture.new()
+	stamp.atlas=sheet
+	stamp.region=Rect2(tile*Vector2(slot-1,family-14 if page==3 else family%4),tile).grow(-roundf(tile.x/30.))
+	stamp.filter_clip=true
+	return stamp
+
 static func icon(school:int,slot:int,path:int=0,aspect:int=0) -> Texture2D:
 	var family := _family(school,slot,path,aspect)
 	var key := family*8 + clampi(slot,1,7)
 	if not _cache.has(key):
-		var pixels := _paint(family,clampi(slot,1,7))
-		pixels.generate_mipmaps()
-		_cache[key] = ImageTexture.create_from_image(pixels)
+		var tile:=_illumination(family,clampi(slot,1,7))
+		if tile:_cache[key]=tile
+		else:
+			var pixels := _paint(family,clampi(slot,1,7))
+			pixels.generate_mipmaps()
+			_cache[key] = ImageTexture.create_from_image(pixels)
 	return _cache[key]
 
 static func _family(school:int,slot:int,path:int,aspect:int=0) -> int:

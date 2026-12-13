@@ -525,7 +525,10 @@ func _match_hud() -> void:
 	var remaining := maxi(0,ceili(arena.time_left))
 	var trio:bool=arena.team_count==3
 	var strait:bool=arena.size_mode==10
-	_fade(TRIO_CLOCK if trio else Rect2(581,0,278,86),Color("#06111ac7"),Color("#05111b00"),true)
+	var tally:=TRIO_CLOCK if trio else Rect2(581,0,278,86)
+	if arena.crown.active:tally=Rect2(490,0,460,114)
+	_fade(tally,Color("#040c0df2"),Color("#081411b9"),true)
+	_line(tally.position.x,tally.end.y,tally.size.x,Color("#cba86c6d"))
 	_text(589,20,262,"Crown of Beacons" if arena.crown.active and not strait else arena.map_name(),17,SILVER,MID,true)
 	_text(590,47,75,arena.format_label() if trio else "%d v %d" % [arena.size_mode,arena.size_mode],16,SILVER,RIGHT)
 	_text(672,50,96,"%d:%02d" % [floori(remaining/60.),remaining%60],27,GOLD if remaining <= 15 else PAPER,MID,true)

@@ -2,6 +2,7 @@ extends Control
 ## Painted, non-blocking HUD. Pointer regions are in the same logical coordinates
 ## used to paint the controls. Camera projections are in viewport coordinates.
 const Match = preload("twin_match.gd")
+const Vesper = preload("res://code/vesper_frames.gd")
 const Spell = preload("res://code/spell_art.gd")
 const Serif = preload("res://art/cinzel.ttf")
 const Text = preload("res://art/sourcesans3.ttf")
@@ -325,6 +326,7 @@ func _battle(b:Match)->void:
 	draw_rect(hp_rect.grow(1.),Color(GOLD,.7),false,1.)
 	draw_line(hp_rect.position, hp_rect.position+Vector2(hp_rect.size.x*clampf(hurt,0.,1.),0),FOAM,1.)
 	label("%d / %d"%[ceil(b.player.hp),ceil(b.player.cap)],Vector2(c.x,bottom-111.),18,PAPER)
+	Vesper.cornice(self,Rect2(c.x-211.,bottom-104.,422.,74.))
 	var tip:=-1
 	for i in 6:
 		var rect:=Rect2(c.x-204.+i*69,bottom-98.,62.,62.)
@@ -347,8 +349,7 @@ func _battle(b:Match)->void:
 		label(_keycap(i),rect.get_center()+Vector2(0,52),18,SILVER)
 	if tip>=0:
 		var panel:=Rect2(c.x-309,bottom-242,618,99)
-		draw_rect(panel,INK)
-		draw_rect(panel,Color(GOLD,.6),false,1.)
+		Vesper.inscription(self,panel)
 		_legend(b,tip,Vector2(c.x,bottom-211),true)
 	elif b.elapsed<5.:
 		label("Stick to move     ·     A to attack     ·     D-pad up to target" if host.using_pad else "Left click to move     ·     Right click to attack     ·     Tab to target",Vector2(c.x,bottom-149.),19)

@@ -66,7 +66,18 @@ static func _forge(id:int)->ArrayMesh:
 		material.vertex_color_use_as_albedo=true
 		material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.albedo_color=Color(1.,1.,1.,.88 if enamel else 1.)
-		if enamel:material.albedo_texture=Art.icon(6,4,id)
+		if enamel:
+			var crest:Texture2D=Art.icon(6,4,id)
+			# A 3D material samples the entire backing texture, not the 2D icon region.
+			if crest is AtlasTexture:
+				var scale_uv:Vector2=crest.region.size/crest.atlas.get_size()
+				var start_uv:Vector2=crest.region.position/crest.atlas.get_size()
+				material.albedo_texture=crest.atlas
+				material.uv1_scale=Vector3(scale_uv.x,scale_uv.y,1.)
+				material.uv1_offset=Vector3(start_uv.x,start_uv.y,0.)
+				material.texture_repeat=false
+			else:
+				material.albedo_texture=crest
 		surface.set_material(material)
 		surface.commit(result)
 	return result

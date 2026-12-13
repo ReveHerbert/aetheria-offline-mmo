@@ -742,6 +742,7 @@ func draw_boss():
 	draw_set_transform(rect.position+Vector2(rect.size.x*.5,-8.))
 	var hover:=not boss_at(get_viewport().get_mouse_position()).is_empty() and get_viewport().gui_get_hovered_control()==null
 	var engaged:bool=not layout_preview and game.auto_attack and is_same(boss,game.selected_enemy)
+	Vesper.inscription(self,Rect2(-half-122.,8.,w+244.,37.))
 	var pearl:=Color("#afe4da")
 	lettering(title_font,Vector2(-half-35.,37.),w+70.,boss.tag,23,pearl if hover else IVORY,HORIZONTAL_ALIGNMENT_CENTER)
 	var rail = Rect2(-half+2.,48.,w-4.,8.)
