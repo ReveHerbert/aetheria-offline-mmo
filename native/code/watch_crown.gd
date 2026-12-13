@@ -92,7 +92,10 @@ func advance(a,dt:float)->bool:
 		u.erase("oak")
 		u.erase("sapling")
 		if i==0:
+			# Apply the queued class to both the returning unit and its visible rig.
 			a.respec(a.game.profile.school)
+			a.Schools.Regalia.dress(u.node,u.school)
+			a.game.nacre_body.sync()
 			a.game.schools.paths.reset()
 			a.game.world.initialized=false
 		a.game.animate(u.figure,"idle")

@@ -291,8 +291,12 @@ func _ready():
 	magic.contacts.landed.connect(music.touch)
 	if QA:call_deferred("test_game")
 
-func set_nacrewing(enabled:bool,skin:int,resume_damage:=false)->bool:
-	if not town or arena.state!="" or gates.pending>=0:return false
+func set_nacrewing(enabled:bool,skin:int,resume_damage:=false,from_book:=false)->bool:
+	# F9's wardrobe stays in town. Only the class book can equip in combat.
+	if ending_session or gates.pending>=0:return false
+	if from_book:
+		if not enabled or (not arena.choosing and arena.state!="lobby"):return false
+	elif not town or arena.state!="":return false
 	# Persist the whole choice once before touching the live rig. Legacy
 	# clients keep the last wizard's normal school and aspect on disk.
 	var before:Dictionary={}
@@ -308,21 +312,20 @@ func set_nacrewing(enabled:bool,skin:int,resume_damage:=false)->bool:
 		profile.aspect=profile.wizard_aspect
 	if save()!=OK:
 		profile.merge(before,true)
-		hud.toast("Could not save your choice",2.)
+		if not from_book:hud.toast("Could not save your choice",2.)
 		return false
 	if enabled!=before.nacrewing:
 		profile.school=before.school
 		profile.aspect=before.aspect
 		profile.nacrewing=before.nacrewing
 		nacre_spells.reset()
-		schools._equip(1 if enabled else profile.wizard_school,0 if enabled else profile.wizard_aspect,false)
-		profile.nacrewing=enabled
+		schools._equip(1 if enabled else profile.wizard_school,0 if enabled else profile.wizard_aspect,false,enabled)
 	if enabled and riding and player.position.y<=0. and not gates.on_stairs():
 		toggle_mount()
 	nacre_body.sync()
 	if is_instance_valid(hud.fight_hud):hud.fight_hud.refresh_tooltips()
 	var look:String=["Stormglass","Sunken Crown","Night Orchid"][profile.nacre_skin] if enabled else schools.title(profile.school)
-	if not resume_damage:hud.toast("Nacrewing   ·   "+look if enabled else "Wizard   ·   "+look,2.)
+	if not resume_damage and not from_book:hud.toast("Nacrewing   ·   "+look if enabled else "Wizard   ·   "+look,2.)
 	return true
 
 func load_profile():
@@ -1290,7 +1293,7 @@ func movement_hit(screen:Vector2):
 
 func _input(event):
 	if nacre_choice.active:return
-	if event is InputEventKey and event.pressed and not event.echo and not event.alt_pressed and not event.ctrl_pressed and not event.meta_pressed and (event.keycode==KEY_F9 or event.physical_keycode==KEY_F9):
+	if event is InputEventKey and event.pressed and not event.echo and not event.alt_pressed and not event.ctrl_pressed and not event.meta_pressed and not arena.choosing and arena.state!="lobby" and (event.keycode==KEY_F9 or event.physical_keycode==KEY_F9):
 		if nacre_choice.open():get_viewport().set_input_as_handled()
 		return
 	if (event is InputEventKey or event is InputEventMouseButton) and event.pressed:harbor_pad.using_pad=false
@@ -1490,8 +1493,10 @@ func _world_action(event):
 		if hud.page!="":return
 		if not town and hp>0. and not run_finished and key>=KEY_F1 and key<=KEY_F6 and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
 			var path:int=key-KEY_F1
-			schools.select_path(path)
-			schools.choose(Schools.HEALER)
+			if not schools.choose(Schools.HEALER,path):
+				hud.toast("Could not save your choice",2.)
+				get_viewport().set_input_as_handled()
+				return
 			hud.toast(("Classic Healer" if path==0 else schools.paths.TITLES[path])+"    ·    4   "+schools.book(Schools.HEALER)[3].title,1.7)
 			get_viewport().set_input_as_handled()
 			return

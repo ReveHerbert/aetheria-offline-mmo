@@ -60,10 +60,18 @@ func _exit_tree() -> void:
 	_figure = null
 	_wizard = null
 
+# After a knockout, T sets the next loadout. Keep the fallen model and
+# the current round's spell icons on the same form until the return.
+func _wearing_wyvern() -> bool:
+	var a = _game.arena
+	if a.state!="" and not a.units.is_empty() and (a.units[0].hp<=0. or a.state=="result"):
+		return a.units[0].get("nacrewing",false)
+	return _game.profile.get("nacrewing",false)
+
 func sync() -> void:
 	var figure: Node3D
 	var skin_id := 0
-	if is_instance_valid(_game) and _game.profile.get("nacrewing",false) and is_instance_valid(_game.player):
+	if is_instance_valid(_game) and is_instance_valid(_game.player) and _wearing_wyvern():
 		if not (_game.town and _game.riding and is_instance_valid(_game.mounted)):
 			figure = _game.player.get_node_or_null("Figure") as Node3D
 			skin_id = clampi(int(_game.profile.get("nacre_skin",0)),0,2)

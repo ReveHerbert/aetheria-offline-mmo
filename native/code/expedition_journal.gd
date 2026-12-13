@@ -486,15 +486,14 @@ func _update_roster() -> void:
 
 func _choose_role(healing: bool, path := -1) -> void:
 	if not is_visible_in_tree() or _hud.page != "finder": return
-	# select_path updates the spell book before choose saves a switch from
-	# Damage. choose and enter_room both assign the first companion's role.
-	if healing and path >= 0: _game.schools.select_path(path)
+	var saved:=true
 	var aspect:int=_game.schools.get_meta(&"journal_aspect",0)
 	if not healing and _game.schools.get_meta(&"journal_wyvern",false):
 		if not _game.profile.nacrewing:
 			_game.set_nacrewing(true,_game.profile.nacre_skin,true)
-	elif not healing and aspect>0:_game.schools.choose_class(aspect)
-	else:_game.schools.choose(_game.schools.HEALER if healing else _damage_school)
+	elif not healing and aspect>0:saved=_game.schools.choose_class(aspect)
+	else:saved=_game.schools.choose(_game.schools.HEALER if healing else _damage_school,path if healing else -1)
+	if not saved:_hud.toast("Could not save your choice",2.)
 	var brief:=is_instance_valid(_boss_detail) and _boss_detail.button_pressed
 	_sync_role()
 	_show_destination(selected_id)

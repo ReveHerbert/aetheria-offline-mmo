@@ -64,7 +64,7 @@ func _process(_delta: float) -> void:
 	# The arena clock stops at Stillwater College. Invalidate the hint when another HUD
 	# page opens or an expedition begins, without repainting every frame.
 	if arena == null: return
-	if arena.state=="lobby" and _pad_hints!=_controller():queue_redraw()
+	if (arena.choosing or arena.state in ["lobby","paused","result"]) and _pad_hints!=_controller():queue_redraw()
 	var show_hint: bool = arena.state == "" and not arena.choosing and arena.game.town and arena.game.hud.page == "" and arena.game.hud.visible
 	if arena.state=="" and not arena.choosing and arena.game.companions.size()>=19:queue_redraw()
 	if show_hint != _town_hint:
@@ -82,9 +82,10 @@ func _layout() -> void:
 		"schools","lobby":
 			_menu_size=size
 			for i in Schools.NAMES.size():
-				_boxes["school%d" % i] = Rect2(61,204+36*i,166,34)
+				_boxes["school%d" % i] = Rect2(61,201+34*i,166,32)
 			for i in range(1,Schools.ASPECTS.size()):
-				_boxes["class%d" % i] = Rect2(61,461+38*(i-1),166,36)
+				_boxes["class%d" % i] = Rect2(61,445+34*(i-1),166,32)
+			_boxes.nacre = Rect2(61,445+34*(Schools.ASPECTS.size()-1),166,32)
 			for i in PATH_NOTES.size():
 				_boxes["path%d" % i] = Rect2(1030,187+70*i,349,67)
 			_boxes.close = Rect2(61,660,214,44)
@@ -332,9 +333,11 @@ func _school_list() -> void:
 	var shown: int = clampi(arena.preview,0,Schools.NAMES.size()-1)
 	var path: int = arena.preview_path if arena.preview_path>=0 else arena.game.profile.healing_path
 	var tone: Color = PATH_INKS[path] if shown==Schools.HEALER else Schools.aspect_color(shown,aspect)
-	var spells: Array = arena.game.schools.book(shown,path,aspect)
+	var nacre:bool=arena.preview_nacre
+	var frost:bool=shown==1 and aspect==0
+	var spells:Array=arena.game.nacre_spells.BOOK if nacre else Schools.BOOK[1] if frost else arena.game.schools.book(shown,path,aspect)
 	var timed:bool=arena.state!=""
-	var page:=Fieldbook.page(shown,path,aspect,arena.game.profile.nacrewing) if timed else []
+	var page:=Fieldbook.page(shown,path,aspect,nacre) if timed else []
 	var pad:=_controller()
 	var labels:=_keys()
 	if not lobby: draw_rect(_canvas,Color("#030b158c"))
@@ -355,34 +358,37 @@ func _school_list() -> void:
 		_text(467,67,200,"Left / right    Format" if pad else "Tab    Change format",15,MUTED,RIGHT)
 	_line(61,137,606)
 	_text(69,181,160,"School & class",18,SILVER,LEFT,true)
-	var title:String=arena.game.schools.title(shown,path,aspect)
-	var role:String="Flight and control" if shown==1 and aspect==0 and arena.game.profile.nacrewing else arena.CLASS_ROLE[aspect] if aspect else Schools.ROLES[shown]
+	var title:String="Nacrewing" if nacre else Schools.NAMES[1] if frost else arena.game.schools.title(shown,path,aspect)
+	var role:String="Flight and control" if nacre else arena.CLASS_ROLE[aspect] if aspect else Schools.ROLES[shown]
 	var name_w:=ceilf(_heading.get_string_size(title,LEFT,-1,23).x)+3.
 	_text(249,182,name_w,title,23,tone,LEFT,true)
 	_text(261+name_w,181,406.-name_w,role,17,SILVER,RIGHT)
 	for i in Schools.NAMES.size():
 		var box: Rect2 = _boxes["school%d" % i]
 		var p := box.position
-		var active := i == shown and aspect==0
+		var active := i == shown and aspect==0 and not nacre
+		var equipped_school:bool=i==chosen and current==0 and not arena.game.profile.nacrewing
 		if active:
 			_fade(box,Color(tone,.14),Color(tone,0.))
 			draw_line(p+Vector2(0,4),p+Vector2(0,31),tone,2.)
 		_text(p.x+13,p.y+23,21,str(i+1),16,tone if active else MUTED)
-		_text(p.x+42,p.y+24,107,"Nacrewing" if i==1 and arena.game.profile.nacrewing else Schools.NAMES[i],17,PAPER if active or i==chosen and current==0 else SILVER)
-		if i==chosen and current==0:
+		_text(p.x+42,p.y+24,107,Schools.NAMES[i],17,PAPER if active or equipped_school else SILVER)
+		if equipped_school:
 			_mark(p+Vector2(151,18),0,GOLD)
-	_line(61,457,166,Color(GOLD,.56))
-	for i in range(1,Schools.ASPECTS.size()):
-		var box:Rect2=_boxes["class%d"%i]
+	_line(61,441,166,Color(GOLD,.56))
+	for i in range(1,Schools.ASPECTS.size()+1):
+		var wyvern:=i==Schools.ASPECTS.size()
+		var box:Rect2=_boxes["nacre" if wyvern else "class%d"%i]
 		var p:=box.position
-		var id:int=arena.CLASS_SCHOOL[i]
-		var ink:Color=Schools.aspect_color(id,i)
-		var label:String=arena.game.schools.title(id,-1,i)
-		_fade(box,Color(ink,.23 if aspect==i else .09),Color(ink,.014))
-		if aspect==i:draw_line(p+Vector2(0,4),p+Vector2(0,31),ink,2.)
-		_text(p.x+10,p.y+24,25,Schools.CLASS_KEYS[i],15,ink)
-		_text(p.x+37,p.y+24,109,label,17,PAPER if aspect==i else ink)
-		if current==i:_mark(p+Vector2(151,18),0,GOLD)
+		var active:=nacre if wyvern else aspect==i
+		var worn:bool=arena.game.profile.nacrewing if wyvern else current==i
+		var ink:Color=Schools.COLORS[1] if wyvern else Schools.aspect_color(arena.CLASS_SCHOOL[i],i)
+		var label:String="Nacrewing" if wyvern else Schools.ASPECTS[i]
+		_fade(box,Color(ink,.23 if active else .09),Color(ink,.014))
+		if active:draw_line(p+Vector2(0,4),p+Vector2(0,31),ink,2.)
+		_text(p.x+10,p.y+24,25,"F9" if wyvern else Schools.CLASS_KEYS[i],15,ink)
+		_text(p.x+37,p.y+24,109,label,17,PAPER if active else ink)
+		if worn:_mark(p+Vector2(151,18),0,GOLD)
 	draw_line(Vector2(237,164),Vector2(237,650),RULE,1.)
 	for i in 5:
 		var spell: Dictionary = spells[i]
@@ -398,6 +404,8 @@ func _school_list() -> void:
 		var timing:String="100% charge" if i==4 and not timed else _seconds(spell.cd)
 		_text(562,y,105,timing,16,MUTED,RIGHT)
 		var desc:String=page[i] if timed else spell.text
+		if not timed and aspect==Schools.NINJA and i==4:
+			desc="Dash to empower %s or %s once for 3 s."%[labels[2],labels[4]]
 		if not timed and shown==Schools.HEALER and path==0:
 			if i==0:desc="Hold %s to mend your ally or the most wounded."%labels[0]
 			if i==1:desc="Cycle allies with up / down, then press %s."%labels[1] if pad else "Click an ally or portrait, then press 2 to heal."
@@ -407,7 +415,7 @@ func _school_list() -> void:
 			draw_multiline_string(_body,Vector2(307,y+16),desc,LEFT,360.,14,2,SILVER)
 		if i < 4: _line(304,y+37,363,Color("#809da82f"))
 	_line(256,550,411)
-	var help:="Up / down   Class      %s / %s   Path      %s   Equip"%[labels[3],labels[4],labels[5]] if pad else "1–7   Schools       ·       8, 9, 0, F7, F8   Classes"
+	var help:="Up / down   Class      %s / %s   Path      %s   Equip"%[labels[3],labels[4],labels[5]] if pad else "1–7   Schools       ·       8, 9, 0, F7–F9   Classes"
 	_text(249,578,418,help,17,SILVER)
 	_mark(Vector2(267,603),0,GOLD)
 	var equipped:String="Healer    ·    "+_path_name(arena.game.profile.healing_path) if chosen==Schools.HEALER else arena.game.schools.title(chosen)
@@ -420,11 +428,13 @@ func _school_list() -> void:
 		_action("close",labels[1] if pad else "Esc","Return to College")
 		_action("beacons",labels[2] if pad else arena.game.key_label(KEY_N),"Beacons 5v5")
 		_action("strait","R3" if pad else arena.game.key_label(KEY_G),"The Strait 10v10")
-		if arena.notice.is_empty():
+		if arena.notice.is_empty() and not arena.book_error:
 			_text(62,784,605,"Local AI   ·   Unranked   ·   Hold circles to reach 95 points   ·   Respawn in 6 s",16,GOLD if _hover in ["beacons","strait"] else SILVER,MID)
 	else:
 		_action("close",labels[1] if pad else "Esc","Cancel")
-	if not arena.notice.is_empty():
+	if arena.book_error:
+		_text(62,784 if lobby else 746,606,"Could not save. Choose again to retry.",17,GOLD)
+	elif not arena.notice.is_empty():
 		_text(62,784 if lobby else 746,606,arena.notice,17,SEA)
 
 func _path_name(index:int) -> String:
@@ -696,7 +706,7 @@ func _spectator_label()->String:
 	return "Watching "+tag+"    ·    "+_team_name(u.team)+"    ·    Tab   Switch"
 
 func _preview_icon(shown:int,path:int,slot:int,aspect:int=0)->Texture2D:
-	if shown==1 and aspect==0 and arena.game.profile.nacrewing and slot in range(1,6):return preload("res://code/nacre_icons.gd").icon(slot)
+	if shown==1 and aspect==0 and arena.preview_nacre and slot in range(1,6):return preload("res://code/nacre_icons.gd").icon(slot)
 	return SpellArt.icon(shown,slot,path,aspect)
 
 func _ability_icon(player:Dictionary,slot:int)->Texture2D:
@@ -743,13 +753,14 @@ func _spell_bar(player: Dictionary) -> void:
 	var path:int=player.get("fallen_path",-1)
 	var aspect:int=player.get("aspect",0)
 	var nacre:bool=player.get("nacrewing",false)
-	var spells:Array=arena.game.nacre_spells.BOOK if nacre else arena.game.schools.book(player.school,path,aspect)
+	var frost:bool=player.school==1 and aspect==0
+	var spells:Array=arena.game.nacre_spells.BOOK if nacre else Schools.BOOK[1] if frost else arena.game.schools.book(player.school,path,aspect)
 	var page:=Fieldbook.page(player.school,arena.game.profile.healing_path if path<0 else path,aspect,nacre)
 	var healer:bool=player.school==Schools.HEALER and player.hp>0.
 	var patient:=_patient_note() if healer else ""
 	var healthy:bool=healer and arena.units[arena._lowest(0)].hp>=arena.VITALITY
 	var combo:=_combo_slot(player,aspect)
-	var title:String="Nacrewing" if nacre else arena.game.schools.title(player.school,path,aspect)
+	var title:String="Nacrewing" if nacre else Schools.NAMES[1] if frost else arena.game.schools.title(player.school,path,aspect)
 	var change:String=arena.game.harbor_pad.menu_keys()[4] if controller else arena.game.key_label(KEY_T)
 	_text(303,BAR_Y+28,215,title+"    [%s]"%change,16,GOLD,RIGHT,true)
 	if arena.auto:_text(937,BAR_Y+28,180,"Auto heal" if player.school==Schools.HEALER else "Auto attack",15,SEA,LEFT)
@@ -912,6 +923,8 @@ func _strait_result(outcome:String) -> void:
 	_result_actions()
 
 func _result_actions() -> void:
-	_action("again",arena.game.key_label(KEY_R),"Rematch",true)
-	_action("lobby",arena.game.key_label(KEY_K),"Arena lobby")
-	_action("close","Esc","Return to College")
+	var pad:=_controller()
+	var labels:=_keys()
+	_action("again",labels[0] if pad else arena.game.key_label(KEY_R),"Rematch",true)
+	_action("lobby","Back" if pad else arena.game.key_label(KEY_K),"Arena lobby")
+	_action("close",labels[1] if pad else "Esc","Return to College")

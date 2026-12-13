@@ -183,26 +183,45 @@ func title(school:int,path:int=-1,aspect:int=-1)->String:
 	if school!=HEALER:return NAMES[school]
 	return paths.TITLES[game.profile.healing_path if path<0 else clampi(path,0,5)]
 
-func select_path(id:int)->void:
-	if id<0 or id>5 or game.profile.healing_path==id:return
-	paths.reset()
+func select_path(id:int)->bool:
+	if id<0 or id>=paths.TITLES.size():return false
+	var previous:int=game.profile.healing_path
+	if previous==id:return true
 	game.profile.healing_path=id
-	if game.profile.school==HEALER:game.save()
+	if game.profile.school==HEALER and game.save()!=OK:
+		game.profile.healing_path=previous
+		return false
+	paths.reset()
 	if is_instance_valid(game.hud.fight_hud):game.hud.fight_hud.refresh_tooltips()
+	return true
 
-func choose(id:int) -> void:
-	_equip(id,0)
+func choose(id:int,path:=-1) -> bool:
+	return _equip(id,0,true,false,path)
 
-func choose_class(which:int)->void:
-	if which>0 and which<ASPECT_SCHOOLS.size():_equip(ASPECT_SCHOOLS[which],which)
+func choose_class(which:int)->bool:
+	if which<=0 or which>=ASPECT_SCHOOLS.size():return false
+	return _equip(ASPECT_SCHOOLS[which],which)
 
-func _equip(id:int,which:int,persist:=true)->void:
-	if id<0 or id>=NAMES.size():return
-	if game.profile.get("nacrewing",false):
-		game.profile.nacrewing=false
+func _equip(id:int,which:int,persist:=true,wyvern:=false,path:=-1)->bool:
+	if id<0 or id>=NAMES.size():return false
+	if path>=0 and (id!=HEALER or path>=paths.TITLES.size()):return false
+	var was_wyvern:bool=game.profile.get("nacrewing",false)
+	if was_wyvern==wyvern and game.profile.school==id and aspect_for(id)==which:
+		return select_path(path) if path>=0 else true
+	# Persist the whole choice before releasing any summons, pending heals or rig.
+	# Switching via the wardrobe already saved the previous wizard for F9.
+	var previous:={"nacrewing":was_wyvern,"school":game.profile.school,
+		"aspect":game.profile.aspect,"healing_path":game.profile.healing_path}
+	game.profile.nacrewing=wyvern
+	game.profile.school=id
+	game.profile.aspect=which
+	if path>=0:game.profile.healing_path=path
+	if persist and game.save()!=OK:
+		game.profile.merge(previous,true)
+		return false
+	if was_wyvern:
 		game.nacre_spells.reset()
 		game.nacre_body.sync()
-	elif game.profile.school==id and aspect_for(id)==which:return
 	for mark in game.magic.flashes:
 		if mark.has("summoned") and is_instance_valid(mark.node):
 			mark.node.visible=false
@@ -211,20 +230,18 @@ func _equip(id:int,which:int,persist:=true)->void:
 	ward=0.
 	echo_until=0.
 	paths.reset()
-	game.profile.school=id
-	game.profile.aspect=which
 	game.heal_slot=-2
 	if is_instance_valid(game.hud.fight_hud):game.hud.fight_hud.refresh_tooltips()
-	if persist:game.save()
 	# After elimination the choice belongs to the next round. The surviving
 	# support and the school names on the score sheet belong to this round.
 	var match_state = game.arena
 	if match_state.state=="result" or (not match_state.units.is_empty() and match_state.units[0].hp<=0.):
-		return
+		return true
 	Regalia.dress(game.player,id)
 	if not game.companions.is_empty():assign_roles()
 	if match_state.state!="":
 		match_state.respec(id)
+	return true
 
 func assign_roles() -> void:
 	# Player takes the first healer position. The same companion remains

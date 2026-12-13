@@ -59,6 +59,7 @@ func width(s:String,pt:int,heading:=false)->float:
 	return f.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x
 
 func page_check(id:int,path:int,aspect:int,nacre:bool):
+	a.preview_nacre=nacre
 	var data:Array=v.Fieldbook.page(id,path,aspect,nacre)
 	var spells:Array=g.schools.book(id,path,aspect)
 	var role:String="Flight and control" if nacre else a.CLASS_ROLE[aspect] if aspect else a.Schools.ROLES[id]
@@ -105,11 +106,11 @@ func checks_layout():
 func check_inputs():
 	var old:Array=[g.profile.school,g.profile.aspect,g.profile.healing_path]
 	var hits:={}
-	for i in 12:
+	for i in 13:
 		pad(JOY_BUTTON_DPAD_DOWN)
-		hits[str(a.preview)+"."+str(a.preview_aspect)]=true
+		hits[str(a.preview_nacre)+str(a.preview)+"."+str(a.preview_aspect)]=true
 		expect(old==[g.profile.school,g.profile.aspect,g.profile.healing_path],"preview only")
-	expect(hits.size()==12,"all disciplines")
+	expect(hits.size()==13,"all disciplines")
 	for i in 6:
 		pad(JOY_BUTTON_RIGHT_SHOULDER)
 		expect(a.preview_path==(old[2]+i+1)%6 and a.preview==6 and a.preview_aspect==0,"healer "+str(i))
@@ -149,7 +150,7 @@ func pause_test():
 	keyboard(KEY_T)
 	pad(JOY_BUTTON_DPAD_DOWN)
 	pad(JOY_BUTTON_A)
-	expect(not a.choosing and g.profile.school==0 and a.state=="paused","equip from schools")
+	expect(not a.choosing and g.profile.nacrewing and a.units[0].nacrewing and a.state=="paused","equip from schools")
 	v._layout()
 	point("attune",true)
 	expect(a.choosing,"pointer opens schools")
@@ -203,6 +204,14 @@ func group_test():
 		expect(a.heal_target==1 and a.target==j,"retain ally and enemy")
 	g.magic.clear()
 
+func body_check(hero:Dictionary,wing:bool,school:int,label:String):
+	expect(hero.nacrewing==wing and hero.school==school,label+" kit")
+	g.nacre_body._physics_process(.016)
+	var joint:Node3D=hero.figure.get_node("Joint0")
+	expect(g.nacre_body.active()==wing and joint.visible!=wing,label+" silhouette")
+	var relic=joint.get_node_or_null("Joint1/Joint2/ShoulderRelic")
+	expect(relic!=null and relic.mesh==g.schools.Regalia.pieces.get(school),label+" shoulder")
+
 func _start():
 	g=load("res://realm.tscn").instantiate()
 	root.add_child(g)
@@ -246,11 +255,32 @@ func _start():
 	keyboard(KEY_T)
 	keyboard(KEY_0)
 	expect(g.profile.aspect==3 and v._unit_school(hero)=="Nacrewing","fallen form until respawn")
+	body_check(hero,true,1,"wyvern awaiting return")
 	for i in 5:expect(v._ability_icon(hero,i+1)==icons[i],"fallen crest "+str(i))
 	hero.revive=.01
 	a.crown.advance(a,.02)
 	expect(hero.hp>0. and v._unit_school(hero)=="Astralist","new form on return")
+	body_check(hero,false,3,"astral return")
 	for i in 5:expect(v._ability_icon(hero,i+1)!=icons[i],"new crest "+str(i))
+	# Test a new choice after a fall in the other direction. The visible
+	# model must agree with the equipped kit even after the next rig tick.
+	hero.immune=0.
+	a._hurt(a.units[5],hero,1.e6)
+	keyboard(KEY_T)
+	keyboard(KEY_F9)
+	expect(hero.hp==0. and g.profile.nacrewing and v._unit_school(hero)=="Astralist","defer wyvern")
+	body_check(hero,false,3,"astral awaiting return")
+	hero.revive=.01
+	a.crown.advance(a,.02)
+	body_check(hero,true,1,"wyvern return")
+	# The two Frost loadouts have different combat rules despite the same school ID.
+	keyboard(KEY_T)
+	keyboard(KEY_2)
+	body_check(hero,false,1,"frost return")
+	for i in 5:expect(v._ability_icon(hero,i+1)==v.SpellArt.icon(1,i+1,0,0),"frost crest "+str(i))
+	keyboard(KEY_T)
+	keyboard(KEY_F9)
+	body_check(hero,true,1,"wyvern from frost")
 	a.leave()
 	a.open()
 	await process_frame

@@ -76,7 +76,7 @@ const ASPECTS:=[
 
 const NACRE:=[
 	"Breathe ice in a fan. Graze two more rivals.",
-	"Fly 22% faster for 4 s. Chill a foe each second.",
+	"Fly 22% faster. Briefly root a foe 4 times.",
 	"On impact, shard into up to four nearby foes.",
 	"Encage the weakest ally for 2 s and heal them.",
 	"Bind a foe. Up to three teammates turn on it.",
@@ -101,8 +101,8 @@ const PATHS:=[
 	"Ward the team and tend deep wounds.",
 	"A burst of light favours allies below half health.",
 	[4,5],"Buy time for a rescue below 50%."],
-	["Mend one ally and echo to another wound.",
-	"Stitch one wound. Echo to another ally.",
+	["Mend an ally. Echo seeks a second wound.",
+	"Stitch a wound. Echo prefers another ally.",
 	"Heal the team, then echo to the weakest.",
 	"Ward the group. Echo a heal to the weakest.",
 	"Mend the team. A second burst finds one ally.",

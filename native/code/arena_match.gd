@@ -52,6 +52,8 @@ var preview := Schools.ARCANE
 var _mouse_preview:=""
 var preview_path := -1
 var preview_aspect := 0
+var preview_nacre := false
+var book_error := false
 const CLASS_SCHOOL := Schools.ASPECT_SCHOOLS
 const CLASS_ROLE := ["","Ice and protection","Living sentinels","Gravity and starlight","Soul blades and renewal","Blades and afterimages"]
 var size_mode := 2
@@ -115,6 +117,7 @@ func _reset_field() -> void:
 		VITALITY=Balance.DUELIST*PLATE[_before_strait]
 
 func open(wide:=false,strait:=false):
+	book_error=false
 	_reset_field()
 	set_format(format_id())
 	if not game.town and state=="":return
@@ -348,6 +351,7 @@ func release_keys():
 	auto=false
 
 func _choose(on:bool):
+	book_error=false
 	release_keys()
 	choosing=on
 	_preview()
@@ -367,30 +371,42 @@ func _preview(hit:="")->void:
 	preview=game.profile.school
 	preview_aspect=game.schools.aspect_for(preview)
 	preview_path=-1
-	if hit.begins_with("class"):
+	preview_nacre=game.profile.nacrewing
+	if hit=="nacre":
+		preview_nacre=true
+		preview=1
+		preview_aspect=0
+	elif hit.begins_with("class"):
+		preview_nacre=false
 		preview_aspect=hit.right(1).to_int()
 		preview=CLASS_SCHOOL[preview_aspect]
 	elif hit.begins_with("path"):
+		preview_nacre=false
 		preview_aspect=0
 		preview=Schools.HEALER
 		preview_path=hit.right(1).to_int()
 	elif hit.begins_with("school"):
+		preview_nacre=false
 		preview_aspect=0
 		preview=hit.right(1).to_int()
 
-func _apply(id:int,aspect:=0):
-	if aspect>0:game.schools.choose_class(aspect)
-	elif id!=1 or not game.profile.nacrewing:game.schools.choose(id)
+func _apply(id:int,aspect:=0,nacre:=false,path:=-1):
+	if nacre:
+		book_error=not game.profile.nacrewing and not game.set_nacrewing(true,game.profile.nacre_skin,false,true)
+	elif aspect>0:book_error=not game.schools.choose_class(aspect)
+	else:book_error=not game.schools.choose(id,path)
+	if book_error:
+		view.queue_redraw()
+		return
 	_preview()
 	if choosing:_choose(false)
 	if state=="":
-		var role:String=CLASS_ROLE[preview_aspect] if preview_aspect else Schools.ROLES[preview]
+		var role:String="Flight and control" if preview_nacre else CLASS_ROLE[preview_aspect] if preview_aspect else Schools.ROLES[preview]
 		game.hud.toast(game.schools.title(preview)+"   ·   "+role,1.2)
 	view.queue_redraw()
 
 func _apply_path(path:int) -> void:
-	game.schools.select_path(path)
-	_apply(Schools.HEALER)
+	_apply(Schools.HEALER,0,false,path)
 
 func _pause():
 	release_keys()
@@ -403,26 +419,22 @@ func zoom_pad(amount:float)->void:
 	_zoom=clampf(_zoom+amount,15.,24.)
 
 # Browsing never changes a loadout, spends a save or restarts a spell.
-# Up/down visits the twelve left-hand entries. The shoulders browse paths.
+# Up/down visits the full class list, including Nacrewing. The shoulders browse paths.
 func _browse_book(key:int)->bool:
 	_mouse_preview=""
 	if key in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
 		var schools:=Schools.NAMES.size()
-		var count:=schools+Schools.ASPECTS.size()-1
-		var index:=schools-1+preview_aspect if preview_aspect else preview
-		index=posmod(index+(1 if key==JOY_BUTTON_DPAD_DOWN else -1),count)
-		preview_path=-1
-		preview_aspect=maxi(0,index-schools+1)
-		preview=CLASS_SCHOOL[preview_aspect] if preview_aspect else index
+		var last:=schools+Schools.ASPECTS.size()-1
+		var index:=last if preview_nacre else schools-1+preview_aspect if preview_aspect else preview
+		index=posmod(index+(1 if key==JOY_BUTTON_DPAD_DOWN else -1),last+1)
+		_preview("nacre" if index==last else "school%d"%index if index<schools else "class%d"%(index-schools+1))
 	elif key in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
 		var path:int=preview_path if preview_path>=0 else game.profile.healing_path
 		var direction:=1 if key==JOY_BUTTON_RIGHT_SHOULDER else -1
-		preview_path=posmod(path+direction,game.schools.paths.TITLES.size())
-		preview=Schools.HEALER
-		preview_aspect=0
+		_preview("path%d"%posmod(path+direction,game.schools.paths.TITLES.size()))
 	elif key==JOY_BUTTON_X or (choosing and key==JOY_BUTTON_A):
 		if preview_path>=0:_apply_path(preview_path)
-		else:_apply(preview,preview_aspect)
+		else:_apply(preview,preview_aspect,preview_nacre)
 	elif choosing and key==JOY_BUTTON_B:_choose(false)
 	else:return false
 	return true
@@ -528,6 +540,7 @@ func handle(event:InputEvent) -> bool:
 		elif down and key in [KEY_F7,KEY_F8] and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
 			var which:=Schools.REAPER if key==KEY_F7 else Schools.NINJA
 			_apply(CLASS_SCHOOL[which],which)
+		elif click=="nacre" or (down and key==KEY_F9 and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed)):_apply(1,0,true)
 		elif click.begins_with("path"):_apply_path(click.trim_prefix("path").to_int())
 		elif down and key in [KEY_0,KEY_KP_0]:_apply(CLASS_SCHOOL[3],3)
 		elif down and num>=8:_apply(CLASS_SCHOOL[num-7],num-7)
