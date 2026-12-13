@@ -1,8 +1,8 @@
 extends Control
+const Vesper=preload("res://code/vesper_frames.gd")
 const Enamel=preload("res://code/mariner_ui.gd")
 const Balance=preload("res://code/battle_scale.gd")
 
-const VitalGlobe = preload("res://code/vital_globe.gd")
 const PartyFrames = preload("res://code/party_frames.gd")
 const Schools = preload("res://code/wizard_schools.gd")
 const EncounterStrip = preload("res://code/encounter_strip.gd")
@@ -29,7 +29,6 @@ const DESCRIPTIONS = [
 var game
 var title_font: Font
 var body_font: Font
-var globes = []
 var spells = []
 var party_frames = PartyFrames.new()
 var belt = Control.new()
@@ -134,11 +133,6 @@ func setup(realm, heading: Font, body: Font):
 	add_child(belt)
 	resized.connect(arrange_regions)
 	arrange_regions()
-	for i in 2:
-		var globe = VitalGlobe.new()
-		add_to_belt(globe, Rect2(-333 if i == 0 else 207, -131, 126, 126))
-		globe.configure(i == 1)
-		globes.append(globe)
 	add_to_belt(readout,Rect2(-201,-130,402,30))
 	barrier_notice.name = "LegendaryAbsorb"
 	barrier_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -173,8 +167,6 @@ func set_layout_preview(on: bool) -> void:
 	party_frames.set_layout_preview(on)
 	for cell in spells:
 		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
-	for globe in globes:
-		globe.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_PASS
 	refresh()
 
 func _damage(raw:float,boss_hit:=false)->float:
@@ -379,8 +371,6 @@ func refresh():
 	party_frames.refresh()
 	refresh_barriers()
 	var harbor_sample: bool = layout_preview and game.town
-	globes[0].set_value(game.armour*.8 if harbor_sample else game.hp, game.armour)
-	globes[1].set_value(74. if harbor_sample else game.mana, 100.)
 	for i in spells.size():
 		var locked = game.mana < spell_costs[i]
 		var cooldown: float = game.cooldowns[i+1]
@@ -584,20 +574,16 @@ func draw_voyage():
 func draw_belt():
 	var center = belt.position + Vector2(BELT_SIZE.x*.5,BELT_SIZE.y)
 	draw_set_transform(center)
-	# The central rail follows the edited belt position, below barrier callouts.
-	# A single ink wash joins the spells, armour and mana. Keep the
-	# geometry of the seven existing hit regions and layout editor.
-	var edge:=Color("#06130f00")
-	var core:=Color("#051510eb")
-	for side:float in [-1.,1.]:
-		var inner:=205.*side
-		var outer:=354.*side
-		draw_polygon(PackedVector2Array([Vector2(inner,-91),Vector2(outer,-91),Vector2(outer,0),Vector2(inner,0)]),PackedColorArray([core,edge,edge,core]))
-		draw_line(Vector2(188.*side,-91),Vector2(319.*side,-91),Color(BRASS,.68),1.)
-		Enamel.gem(self,Vector2(side*319.,-91),2.7,Enamel.LIGHT)
-	draw_rect(Rect2(-205,-91,410,91),core)
-	draw_line(Vector2(-152,-91),Vector2(152,-91),Color(BRASS,.78),1.)
-	Enamel.gem(self,Vector2(0,-91),3.7)
+	Vesper.cornice(self,Rect2(-206,-90,412,81))
+	# Keep class identity at eye level with the action bindings.
+	var school:=str(game.schools.title(game.profile.school))
+	var caption:String=school+"  ["+game.key_label(KEY_T)+"]"
+	var px:=16
+	while px>11 and body_font.get_string_size(caption,0,-1,px).x>114.:px-=1
+	lettering(body_font,Vector2(-353.,-43.),114.,caption,px,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
+	if game.auto_attack:
+		var action:="Auto heal" if game.profile.school==Schools.HEALER else "Auto attack"
+		lettering(body_font,Vector2(241.,-43.),111.,action,15,IVORY,HORIZONTAL_ALIGNMENT_LEFT)
 	draw_set_transform(Vector2.ZERO)
 
 func draw_location():

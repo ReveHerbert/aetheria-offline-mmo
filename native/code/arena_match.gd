@@ -478,6 +478,7 @@ func handle(event:InputEvent) -> bool:
 			if dash_cd>0.:game.leap.press(dash_cd)
 			else:_dash()
 		if key in [KEY_6,KEY_KP_6]:_dash()
+	elif click=="spell6":_dash()
 	elif click.begins_with("spell"):_cast(0,click.right(1).to_int(),target)
 	elif click.begins_with("unit"):
 		var index:=click.trim_prefix("unit").to_int()

@@ -97,7 +97,7 @@ class PlateFace extends Node2D:
 		var arcane_mark: bool = game.profile.school == Schools.ARCANE and game.schools.aspect_for(Schools.ARCANE)==0 and target.mark > 0.
 		var left: float = game.schools.resonance_left(target)
 		var effects := PackedStringArray()
-		if game.auto_attack:effects.append("Auto")
+		if game.auto_attack and game.profile.school!=6:effects.append("Auto")
 		if target.frozen > 0.:
 			var control:String="Frostbind" if arcane_mark else "Bound"
 			effects.append("%s %s" % [control,seconds(target.frozen)])

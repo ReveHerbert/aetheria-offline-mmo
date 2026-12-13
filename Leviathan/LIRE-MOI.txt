@@ -1,10 +1,19 @@
-STILLWATER 7.0.27    /    LEVIATHAN RISING
+STILLWATER 7.0.28    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.27.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.28.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
+
+LES VEILLEURS   /   7.0.28
+
+Les portraits en médaillon et les barres de vie sont en haut à gauche.
+En donjon et en raid, la barre bleue sous ton nom ou au-dessus du
+groupe indique la mana. Tes réglages de position restent actifs.
+En arène, les adversaires portent un médaillon à droite. Survole une
+icône pour lire le nom et l'effet du sort. Le sixième bouton déclenche
+la ruée. Les raccourcis du clavier et de la manette sont inchangés.
 
 LES TROIS RELIQUAIRES   /   7.0.27
 

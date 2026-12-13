@@ -1,4 +1,5 @@
 extends Control
+const Vesper=preload("res://code/vesper_frames.gd")
 
 const Portraits = preload("res://code/wizard_portraits.gd")
 const DetailCard = preload("res://code/spell_tooltip.gd")
@@ -20,7 +21,7 @@ const FIRST_ROW = 61.
 const ROW_STEP = 48.
 const RAID_SIZE := 20
 const GROUP_SIZE := 5
-const RAID_ORIGIN := Vector2(1,39)
+const RAID_ORIGIN := Vector2(1,59)
 const RAID_STEP := Vector2(64,42)
 const RAID_CELL := Vector2(61,40)
 const ORDER_SIZE := Vector2(103,30)
@@ -81,7 +82,7 @@ func setup(realm, heading_font: Font, body_font: Font):
 	for group in 4:
 		var header:=BaseButton.new()
 		header.name="Group"+GROUPS[group]
-		header.position=Vector2(1.+group*RAID_STEP.x,18.)
+		header.position=Vector2(1.+group*RAID_STEP.x,38.)
 		header.size=Vector2(RAID_CELL.x,20.)
 		header.focus_mode=Control.FOCUS_ACCESSIBILITY
 		header.pressed.connect(pick_group.bind(group))
@@ -278,7 +279,7 @@ func refresh():
 	var school: int = game.profile.get("school",3)
 	var current := [game.profile.hero_name, game.profile.look, school, school_title, direct_heal, _candidate.get("slot",-1),
 		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots, _whiteout_slots,
-		game.hp, game.armour, game.mending.target_slot, game.mending.requested_slot, roundi(game.mending.remaining*60.),
+		game.hp, game.armour, roundi(game.mana), game.mending.target_slot, game.mending.requested_slot, roundi(game.mending.remaining*60.),
 		game.town, game.run_finished, game.end_clock > 0., _editing, game.hud.page, game.rally.mode,
 		_key(KEY_T), _key(KEY_F)]
 	if school == 6:
@@ -342,7 +343,13 @@ func _draw():
 	var any_fallen := false
 	var party = _sample_party if not _sample_party.is_empty() else game.companions
 	if _raid:
+		Vesper.rail(self,Rect2(2,2,146,15),game.hp/game.armour,Vesper.VERDIGRIS)
+		Vesper.rail(self,Rect2(154,2,98,15),game.mana*.01,Vesper.MANA)
+		inscription(body,Vector2(3,14),144.,"%d / %d"%[ceili(game.hp),ceili(game.armour)],14,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
+		inscription(body,Vector2(154,14),98.,"%d mana"%roundi(game.mana),14,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
+		draw_set_transform(Vector2(0,20))
 		draw_raid_header(party)
+		draw_set_transform(Vector2.ZERO)
 		draw_raid_cell(-1,game.profile.hero_name,game.hp,game.armour,game.profile.get("school",3) == 6)
 	else:
 		draw_wizard()
@@ -364,15 +371,23 @@ func _draw():
 		draw_set_transform(Vector2.ZERO)
 
 func draw_wizard() -> void:
-	draw_portrait(Rect2(1,0,45,51),game.profile.look,Color.WHITE,BRASS)
-	inscription(heading,Vector2(56,24),195.,game.profile.hero_name,20,IVORY)
-	inscription(body,Vector2(57,44),190.,"Level 80  ·  %s  [%s]" % [school_title,_key(KEY_T)],14,school_color)
 	var wizard := mend_button(-1)
-	if not game.town and (game.hp < game.armour or wizard.incoming or wizard.requested):
-		draw_health_rail(Rect2(57,49,116,6),game.hp,game.armour,wizard.incoming_amount)
-		draw_mend_seal(Vector2(179,31),wizard)
-	else:
-		draw_line(Vector2(57,51),Vector2(173,51),Color("#8b8473ad"),1.)
+	var health:float=game.armour*.8 if _editing and game.town else game.hp
+	var mana:float=74. if _editing and game.town else game.mana
+	var nameplate:=str(game.profile.hero_name)
+	while nameplate.length()>1 and heading.get_string_size(nameplate,0,-1,16).x>137.:nameplate=nameplate.left(-1)
+	if nameplate!=game.profile.hero_name:nameplate+="…"
+	Vesper.wash(self,Rect2(26.,0.,192.,54.),Color("#080e0cda"),Color("#0d191669"))
+	inscription(heading,Vector2(55,16),158.,nameplate,16,IVORY)
+	draw_health_rail(Rect2(44,21,169,16),health,game.armour,wizard.incoming_amount)
+	inscription(body,Vector2(57,34),153.,"%d / %d"%[ceili(health),ceili(game.armour)],15,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
+	Vesper.rail(self,Rect2(44,41,169,11),mana*.01,Vesper.MANA)
+	inscription(body,Vector2(55,52),156.,str(roundi(mana)),14,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
+	Vesper.cameo(self,Vector2(25,27),65.,game.profile.look,health>0.,true)
+	draw_circle(Vector2(43,48),10.,BRASS)
+	draw_circle(Vector2(43,48),9.,INK)
+	inscription(body,Vector2(33,53),20.,"80",13,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
+	draw_mend_seal(Vector2(217,16),wizard)
 
 # Group I starts with the player in slot -1. Never sort or move a
 # portrait while a healer is aiming. A steady selection wins exact ties.
@@ -525,7 +540,7 @@ func draw_companion(ally: Dictionary):
 	draw_polygon(plate,PackedColorArray([ink,end,end,ink]))
 	if selected or critical:
 		draw_line(Vector2(41,2),Vector2(208,2),Color(rim,.66),1.)
-	draw_portrait(Rect2(2,0,36,41),ally.look,Color("#91918e") if fallen else Color.WHITE,rim)
+	Vesper.cameo(self,Vector2(20,20),48.,ally.look,not fallen,selected or game.heal_slot==ally.slot)
 	inscription(body,Vector2(46,20),66. if wounded else 89.,ally.tag,16,IVORY)
 	var role_x := 199.-body.get_string_size(ally.role,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
 	draw_role_mark(game.ROLES.find(ally.role),Vector2(role_x-9.,15.),SILVER)
@@ -537,7 +552,7 @@ func draw_companion(ally: Dictionary):
 		inscription(body,Vector2(154,36),47.,"%.1f m" % (distance_in_tenths(offset)*.1),14,rim,HORIZONTAL_ALIGNMENT_RIGHT)
 		return
 	var hit := mend_button(ally.slot)
-	draw_health_rail(Rect2(46,26,153,8),ally.hp,ally.max_hp,hit.incoming_amount)
+	draw_health_rail(Rect2(46,25,153,10),ally.hp,ally.max_hp,hit.incoming_amount)
 	if wounded:
 		inscription(body,Vector2(104,20),33.,"%d%%" % percent,14,
 				FALLEN if critical else SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -583,11 +598,8 @@ func draw_order_footer() -> void:
 func draw_health_rail(rail: Rect2, health: float, maximum: float, incoming: float) -> void:
 	var fraction := clampf(health/maximum,0.,1.)
 	var fill := Rect2(rail.position,Vector2(rail.size.x*fraction,rail.size.y))
-	var color := HEALTH if health_percentage(fraction)>50 else Color("#cca369")
-	draw_rect(rail.grow(1.),Color("#67777988"))
-	draw_rect(rail,INK)
-	draw_rect(fill,color.darkened(.28))
-	draw_rect(Rect2(fill.position,Vector2(fill.size.x,1.5)),color)
+	var color := Vesper.VERDIGRIS if health_percentage(fraction)>50 else Color("#996c33")
+	Vesper.rail(self,rail,fraction,color)
 	draw_line(Vector2(rail.position.x+rail.size.x*.5,rail.end.y-2.),Vector2(rail.position.x+rail.size.x*.5,rail.end.y),INK,1.)
 	if incoming <= 0.: return
 	var pending := Rect2(fill.end.x,rail.position.y,minf(rail.end.x-fill.end.x,rail.size.x*incoming/maximum),rail.size.y)

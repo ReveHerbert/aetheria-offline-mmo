@@ -1,4 +1,5 @@
 extends Control
+const Vesper=preload("res://code/vesper_frames.gd")
 
 # Everything here is measured on the same canvas, including camera projections
 # and hit testing. The surplus width of an ultrawide stays open to the scene.
@@ -17,9 +18,9 @@ const SHADE := Color("#040d15de")
 const LEFT := HORIZONTAL_ALIGNMENT_LEFT
 const MID := HORIZONTAL_ALIGNMENT_CENTER
 const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
-const KEY_STEP := 141.
+const KEY_STEP := 57.
 const BAR_Y := 726.
-const SPELL_BAR := Rect2(304,BAR_Y,835,58)
+const SPELL_BAR := Rect2(543,BAR_Y-5.,354,66)
 const PLATE := Vector2(99,28)
 const ROW := Vector2(211,43)
 const SIDES := ["Allies","Rivals"]
@@ -94,8 +95,8 @@ func _layout() -> void:
 			_boxes.lobby = Rect2(617,627,196,45)
 			_boxes.close = Rect2(865,627,216,45)
 		"battle":
-			for i in 5:
-				_boxes["spell%d" % (i+1)] = Rect2(312+i*KEY_STEP,BAR_Y,KEY_STEP-3.,58)
+			for i in 6:
+				_boxes["spell%d" % (i+1)] = Rect2(550+i*KEY_STEP,BAR_Y,KEY_STEP-3.,56)
 			_position_units()
 
 func _logical(pos: Vector2) -> Vector2:
@@ -113,6 +114,7 @@ func _at(point: Vector2) -> String:
 				return "hud"
 			return key
 	if _page=="battle" and SPELL_BAR.has_point(point):return "hud"
+	if _page=="battle" and arena.crown.active and Rect2(498,0,444,110).has_point(point):return "hud"
 	for index in _plates:
 		if _plates[index].has_point(point): return "unit%d" % index
 	if _page=="battle" and arena.size_mode==5:
@@ -139,6 +141,7 @@ func _position_units() -> void:
 	var rows := [0,0,0]
 	var occupied: Array[Rect2] = [Rect2(302,690,840,106), Rect2(568,0,304,87),
 		Rect2(24,0,226,194), Rect2(1190,0,226,194)]
+	if arena.crown.active:occupied[1]=Rect2(490,0,460,116)
 	if arena.size_mode==5:
 		occupied[2].size.y=286.
 		occupied[3].size.y=286.
@@ -539,16 +542,21 @@ func _match_hud() -> void:
 		var over := _hover == key
 		var box: Rect2 = _boxes[key]
 		var p := box.position
-		_fade(box,Color(INK,.88 if over else .73),Color(INK,.52))
-		if selected and arena.heal_target==index:draw_rect(box.grow(-1),SEA,false,1.5)
-		if selected or over:
-			draw_line(p,p+Vector2(0,ROW.y),GOLD if selected else tint,2.)
-		var tone := PAPER if unit.hp > 0. else MUTED
-		var span:=98. if unit.get("aspect",0)>0 or unit.get("healing_path",0)==5 else 72.
-		_text(p.x+8,p.y+18,190.-span,_fit_name(unit.tag,190.-span,16),16,GOLD if index == 0 else tone)
-		_text(p.x+203.-span,p.y+18,span,_unit_school(unit),14,Schools.COLORS[unit.school] if unit.hp > 0. else MUTED,RIGHT)
-		_health(Rect2(p+Vector2(9,28),Vector2(138,6)),unit,tint)
-		_text(p.x+151,p.y+36,52,str(ceili(unit.hp)) if unit.hp > 0. else "Out",15,tone,RIGHT)
+		var live:bool=unit.hp>0.
+		var tone:=PAPER if live else MUTED
+		var hue:Color=[Vesper.VERDIGRIS,Vesper.ENEMY,Vesper.PLUM][unit.team]
+		_fade(Rect2(p+Vector2(20,0),Vector2(191,42)),Color("#060c0ae6"),Color("#121610ad"))
+		var span:=clampf(ceilf(_body.get_string_size(_unit_school(unit),LEFT,-1,13).x)+2.,48.,104.)
+		_text(p.x+44,p.y+16,158.-span,_fit_name(unit.tag,158.-span,15),15,GOLD if index==0 else tone)
+		_text(p.x+207.-span,p.y+16,span,_unit_school(unit),13,Schools.COLORS[unit.school] if live else MUTED,RIGHT)
+		Vesper.rail(self,Rect2(p+Vector2(34,21),Vector2(173,16)),unit.hp/maxf(unit.max_hp,1.),hue)
+		if unit.shield>0.:_line(p.x+41,p.y+19,165.,GOLD)
+		_text(p.x+41,p.y+34,164,str(ceili(unit.hp)) if live else "Out",15,tone,MID)
+		var look:int=arena.game.profile.look if index==0 else index%arena.game.LOOKS.size()
+		Vesper.cameo(self,p+Vector2(19,21),49.,look,live,selected or over)
+		if selected:
+			_line(p.x+40,p.y+39,168.,SEA if arena.heal_target==index else GOLD)
+			_mark(p+Vector2(210,29),unit.team,GOLD)
 		if _plates.has(index): _plate(index,unit,_plates[index],selected,over,tint)
 	if not arena.units.is_empty(): _spell_bar(arena.units[0])
 	if not arena.notice.is_empty():
@@ -606,14 +614,12 @@ func _spell_bar(player: Dictionary) -> void:
 	var controller:bool=pad!=null and pad.using_pad
 	var labels:Array=pad.bindings() if controller else ["1","2","3","4","5","6"]
 	var tone: Color = Schools.COLORS[player.school]
-	_fade(Rect2(304,BAR_Y-32,835,105),Color("#06111a00"),Color("#06111ae3"),true)
-	draw_rect(SPELL_BAR,Color("#05101a94"))
-	_line(304,BAR_Y+58,835,RULE)
+	Vesper.cornice(self,SPELL_BAR)
 	var path:int=player.get("fallen_path",-1)
 	var aspect:int=player.get("aspect",0)
 	var spells:Array=arena.game.schools.book(player.school,path,aspect)
-	_text(311,BAR_Y-10,153,arena.game.schools.title(player.school,path,aspect)+"    [%s]"%arena.game.key_label(KEY_T),16,tone)
-	_text(884,BAR_Y-10,246,("Auto heal   ·   " if arena.units[0].school==Schools.HEALER else "Auto attack   ·   ")+("On" if arena.auto else "Off"),15,SEA if arena.auto else MUTED,RIGHT)
+	_text(312,BAR_Y+28,192,arena.game.schools.title(player.school,path,aspect)+"    [%s]"%arena.game.key_label(KEY_T),16,GOLD,RIGHT,true)
+	if arena.auto:_text(937,BAR_Y+28,180,"Auto heal" if player.school==Schools.HEALER else "Auto attack",15,SEA,LEFT)
 	for index in 5:
 		var spell: Dictionary = spells[index]
 		var slot := index+1
@@ -625,11 +631,12 @@ func _spell_bar(player: Dictionary) -> void:
 			draw_rect(Rect2(area.position+Vector2(4,6),Vector2(46,46)),GOLD,false,2.)
 		if over:
 			draw_rect(Rect2(404,657,632,37),Color("#06111aed"))
-			var tip:="%s   ·   %s" % [spell.text,_seconds(spell.cd)]
+			var tip:="%s    ·    %s    ·    %s" % [spell.title,spell.text,_seconds(spell.cd)]
 			var px:=17
 			while px>13 and _body.get_string_size(tip,LEFT,-1,px).x>615.:px-=1
 			_text(413,681,615,tip,px,PAPER,MID)
-	_ability(Rect2(1017,BAR_Y,119,58),labels[5],"Dash",arena.dash_cd,SILVER,false,_ability_icon(player,6),4.)
+	_ability(_boxes.spell6,labels[5],"Dash",arena.dash_cd,SILVER,_hover=="spell6",_ability_icon(player,6),4.)
+	if _hover=="spell6":_text(413,681,615,"Mist Step    ·    Dash    ·    4 s",17,PAPER,MID)
 	if arena.units[0].hp <= 0.:
 		_text(465,BAR_Y-10,415,_spectator_label(),16,SILVER,MID)
 	elif player.get("stun",0.) > 0.:
@@ -637,38 +644,24 @@ func _spell_bar(player: Dictionary) -> void:
 	elif player.get("rooted",0.) > 0.:
 		_text(462,BAR_Y-10,419,"Rooted    ·    %s to break free"%labels[5] if arena.dash_cd <= 0. else "Rooted",16,GOLD,MID)
 	else:
-		var move:="Space to jump" if arena.dash_cd>0. else "Space or 6 to dash"
+		var move:="Space to jump" if arena.dash_cd>0. else ""
 		if controller:
 			move=labels[5]+(" to jump" if arena.dash_cd>0. else " to dash")
 			move+="    ·    Up / down then "+labels[1]+" to heal" if player.school==Schools.HEALER else "    ·    Left / right to target"
-		elif player.school==Schools.HEALER:move+="    ·    Click ally or name, then 2"
+		elif player.school==Schools.HEALER and arena.heal_target>=0:move="Healing   ·   "+arena.units[arena.heal_target].tag
 		_text(462,BAR_Y-10,419,move,16,SILVER,MID)
 
-func _ability(box: Rect2,key: String,caption: String,left: float,tint: Color,over: bool,icon:Texture2D,period:float) -> void:
-	var p := box.position
-	var ready := left <= 0.
-	if over: draw_rect(box,Color(tint,.11))
-	_line(p.x+3,p.y,box.size.x-6,Color(tint,.78 if over else .34 if ready else .11))
-	var crest:=Rect2(p+Vector2(5,7),Vector2(44,44))
-	draw_texture_rect(icon,crest,false,Color.WHITE if ready else Color("#768393"))
-	if not ready:SpellArt.recharge(self,crest,left/maxf(.01,period))
-	SpellArt.bezel(self,crest.grow(2.),over,not ready)
-	_text(p.x+54,p.y+20,36,key,13 if key.length()>2 else 15,tint if ready else MUTED)
-	if not ready:
-		_text(p.x+68,p.y+20,box.size.x-74,"%.1f s" % (ceilf(left*10.)/10.),15,GOLD,RIGHT)
-	var span:=box.size.x-59.
-	var ink:=PAPER if ready else MUTED
-	var lines:=caption.split(" ",false,1)
-	if lines.size()>1 and _body.get_string_size(caption,LEFT,-1,16).x>span:
-		var pt:=15
-		while pt>11 and maxf(_body.get_string_size(lines[0],LEFT,-1,pt).x,_body.get_string_size(lines[1],LEFT,-1,pt).x)>span:pt-=1
-		_text(p.x+55,p.y+36,span,lines[0],pt,ink)
-		_text(p.x+55,p.y+51,span,lines[1],pt,ink)
-	else:
-		var pt:=16
-		while pt>11 and _body.get_string_size(caption,LEFT,-1,pt).x>span:pt-=1
-		_text(p.x+55,p.y+43,span,caption,pt,ink)
-	draw_line(Vector2(box.end.x+1,p.y+6),Vector2(box.end.x+1,p.y+51),RULE,1.)
+func _ability(box: Rect2,key: String,_caption: String,left: float,_tint: Color,over: bool,icon:Texture2D,period:float) -> void:
+	var crest:=box.grow(-3.)
+	crest.size.y=crest.size.x
+	draw_texture_rect(icon,crest,false,Color.WHITE if left<=0. else Color("#768393"))
+	if left>0.:SpellArt.recharge(self,crest,left/maxf(.01,period))
+	SpellArt.bezel(self,crest.grow(2.),over,left>0.)
+	if left>0.:_text(crest.position.x,crest.position.y+32,crest.size.x,"%.1f"%(ceilf(left*10.)/10.),17,PAPER,MID)
+	var font_size:=14 if key.length()>2 else 16
+	var w:=maxf(17.,_body.get_string_size(key,LEFT,-1,font_size).x+5.)
+	draw_rect(Rect2(crest.end.x-w,crest.position.y-2,w,17),Color("#060b0bed"))
+	_text(crest.end.x-w,crest.position.y+12,w,key,font_size,PAPER,MID)
 
 func _sheet(box: Rect2) -> void:
 	draw_rect(_canvas,Color("#020910a8"))

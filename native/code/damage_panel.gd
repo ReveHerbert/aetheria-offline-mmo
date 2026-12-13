@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Draw in logical viewport coordinates. No controls, timers or mouse regions.
+const Vesper=preload("res://code/vesper_frames.gd")
 const W := 244.
 const STEP := 23.
 const GOLD := Color("#ebcd92")
@@ -112,11 +113,19 @@ static func paint(canvas: Control, g, rows: Array, elapsed: float, box:Rect2, he
 	var end:=p+Vector2(W,h)
 	canvas.draw_polygon(PackedVector2Array([p,Vector2(end.x,p.y),end,Vector2(p.x,end.y)]),PackedColorArray([Color(a,.45),b,b,Color(a,.45)]))
 	var key:=Color("#aa935d")
+	# Low-relief bars compare contributions to the leading combatant.
+	# Lettering and its colour stay independent of the fill beneath.
+	var line:=end-Vector2(7.,3.)
+	canvas.draw_line(Vector2(p.x+8,line.y),line,Color(key,.51),1.)
+	for corner in [p+Vector2(7,3),p+Vector2(W-8,3),line,Vector2(p.x+7,line.y)]:
+		canvas.draw_circle(corner,2.,key)
+	if care:
+		Vesper.wash(canvas,Rect2(p+Vector2(8,6),Vector2(W-16.,23.)),Color("#285444c2"),Color("#0c261faf"))
 	canvas.draw_line(p+Vector2(8,3),p+Vector2(W-9,3),Color(key,.58),1.)
 	canvas.draw_string(letters,p+Vector2(12,25),"Healing" if care else "Party damage",LEFT,154.,17,PEARL)
 	canvas.draw_string(letters,p+Vector2(166,25),_amount(healing if care else ranking.total),RIGHT,68.,17,SEA if care else GOLD)
 	var second:=healing/maxf(.1,elapsed) if care else dps
-	canvas.draw_string(words,p+Vector2(12,45),"Health per second" if care else "Your damage per second",LEFT,166.,15,SILVER)
+	canvas.draw_string(words,p+Vector2(12,45),"Healing / sec" if care else "Your DPS",LEFT,166.,15,SILVER)
 	canvas.draw_string(words,p+Vector2(170,45),_amount(second),RIGHT,64.,16,PEARL)
 	canvas.draw_line(p+Vector2(9,53),p+Vector2(W-10,53),Color(key,.42),1.)
 	if care:
@@ -128,6 +137,9 @@ static func paint(canvas: Control, g, rows: Array, elapsed: float, box:Rect2, he
 		var row:Dictionary=rows[rank]
 		var at:=p+Vector2(0,72.+i*STEP)
 		var tone:=GOLD if row.player else SILVER
+		var share:=clampf(float(row.damage)/maxf(1.,rows[0].damage),0.,1.)
+		var brass:=Color("#856535dc") if row.player else Color("#24524ddc")
+		if share>.003:Vesper.wash(canvas,Rect2(at+Vector2(8,-15),Vector2((W-16.)*share,20)),brass,brass.darkened(.62))
 		canvas.draw_string(words,at+Vector2(7,0),str(rank+1),RIGHT,20.,14,tone)
 		canvas.draw_string(words,at+Vector2(34,0),_name(words,str(row.name)),LEFT,124.,15,GOLD if row.player else PEARL)
 		canvas.draw_string(words,at+Vector2(161,0),_amount(maxf(0.,row.damage)),RIGHT,71.,15,tone)

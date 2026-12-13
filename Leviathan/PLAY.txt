@@ -1,10 +1,18 @@
-STILLWATER 7.0.27    /    LEVIATHAN RISING
+STILLWATER 7.0.28    /    LEVIATHAN RISING
 
-Close other versions before you start Stillwater-7.0.27.exe. Keep all the
+Close other versions before you start Stillwater-7.0.28.exe. Keep all the
 files in this folder together. This edition continues your Moonwake save.
 Running an older version on that profile can overwrite newer settings.
 
 LEVIATHAN RISING
+
+THE WATCH   /   7.0.28
+
+Look for your portrait and health at the upper left. In expeditions,
+the blue mana bar sits below your health or above the raid grid.
+Existing layout settings still apply. In PvP, opponents appear on the
+right. Hover a spell to read its name and effect. The sixth button
+now triggers your dash. Keyboard and controller bindings are unchanged.
 
 THE THREE RELIQUARIES   /   7.0.27
 
