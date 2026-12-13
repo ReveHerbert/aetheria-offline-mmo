@@ -221,29 +221,83 @@ func chain_strike(start: Vector3, finish: Vector3, hop_index: int) -> void:
 	stroke.setup(start, finish, hop_index, get_parent().world.camera)
 	flashes.append({"node":stroke,"left":INF,"chain_stroke":true})
 
-func arc(a:Vector3,b:Vector3,color:Color,width=.033):
-	# Only the narrow helper arcs use this limit. Movement effects, player
-	# casts and encounter telegraphs are never subject to it.
-	var companion:bool = width < .02
-	if companion:
-		var count := 0
-		for f in flashes:
-			if f.has("companion_arc"):count += 1
-		if count >= 3:return
-		color = color.darkened(.24)
-	var o=group(.12 if companion else .19);var prev=a
-	if companion:flashes.back()["companion_arc"] = true
-	var span=b-a;var lateral=Vector3(span.z,0,-span.x).normalized()
+# All the links of a strike share one unlit, tapered prism. Only the poses
+# belong to the cast. Batch a whole raid bell in one flash on its own clock.
+var _link:CylinderMesh
+var _rings:Dictionary={}
+
+static func _link_pose(poses:Array[Transform3D],a:Vector3,b:Vector3,width:float)->void:
+	var delta:=b-a
+	if delta.length_squared()<.0001:return
+	var axis:=Basis(Quaternion(Vector3.UP,delta.normalized()))
+	poses.append(Transform3D(axis*Basis.from_scale(Vector3(width,delta.length(),width)),a+delta*.5))
+
+static func _trace_arc(poses:Array[Transform3D],a:Vector3,b:Vector3,width:float,companion:bool)->void:
+	var prev:=a
+	var span:=b-a
+	var lateral:=Vector3(span.z,0,-span.x).normalized()
 	for i in range(1,11):
-		var u=i*.1;var spread=sin(u*PI)
-		var point=a.lerp(b,u)+Vector3.UP*spread*(.1+.25*sin(47*u))+lateral*sin(89*u)*spread*.22
-		rod(o,prev,point,width,color)
-		if not companion and i in [3,6]:rod(o,point,point+span*.07+Vector3.UP*.15+lateral*.28,width*.46,color)
+		var u:=i*.1
+		var spread:=sin(u*PI)
+		var point:=a.lerp(b,u)+Vector3.UP*spread*(.1+.25*sin(47*u))+lateral*sin(89*u)*spread*.22
+		_link_pose(poses,prev,point,width)
+		if not companion and (i==3 or i==6):
+			_link_pose(poses,point,point+span*.07+Vector3.UP*.15+lateral*.28,width*.46)
 		prev=point
+
+func _strike(poses:Array[Transform3D],ink:Color,companion:bool)->void:
+	if poses.is_empty():return
+	if not _link:
+		_link=CylinderMesh.new()
+		_link.radial_segments=5
+		_link.rings=0
+		_link.top_radius=.69
+		_link.bottom_radius=1.
+		_link.height=1.
+	var links:=MultiMesh.new()
+	links.transform_format=MultiMesh.TRANSFORM_3D
+	links.mesh=_link
+	links.instance_count=poses.size()
+	for i in poses.size():links.set_instance_transform(i,poses[i])
+	var trace:=MultiMeshInstance3D.new()
+	trace.multimesh=links
+	trace.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	trace.material_override=material(ink)
+	add_child(trace)
+	var life:=.12 if companion else .19
+	var flash:={"node":trace,"left":life,"max":life}
+	if companion:flash.companion_arc=true
+	flashes.append(flash)
+
+func volley(a:Vector3,ends:Array[Vector3],ink:Color,width:float)->void:
+	var poses:Array[Transform3D]=[]
+	for b in ends:_trace_arc(poses,a,b,width,false)
+	_strike(poses,ink,false)
+
+func arc(a:Vector3,b:Vector3,color:Color,width=.033):
+	var companion:bool=width<.02
+	if companion:
+		var count:=0
+		for f in flashes:
+			if f.has("companion_arc"):count+=1
+		if count>=3:return
+		color=color.darkened(.24)
+	var poses:Array[Transform3D]=[]
+	_trace_arc(poses,a,b,width,companion)
+	_strike(poses,color,companion)
+
 func ring(p:Vector3,radius:float,color:Color,life:float):
 	var o=group(life);o.position=p
-	var torus=TorusMesh.new();torus.rings=56;torus.ring_segments=5;torus.inner_radius=radius-.035;torus.outer_radius=radius+.035
-	mesh(o,torus,material(color,.85),Vector3.UP*.047)
+	# Keep exact radii and independent clocks, even when two waves overlap.
+	if not _rings.has(radius):
+		var torus:=TorusMesh.new()
+		torus.rings=56
+		torus.ring_segments=5
+		torus.inner_radius=radius-.035
+		torus.outer_radius=radius+.035
+		if _rings.size()>=24:_rings.erase(_rings.keys()[0])
+		_rings[radius]=torus
+	mesh(o,_rings[radius],material(color,.85),Vector3.UP*.047)
 	return o
 func shard(parent,where:Vector3,height:float,radius:float,color:Color,tilt:float):
 	var geo=CylinderMesh.new();geo.top_radius=0;geo.bottom_radius=radius;geo.height=height;geo.radial_segments=5;geo.rings=0

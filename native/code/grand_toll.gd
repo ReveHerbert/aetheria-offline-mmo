@@ -79,6 +79,7 @@ func advance(g,dt:float)->void:
 	var top:Vector3=boss.node.position+Vector3.UP*2.7
 	var ink:=Color("8bd8c3") if stopped else Color("f4b76e")
 	# Resolve a pair once, even when a group member has just been revived.
+	var strikes:Array[Vector3]=[]
 	for column in [turn%4,turn%4+4]:
 		for row in 5:
 			var id:int=column*5+row-1
@@ -90,7 +91,8 @@ func advance(g,dt:float)->void:
 				if a.hp<=0.:continue
 				g.damage_companion(a,power)
 			var body:Node3D=g.mending.recipient(g,id)
-			g.magic.arc(top,body.position+Vector3.UP,ink,.021)
+			strikes.append(body.position+Vector3.UP)
+	g.magic.volley(top,strikes,ink,.021)
 	verdict=2.15
 	if stopped:broken+=1
 	else:sounded+=1

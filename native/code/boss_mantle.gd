@@ -11,6 +11,8 @@ const CAST_REVISION:="9228A8D3401C"
 # the set, so missing parts and older editions use the sculptor as a unit.
 static func _restore(asset:String,site:int,anchors:Array)->void:
 	var path:="res://assets/tideplate/%02d.res"%site
+	# Four other captains use this same pier. Each has a different rig.
+	if site==9 and asset!="beastD":path="res://assets/tideplate/wave_%s.res"%asset
 	if not ResourceLoader.exists(path):return
 	var castings:=load(path) as Resource
 	if not castings or castings.get_meta("revision","")!=CAST_REVISION:return

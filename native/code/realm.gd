@@ -546,6 +546,10 @@ func release_audio() -> Array:
 		if voice.get_parent() == self: voice.queue_free()
 	return clips.values()
 
+# Release any unclaimed, off-tree wave models on every scene exit.
+func _exit_tree()->void:
+	endless.stop()
+
 func end_session(status:int=0) -> void:
 	world.view.release()
 	if ending_session:return
@@ -761,9 +765,10 @@ func rebuild_player(returning_from_stair:=false):
 		world.initialized=false
 		world.follow(player.position,0.,true)
 	nacre_body.sync()
-func actor(asset,pos,tag):
+func actor(asset,pos,tag,prepared:Node3D=null):
 	var pivot=Node3D.new();allies_root.add_child(pivot);pivot.position=pos
-	var figure=world.instance(asset);pivot.add_child(figure);animate(figure,"idle")
+	var figure=prepared if is_instance_valid(prepared) else world.instance(asset)
+	pivot.add_child(figure);animate(figure,"idle")
 	if String(asset).begins_with("wizard"):
 		preload("res://code/npc_regalia.gd").dress(figure,int(String(asset).trim_prefix("wizard")),tag)
 	return {"node":pivot,"figure":figure,"tag":tag,"hp":Balance.RESIDENT,"max_hp":Balance.RESIDENT,"armour":Balance.RESIDENT,"wait":rng.randf_range(.2,1.4),"cast":0.,"goal":pos,"home":pos,"mount":-1}
@@ -1032,7 +1037,7 @@ func clear_pack():
 	pick_shapes.clear()
 
 const BossSummons=preload("res://code/boss_summons.gd")
-func spawn_pack(r:Dictionary,enemy_models:PackedStringArray,arrivals:Array[Vector3]=[]):
+func spawn_pack(r:Dictionary,enemy_models:PackedStringArray,arrivals:Array[Vector3]=[],prepared:Array[Node3D]=[]):
 	var summoned:=not arrivals.is_empty()
 	if not summoned and not (endless.active and endless.overlap):
 		threat.reset()
@@ -1049,7 +1054,7 @@ func spawn_pack(r:Dictionary,enemy_models:PackedStringArray,arrivals:Array[Vecto
 			pos=arrivals[i]
 			tag="Bound "+tag
 		elif voyage.active and voyage.leg<2:pos=voyage.spawn_point(i)
-		var a=actor(asset,pos,tag)
+		var a=actor(asset,pos,tag,prepared[i] if i<prepared.size() else null)
 		if is_boss and asset.begins_with("beast"):
 			preload("res://code/deep_skin.gd").fit(a.figure,asset,site)
 		face(a.node,player.position-a.node.position)

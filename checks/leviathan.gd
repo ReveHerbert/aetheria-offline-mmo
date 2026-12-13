@@ -36,6 +36,12 @@ func _start():
 		var size:=5 if key=="WavesFive" else 20
 		g.schools.choose(3)
 		g.rng.seed=1234+size
+		# Keep AI critical rolls repeatable between the reference and candidate.
+		var override_seed:=OS.get_environment("WAVE_SEED")
+		var token:=2405 if override_seed.is_empty() else int(override_seed)
+		seed(token+size)
+		g.orders.rolls.seed=token+size
+		var state:=[]
 		var button:Button=g.hud.harbor_dock.get_node("QuickPlay/"+key)
 		button.pressed.emit()
 		await process_frame
@@ -88,7 +94,16 @@ func _start():
 			if cleared!=t.cleared:
 				cleared_xp+=t._xp(t.cleared)+t._roster(t.cleared).length()*g.season.KILL_XP
 				check_receipt(xp,cleared_xp,"kills and wave bonus paid once")
+			if f%30==0:
+				state.append([g.hp,g.charge,t.wave,t.overlap,t.cleared,g.rng.state,g.orders.rolls.state,g.companions.map(func(a):return [a.hp,a.node.position]),g.enemies.map(func(a):return [a.hp,a.node.position])])
 			if f%240==0:await process_frame
+		print("STATE ",size," ",str(state).sha256_text()," seconds=",state.size()," hp=",g.hp," wave=",t.wave," clear=",t.cleared," alive=",g.companions.filter(func(a):return a.hp>0.).size()," xp=",t.earned)
+		if not g.run_finished:
+			print("STALL waves=",t.wave," age=",t.age," elites=",t.elite," overlap=",t.overlap," clock=",g.run_clock," page=",g.hud.page," active=",t._armed," warning=",t.warning)
+			for foe in g.enemies:
+				if foe.hp>0:print(" ENEMY ",foe.tag," hp=",foe.hp," loc=",foe.node.position," wait=",foe.wait," frozen=",foe.frozen)
+			for a in g.companions:
+				if a.hp>0:print(" ALLY ",a.slot," ",a.role," hp=",a.hp," loc=",a.node.position," wait=",a.wait," mark=",a.get("mark_id",-1))
 		expect(last>=3,"elite reached")
 		expect(g.run_finished and g.hp<=0 and g.companions.all(func(a):return a.hp<=0.),"whole party falls")
 		check_receipt(xp,cleared_xp,"final XP includes partial wave")

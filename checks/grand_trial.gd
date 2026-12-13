@@ -43,6 +43,9 @@ func _start():
 		g.profile.school=6 if healer else 3
 		g.profile.healing_path=1
 		g.profile.aspect=0
+		seed(5073+id)
+		g.rng.seed=50073+id
+		g.orders.rolls.seed=500073+id
 		g.kills=0
 		var xp:int=g.season.xp
 		g.join(id,high,true)
@@ -52,6 +55,7 @@ func _start():
 		var max_pressure:=0.
 		var low:float=g.hp
 		var contacts:=0
+		var state:=[]
 		for i in HZ*300:
 			if g.run_finished:break
 			if not passive and g.hp>0. and i%4==0:
@@ -71,7 +75,9 @@ func _start():
 				var count:=int(g.hp>0.)
 				for a in g.companions:count+=int(a.hp>0.)
 				live=mini(live,count)
+				state.append([g.hp,g.charge,g.toll.shield,g.rng.state,g.orders.rolls.state,g.companions.map(func(a):return [a.hp,a.node.position]),g.enemies.map(func(a):return [a.hp,a.node.position])])
 			if i%(HZ*6)==0:await process_frame
+		print("STATE ",label," ",str(state).sha256_text())
 		var delta:int=g.season.xp-xp
 		print("BATTLE ",label," seconds=",snappedf(g.run_clock,.01)," win=",g.hp>0.," xp=",delta," lowest hp=",low," min alive=",live," tolls broken=",g.toll.broken," sounded=",g.toll.sounded," charge=",max_pressure," summons=",b.summons.wave," healing=",roundi(g.meter.restored))
 		expect(g.run_finished and g.payout_granted,"finish "+label)

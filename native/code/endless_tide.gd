@@ -49,7 +49,30 @@ var _formation:=0
 var _side:=1.
 var _edge:=1.
 
+# Dress at most one incoming model per step during the existing warning.
+# Detached figures never run scripts, block the camera, take damage or roll
+# combat RNG. Spawn still owns all pivots, targeting, clocks and rewards.
+var _ready_models:Array[Node3D]=[]
+var _incoming:=""
+var _rest_between_models:=0.
+
+func _discard_models()->void:
+	for figure in _ready_models:
+		if is_instance_valid(figure) and not figure.get_parent():figure.free()
+	_ready_models.clear()
+	_incoming=""
+	_rest_between_models=0.
+
+func _prepare_one(g,step:float)->void:
+	var i:=_ready_models.size()
+	if i>=_incoming.length() or step<=0.:return
+	_rest_between_models-=step
+	if _rest_between_models>0.:return
+	_ready_models.append(g.world.instance("beast"+_incoming.substr(i,1)))
+	_rest_between_models=.045
+
 func stop()->void:
+	_discard_models()
 	active=false
 	launching=false
 	overlap=false
@@ -191,7 +214,11 @@ func _signal(g,duration:float)->void:
 	var x:float=g.player.position.x
 	_side=1. if x<=0. else -1.
 	_edge=clampf(7.5-absf(x),.8,5.)
-	var count:=_roster(next).length()
+	var roster:=_roster(next)
+	if _incoming!=roster:
+		_discard_models()
+		_incoming=roster
+	var count:=roster.length()
 	for i in count:
 		var leader:=incoming_elite and i==0
 		g.magic.ring(spawn(i,count),1.25 if leader else .72,Color("#efc777") if leader else Color("#81dbd5"),duration)
@@ -205,7 +232,10 @@ func _deploy(g,early:bool)->void:
 	var pack:=room(g)
 	var models:=PackedStringArray()
 	for kind in pack.roster:models.append("beast"+kind)
-	g.spawn_pack(pack,models)
+	if pack.roster!=_incoming:_discard_models()
+	var arrivals:Array[Vector3]=[]
+	g.spawn_pack(pack,models,arrivals,_ready_models)
+	_discard_models()
 	var label:=("Elite" if elite else "Wave")+" %d    ·    "%wave+title()
 	if early:
 		wave-=1
@@ -280,6 +310,7 @@ func advance(g,dt:float)->bool:
 		if g.hp>0. and not g.revive_ally.is_empty():g.advance_revive(step)
 		rest=maxf(0.,rest-step)
 		if rest<=0.:_deploy(g,false)
+		else:_prepare_one(g,step)
 		return true
 	if not _armed:return false
 	age+=step
@@ -287,6 +318,7 @@ func advance(g,dt:float)->bool:
 	if warning>0.:
 		warning=maxf(0.,warning-step)
 		if warning<=0.:_deploy(g,true)
+		else:_prepare_one(g,step)
 		return false
 	var health:=0.
 	var pool:=0.
