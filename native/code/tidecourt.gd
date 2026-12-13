@@ -90,19 +90,19 @@ func install(g)->void:
 		lamp.omni_range=14.75
 		add_child(lamp)
 	var env:Environment=g.world.environment_node.environment
-	env.fog_light_color=Color("716452").lerp(glow,.14)
-	env.ambient_light_color=Color("c2b9a2").lerp(glow,.15)
+	env.fog_light_color=Color("215144").lerp(glow,.075)
+	env.ambient_light_color=Color("87b7a5").lerp(glow,.1)
 	env.fog_density=.0093
-	env.glow_intensity=.45
+	env.glow_intensity=.26
 	env.volumetric_fog_density=.0065
-	g.world.moon.light_color=g.world.moon.light_color.lerp(Color("ffdfa4"),.64)
+	g.world.moon.light_color=g.world.moon.light_color.lerp(Color("7ed9ad"),.56)
 	g.world.sky_light.light_color=Color("f9e3c3")
 	if id<10 and g.voyage.active:
 		# Put the break in the cloud above the northern piers. Keep the
 		# floor darker than the combat tells, with pools of warm light
 		# beside the locks. World.place restores the travelling rig.
 		env.sky_rotation=Vector3(0,-1.62,0)
-		env.fog_light_color=Color("524935").lerp(Color("386f67"),.29)
+		env.fog_light_color=Color("19382e").lerp(Color("386f67"),.53)
 		env.fog_density=.0105
 		env.fog_sky_affect=.33
 		env.ambient_light_energy=.325

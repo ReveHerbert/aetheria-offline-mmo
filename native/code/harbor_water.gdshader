@@ -54,10 +54,10 @@ void fragment(){
   float shoal = texture(slate, uv*vec2(.031,.182)-TIME*vec2(.012,.036)).g;
   float chop = texture(slate, uv*vec2(.17,.51)+vec2(shoal*.17,-.062*TIME)).r;
   float crest = smoothstep(.56,.75,.49*shoal+.33*chop+.18*a);
-  vec3 deep = mix(vec3(.012,.025,.024),vec3(.069,.099,.075),shoal);
-  ALBEDO = mix(deep,vec3(.33,.345,.27),crest*.54);
+  vec3 deep = mix(vec3(.004,.016,.018),vec3(.022,.082,.062),shoal);
+  ALBEDO = mix(deep,vec3(.11,.29,.233),crest*.40);
   if (beyond_ice) ALBEDO *= vec3(.68,.75,.73);
-  EMISSION = vec3(.008,.021,.017)*shoal + vec3(.092,.077,.046)*crest;
+  EMISSION = vec3(.008,.021,.017)*shoal + vec3(.027,.074,.054)*crest;
   NORMAL_MAP = normalize(vec3((chop-.5)*.33,(shoal-.5)*.68+(a-.51)*.23,1.))*.5+.5;
   METALLIC = .33;
   ROUGHNESS = .25+.16*b+.19*crest;

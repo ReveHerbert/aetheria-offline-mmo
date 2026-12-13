@@ -110,12 +110,12 @@ void fragment() {
 	float wick = smoothstep(.57,.98,1.-.00051*r2);
 	float density = smoothstep(.04,.77,h*.023+weather*.68);
 	float luma = dot(sky,vec3(.23,.66,.11));
-	vec3 gilt = mix(vec3(.151,.238,.241),vec3(.95,.698,.373),density*.72+.28*wick);
-	vec3 evening = luma*gilt + vec3(.064,.046,.026)*max(weather,-.08);
-	evening += vec3(.74,.50,.23)*wick*max(.19,.62+weather)*smoothstep(3.,30.,h);
-	// Horizontal shreds of rain catch the setting sun above the sea.
+	vec3 gilt = mix(vec3(.053,.184,.174),vec3(.234,.704,.49),density*.72+.28*wick);
+	vec3 evening = luma*gilt + vec3(.025,.055,.041)*max(weather,-.08);
+	evening += vec3(.13,.236,.153)*wick*max(.19,.62+weather)*smoothstep(3.,30.,h);
+	// Horizontal shreds of rain catch the moon above the sea.
 	evening *= .74+.26*smoothstep(-.19,.13,weather+beds*.29);
-	sky = mix(evening,sky*vec3(.75,.86,.72),.64*body);
+	sky = mix(evening,sky*vec3(.38,.84,.55),.61*body);
 	sky = max(sky,vec3(.003));
 	ALBEDO = OUTPUT_IS_SRGB ? pow(sky,vec3(1./2.2)) : sky;
 	// The camera can travel outside the arc and see it edge-on. Use the
