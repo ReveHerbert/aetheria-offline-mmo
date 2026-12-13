@@ -147,3 +147,17 @@ static func socket(c:CanvasItem,r:Rect2,edge:Color)->void:
 	var q:=r.end
 	c.draw_polyline(PackedVector2Array([p+Vector2(0,8),p,p+Vector2(8,0)]),edge.lightened(.38),1.6,true)
 	c.draw_polyline(PackedVector2Array([q-Vector2(0,8),q,q-Vector2(8,0)]),edge.lightened(.24),1.6,true)
+
+static func meridian(c:CanvasItem,p:Vector2,half:float)->void:
+	if half<40.:return
+	for side:float in [-1.,1.]:
+		var ray:=Vector2(side,0.)
+		c.draw_line(p+ray*7.,p+ray*half,Color(BRASS,.58),1.,true)
+		for i in 3:
+			var q:=p+ray*(11.+i*8.)
+			var v:=Vector2(0.,3.-i*.7)
+			c.draw_colored_polygon(PackedVector2Array([q-v,q+ray*1.6,q+v,q-ray*1.6]),LIGHT if i==0 else BRASS)
+		c.draw_line(p+ray*(half*.77),p+ray*half,Color(LIGHT,.65),1.,true)
+	c.draw_circle(p,5.,INK,true,-1.,true)
+	c.draw_arc(p,5.,0.,TAU,24,BRASS,1.,true)
+	gem(c,p,3.8,FOAM)

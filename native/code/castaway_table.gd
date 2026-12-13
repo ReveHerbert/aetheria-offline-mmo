@@ -9,6 +9,7 @@ var board:Control
 var kills:=0
 var seed_value:=0
 var season_xp:=-1
+var nacrewing:=false
 var _leaving:=false
 var _old_mouse:int
 var _was_paused:=false
@@ -30,6 +31,8 @@ func _ready()->void:
 	add_child(mat)
 	board=TableView.new()
 	board.host=self
+	# The saved crew below takes precedence over a later change of form.
+	if nacrewing:board.friendly[1]=6
 	if seed_value!=0: board.dice.seed=seed_value
 	else: board.dice.randomize()
 	add_child(board)
@@ -74,14 +77,17 @@ func suspend()->void:
 
 class TableView extends Control:
 	const UI=preload("res://code/mariner_ui.gd")
+	const Nacre=preload("res://code/nacre_table.gd")
 	const FACE=preload("res://art/cinzel.ttf")
 	var body_font:=FontVariation.new()
 	const ROOM=preload("res://art/the_usual_table.png")
-	const NAMES=["Warden","Corsair","Tempest","Seer","Mender","Archer"]
+	const TILE=preload("res://art/slate.webp")
+	const HIDE=preload("res://art/scales.webp")
+	const NAMES=["Warden","Corsair","Tempest","Seer","Mender","Archer","Nacrewing"]
 	const HOUSES=["Ironwake","Nightglass","Tidebloom"]
 	const HOUSE_COLORS=[Color("#92c6ff"),Color("#cdb1ff"),Color("#87e3bd")]
-	const TRAITS=["Guards the rear rank.","Strikes harder up front.","Bolts arc to a neighbour.","Hunts hidden healers.","Restores up to 5 health.","Stronger behind a guard."]
-	const PLACEMENT=["Front rank","Front rank","Rear rank","Either rank","Rear rank","Rear rank"]
+	const TRAITS=["Guards the rear rank.","Strikes harder up front.","Bolts arc to a neighbour.","Hunts hidden healers.","Restores up to 5 health.","Stronger behind a guard.","Frost breath pierces a column."]
+	const PLACEMENT=["Front rank","Front rank","Rear rank","Either rank","Rear rank","Rear rank","Either rank"]
 	const GOLD=Color("#f5d69c")
 	const INK=Color("#101b1d")
 	const CREAM=Color("#fff2db")
@@ -388,14 +394,19 @@ class TableView extends Control:
 		draw_string(f,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size_pt,color)
 
 	func _rule(x:float,y:float,w:float)->void:
-		draw_line(Vector2(x,y),Vector2(x+w,y),RIM,1.)
-		UI.gem(self,Vector2(x+w*.5,y),4.,GOLD)
+		UI.meridian(self,Vector2(x+w*.5,y),w*.5)
 
 	func _plate(r:Rect2,on:=false,primary:=false)->void:
 		var edge:=GOLD if on else RIM
-		var top:=Color("#24655a") if primary else Color("#1e3334")
+		var top:=Color("#24655a") if primary else Color("#183932")
 		if on:top=top.lightened(.13)
-		UI.plate(self,r,top,Color("#143d39") if primary else Color("#0a191e"),edge,9.)
+		draw_rect(Rect2(r.position+Vector2(2,5),r.size).grow(-2.),Color("#020a09ae"))
+		UI.plate(self,r,edge.darkened(.19),Color("#442c1d"),edge,9.)
+		UI.plate(self,r.grow(-3.),top,Color("#123c36") if primary else Color("#071210"),Color("#0a100f"),7.)
+		if r.size.y>80.:
+			draw_texture_rect(HIDE,r.grow(-6.),false,Color("#bdd9ac21"))
+			draw_rect(r.grow(-6.),Color(edge,.42),false,1.)
+			Nacre.binding(self,r,TEAL if on else RIM)
 		if on:
 			UI.plate(self,r.grow(-4.),Color("#f0deaa10"),Color.TRANSPARENT,Color("#dbc796ba"),6.)
 
@@ -417,7 +428,9 @@ class TableView extends Control:
 		draw_rect(Rect2(0,0,1440,810),Color("#04141c3a"))
 		_veil(Rect2(0,0,1440,265),Color("#061217ee"),Color("#05192100"))
 		_veil(Rect2(0,340,1440,470),Color("#06151700"),Color("#051214fb"))
-		_veil(Rect2(1022,0,418,810),Color("#0c1a21ce"),Color("#07161aed"))
+		_veil(Rect2(1022,0,418,810),Color("#0e261fda"),Color("#04100ffa"))
+		draw_texture_rect(HIDE,Rect2(1027,106,389,624),false,Color("#d5be9230"))
+		draw_line(Vector2(1031,107),Vector2(1031,728),Color("#c79a5b88"),1.,true)
 		UI.filigree(self,14.)
 		UI.rose(self,Vector2(71,64),26.)
 		_label("The Castaway Table",114,74,37,GOLD,510,false,true)
@@ -440,14 +453,24 @@ class TableView extends Control:
 		else:_dialog()
 
 	func _left()->void:
+		if 6 in friendly:
+			_plate(Rect2(45,133,342,274))
+			Nacre.crest(self,Vector2(216,207),57.)
+			_label("Nacrewing",63,297,24,Nacre.FROST,306,true,true)
+			_label("Position her opposite two foes.",62,331,20,CREAM,308,true)
+			_label("Frost breath hits the front for 4",62,358,19,SILVER,308,true)
+			_label("and the foe behind it for 3.",62,383,19,SILVER,308,true)
+		elif host.nacrewing:
+			_label("Nacrewing joins your next crew.",60,391,20,Nacre.FROST,310,true)
 		_plate(Rect2(45,434,342,274))
 		_label("Your crew",66,475,25,GOLD,300,false,true)
 		_label("Rounds won   %d     /     Foes down   %d"%[wins,kills],67,508,21,CREAM,296)
 		_rule(67,526,296)
 		for i in 3:
 			var count:=friendly.count(2*i)+friendly.count(2*i+1)
+			if i==2:count+=friendly.count(6)
 			var y:=559+i*36
-			UI.gem(self,Vector2(78,y-7),8.,HOUSE_COLORS[i])
+			_house_mark(Vector2(78,y-7),i)
 			_label(HOUSES[i],97,y,21,HOUSE_COLORS[i],136)
 			_label("%d  ·  +2 HP"%count if count>=2 else str(count)+" / 2",241,y,20,TEAL if count>=2 else SILVER,113,true)
 		_label("Pair a house for +2 health each.",66,677,20,SILVER,300)
@@ -471,8 +494,14 @@ class TableView extends Control:
 			var y:=r.position.y
 			var on:=_hot(10+i)
 			_plate(r,on)
-			draw_circle(Vector2(1106,y+68),47.,Color("#081519"))
-			draw_arc(Vector2(1106,y+68),47.,0,TAU,56,HOUSE_COLORS[k>>1],1.,true)
+			var coin:=Vector2(1106,y+68)
+			var house:Color=HOUSE_COLORS[k>>1]
+			draw_circle(coin,51.,Color("#061310"),true,-1.,true)
+			draw_arc(coin,51.,0.,TAU,56,RIM,1.8,true)
+			draw_arc(coin,47.,0.,TAU,56,house,1.,true)
+			for j in 24:
+				var ray:=Vector2.from_angle(j*TAU/24.)
+				draw_line(coin+ray*48.,coin+ray*50.,GOLD if j%3==0 else RIM,1.,true)
 			_piece(Vector2(1106,y+66),44.,k,false,false)
 			_label(str(i+1),1055,y+26,17,GOLD,18,true)
 			_label(NAMES[k],1169,y+37,23,GOLD if on else CREAM,210,false,true)
@@ -491,7 +520,7 @@ class TableView extends Control:
 		_piece(Vector2(1220,293),62.,k,false,false)
 		_label(NAMES[k],1056,384,26,GOLD,328,true,true)
 		_label(TRAITS[k],1056,415,21,CREAM,328,true)
-		_label("%s   ·   %d base damage"%[PLACEMENT[k],CastawaySim.POWER[k]],1056,444,20,HOUSE_COLORS[k>>1],328,true)
+		_label("%s   ·   %d base damage"%[PLACEMENT[k],CastawaySim.POWER[k]],1056,444,20,HOUSE_COLORS[mini(2,k>>1)],328,true)
 		_label("Choose a destination." if lifted>=0 else "Select a piece to move it.",1045,509,22,TEAL,350,true)
 		_label("The front shields your rear rank.",1045,543,21,CREAM,350,true)
 		_label("Each crew fights automatically.",1045,572,21,SILVER,350,true)
@@ -500,11 +529,64 @@ class TableView extends Control:
 	func _kind(i:int)->int:
 		return friendly[i] if i<8 else foes[i-8]
 
+	# Three house stamps differ by silhouette as well as by stone.
+	func _house_mark(p:Vector2,family:int)->void:
+		var ink:Color=HOUSE_COLORS[family]
+		draw_circle(p,12.,Color("#06120f"),true,-1.,true)
+		draw_arc(p,11.5,0.,TAU,24,RIM,1.,true)
+		match family:
+			0:
+				draw_polyline(PackedVector2Array([p+Vector2(-7,-6),p+Vector2(-6,3),p+Vector2(0,8),p+Vector2(6,3),p+Vector2(7,-6)]),ink,1.6,true)
+				Nacre.jewel(self,p+Vector2.UP,5.,ink)
+			1:
+				draw_circle(p,7.7,ink,true,-1.,true)
+				draw_circle(p+Vector2(2.,-2.),6.7,Color("#06120f"),true,-1.,true)
+				Nacre.jewel(self,p+Vector2(3.,-2.),3.8,ink)
+			2:
+				for i in 5:
+					var v:=Vector2.UP.rotated(TAU*i/5.)
+					var root:=p+v*1.7
+					var width:=v.orthogonal()*2.9
+					draw_colored_polygon(PackedVector2Array([root-width,p+v*9.,root+width]),ink)
+				draw_circle(p,2.4,GOLD,true,-1.,true)
+
+	func _stone_cell(r:Rect2,i:int,team:Color,empty:bool)->void:
+		# Each tile is cut from a different quadrant of the same slab.
+		var step:=TILE.get_size()*.25
+		var offset:=Vector2(i%4,i>>2)*step
+		draw_texture_rect_region(TILE,r.grow(-3.),Rect2(offset,step),Color("#dfdfc753"))
+		var p:=r.position
+		var q:=r.end
+		draw_polyline(PackedVector2Array([p+Vector2(3,18),p+Vector2(3,7),p+Vector2(7,3),Vector2(q.x-7.,p.y+3.)]),Color("#f7d7a065"),1.4,true)
+		draw_polyline(PackedVector2Array([Vector2(p.x+5.,q.y-3.),q-Vector2(7,3),q-Vector2(3,7),Vector2(q.x-3.,p.y+7.)]),Color("#040a0ba6"),2.,true)
+		var c:=r.get_center()
+		if empty:
+			for radius:float in [27.,32.]:
+				draw_arc(c,radius,0.,TAU,44,Color(team,.15),1.,true)
+			for j in 4:
+				var v:=Vector2.UP.rotated(j*PI*.5)
+				var wing:=v.orthogonal()*3.
+				draw_colored_polygon(PackedVector2Array([c+v*17.,c+v*28.-wing,c+v*36.,c+v*28.+wing]),Color(team,.29))
+		else:
+			var footing:=c-Vector2(0,9)
+			draw_circle(footing,46.,Color("#03100d40"),true,-1.,true)
+			draw_arc(footing,46.,PI*.98,PI*2.02,52,Color(team,.37),1.,true)
+			_veil(Rect2(p.x+5.,q.y-31.,r.size.x-10.,26.),Color("#030b0800"),Color("#030b08d1"))
+
 	func _board()->void:
 		var frame:=Rect2(414,114,612,606)
-		UI.plate(self,frame,Color("#70512f"),Color("#281c17"),GOLD,21.)
-		draw_texture_rect(UI.SLATE,frame.grow(-8.),false,Color("#f6d69d70"))
+		UI.plate(self,frame,Color("#946c3c"),Color("#2b1912"),GOLD,21.)
+		draw_texture_rect(preload("res://art/etching.webp"),frame.grow(-8.),false,Color("#f6ce8b8b"))
+		draw_rect(frame.grow(-11.),Color("#412918"),false,2.)
+		draw_rect(frame.grow(-12.5),Color("#ffde9688"),false,1.)
 		UI.plate(self,frame.grow(-15.),Color("#191c1d"),Color("#0e1616"),RIM,10.)
+		for x:float in [422.,1018.]:
+			for n in 13:
+				var at:=Vector2(x,165.+n*42.)
+				var v:=Vector2(0.,15.)
+				var d:=Vector2(3.,0)
+				draw_polyline(PackedVector2Array([at-v,at-d,at+v]),Color("#ffd99c9e"),1.,true)
+				draw_polyline(PackedVector2Array([at-v,at+d,at+v]),Color("#392016cc"),1.4,true)
 		for x in [427.,1013.]:
 			for y in [128.,705.]:UI.gem(self,Vector2(x,y),6.,TEAL if y>400 else COPPER)
 		_label("R I V A L S",545,143,15,COPPER,350,true)
@@ -531,7 +613,7 @@ class TableView extends Control:
 			if actor:tile=tile.lightened(.12)
 			if active:tile=Color("#796635")
 			UI.plate(self,r,tile,tile.darkened(.43),GOLD if active else (team if actor or target else Color("#8d745490")),6.)
-			draw_texture_rect(UI.SLATE,r.grow(-2.),false,Color("#ccdbc121"))
+			_stone_cell(r,i,team,k<0)
 			if active:draw_rect(r.grow(-4.),CREAM,false,1.6)
 			if k<0:
 				UI.gem(self,c,6. if lifted>=0 and selectable else 3.6,TEAL if lifted>=0 and selectable else DIM)
@@ -554,18 +636,26 @@ class TableView extends Control:
 		if e.tag=="Chain" and cursor>=2:
 			a=_cell(events[cursor-2].target).get_center()-Vector2(0,12)
 		var b:=_cell(e.target).get_center()-Vector2(0,12)
-		var glow:=TEAL if e.amount<0 else (Color("#bed4ff") if e.tag in ["Chain","Bolt"] else GOLD)
+		var frost:bool=e.tag in ["Frost breath","Ice shard"]
+		var glow:=Nacre.FROST if frost else TEAL if e.amount<0 else (Color("#bed4ff") if e.tag in ["Chain","Bolt"] else GOLD)
 		if phase=="battle":
 			var pts:=PackedVector2Array([a])
 			for j in range(1,10):
 				var f:=float(j)/10.
 				var pos:=a.lerp(b,f)
-				if e.tag in ["Chain","Bolt"]:pos.x+=sin(j*3.48+t*20.)*12.
+				if frost:pos.x+=sin(j*1.73+t*9.)*4.
+				elif e.tag in ["Chain","Bolt"]:pos.x+=sin(j*3.48+t*20.)*12.
 				else:pos.y-=sin(f*PI)*23.
 				pts.append(pos)
 			pts.append(b)
 			draw_polyline(pts,Color(glow,.22*(1.-t)),8.,true)
 			draw_polyline(pts,Color(glow,.94*(1.-t)),2.,true)
+			if frost:
+				for i in 6:
+					var ray:=Vector2.UP.rotated(TAU*i/6.)
+					var side:=ray.orthogonal()*4.
+					var root:=b+ray*(7.+t*22.)
+					draw_colored_polygon(PackedVector2Array([root+side,root+ray*17.,root-side]),Color(glow,1.-t))
 			draw_arc(b,21.+t*39.,0.,TAU,36,Color(glow,1.-t),2.,true)
 			for j in 8:
 				var at:=b+Vector2.from_angle(j*PI*.25)*(20.+t*30.)
@@ -650,9 +740,9 @@ class TableView extends Control:
 	const CP_EC := Color("ccb182")
 	const CP_ST := Color("597786")
 	const CP_SKY := Color("ade8fa")
-	const CP_DEEP := [Color("101c3d"),Color("271541"),Color("0c302f")]
-	const CP_BASE := [Color("164a9c"),Color("693baa"),Color("14725b")]
-	const CP_LIGHT := [Color("489df4"),Color("bc86ff"),Color("50d9ac")]
+	const CP_DEEP := [Color("081831"),Color("200f33"),Color("071f21")]
+	const CP_BASE := [Color("194479"),Color("563978"),Color("13604e")]
+	const CP_LIGHT := [Color("67afeb"),Color("c49bea"),Color("69dfb0")]
 	const CP_GEM := [Color("b1edff"),Color("efd4ff"),Color("c4ffe0")]
 	var _cp_o := Vector2.ZERO
 	var _cp_s := 1.0
@@ -698,7 +788,14 @@ class TableView extends Control:
 		_cp_p([-25,21,-17,17,0,16,19,17,25,21,14,25,0,27,-14,25],CP_WOOD)
 		_cp_p([-7,29,0,25,7,29,0,37],CP_AU,1.3)
 		_cp_p([-4,30,0,27,4,30,0,34],glint,1.0)
+		_cp_p([0,27,4,30,0,34],enamel)
 		_cp_dot(-1,29,1,CP_IV)
+		for side:float in [-1.,1.]:
+			for j in 3:
+				var x:=side*(10.+5.*j)
+				var y:=31.-j*.9
+				_cp_p([x-1.6,y,x,y-2.,x+1.6,y,x,y+1.2],CP_GL)
+				_cp_l([x-1.6,y,x,y+1.2,x+1.6,y],CP_WOOD,.8)
 
 	func _cp_bust(kind:int,shade:Color,cloth:Color,lit:Color,gem:Color) -> void:
 		# Two turned shoulders, a high collar and an enamel front panel.
@@ -904,6 +1001,9 @@ class TableView extends Control:
 		_cp_p([18,27,21,23,18,20,15,23],CP_GL)
 
 	func _piece(center:Vector2, radius:float, kind:int, foe:bool, faded:bool) -> void:
+		if kind==6:
+			Nacre.crest(self,center,radius,faded)
+			return
 		if radius <= 0.0 or kind < 0 or kind > 5:
 			return
 		_cp_o = center
@@ -946,9 +1046,9 @@ class TableView extends Control:
 
 class CastawaySim extends RefCounted:
 	# Slots on both boards run left to right, rear rank then front rank.
-	const VITALITY := [17, 12, 9, 10, 10, 11]
-	const POWER := [3, 5, 4, 5, 3, 5]
-	const TAGS := ["Anchor", "Slash", "Bolt", "Sight", "Surge", "Arrow"]
+	const VITALITY := [17, 12, 9, 10, 10, 11, 12]
+	const POWER := [3, 5, 4, 5, 3, 5, 4]
+	const TAGS := ["Anchor", "Slash", "Bolt", "Sight", "Surge", "Arrow", "Frost breath"]
 
 	static func squad(round_number:int) -> Array:
 		match round_number:
@@ -1010,13 +1110,13 @@ class CastawaySim extends RefCounted:
 					kind = -1
 				units.append(kind)
 				if kind >= 0:
-					counts[kind >> 1] += 1
+					counts[mini(kind >> 1,2)] += 1
 			for i in range(units.size() - 8, units.size()):
 				var kind := int(units[i])
 				if kind == -1:
 					maximum.append(0)
 				else:
-					maximum.append(int(VITALITY[kind]) + (2 if counts[kind >> 1] >= 2 else 0))
+					maximum.append(int(VITALITY[kind]) + (2 if counts[mini(kind >> 1,2)] >= 2 else 0))
 		var hp := maximum.duplicate()
 		var result := {"win":false, "events":events, "hp":maximum}
 		# High tide ends healing and raises damage. At cycle 13 a hit
@@ -1064,6 +1164,10 @@ class CastawaySim extends RefCounted:
 							damage += 1
 							break
 				_record(events, hp, actor, target, damage, tag)
+				# The back rank takes a second, separate hit only when both
+				# slots in the target column were occupied at the strike.
+				if kind==6 and (target & 4)!=0 and hp[target-4]>0:
+					_record(events,hp,actor,target-4,3,"Ice shard")
 				if kind == 2:
 					var near := _neighbor(target, hp)
 					if near >= 0:

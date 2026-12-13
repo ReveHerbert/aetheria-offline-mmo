@@ -105,6 +105,36 @@ func _run():
 	journal._choose_role(false)
 	test(g.profile.nacrewing and g.nacre_body.active(),"journal restores wyvern")
 	await snap("journal")
+	for id in ["CardDuel","CastawayTable","TwinLights"]:
+		var btn:Button=journal.find_child(id,true,false)
+		btn.pressed.emit()
+		await process_frame
+		var table=g.get_node("TableMatch")
+		if id=="CardDuel":
+			test(table.duel.nacrewing,"Arcana")
+			await snap("arcana")
+		elif id=="CastawayTable":
+			test(table.nacrewing and table.board.friendly[1]==6,"Castaway crew")
+			await snap("castaway")
+		else:
+			test(table.choice==3,"Twin Lights preselection")
+			table._launch()
+			table.set_process(false)
+			var b=table.board
+			test(b.fighter==3 and table.ocean.skin_id==2,"lane fighter")
+			b.move_to(Vector2.ZERO)
+			for i in 144:
+				b.advance()
+				if i%6==0:
+					table.ocean.update_view(.2,.8)
+					table._collect()
+			table.ocean.update_view(.12,1.)
+			table.marks.queue_redraw()
+			await snap("twin")
+			table.exit_mode()
+		if id!="TwinLights":key(KEY_ESCAPE)
+		for i in 3:await process_frame
+		test(not g.has_node("TableMatch") and not paused,"return from "+id)
 	key(KEY_I)
 	await process_frame
 	key(KEY_T)

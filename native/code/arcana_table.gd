@@ -6,11 +6,12 @@ signal closed()
 signal checkpoint(data: Dictionary)
 
 const Rules = preload("res://code/arcana_duel.gd")
-const Board = preload("res://code/arcana_board.gd")
+const Nacre = preload("res://code/nacre_table.gd")
 const CANVAS := Vector2(1440,810)
 const VERSION := 1
 static var _session: Dictionary = {}
 var season_xp:=-1
+var nacrewing:=false
 var receipt:=""
 var duel := Rules.new()
 var deck: Array = []
@@ -56,6 +57,9 @@ func _ready() -> void:
 			_sounds.append(_chime(f))
 	if not _ready_state:
 		restore(_session)
+	# The journal may restore before it passes the selected form. Only an
+	# untouched hand can switch rules without rewriting historical turns.
+	if duel.history.is_empty():duel.nacrewing=nacrewing
 	_layout()
 	_commit()
 
@@ -88,7 +92,9 @@ func snapshot() -> Dictionary:
 	var choices: Array = []
 	for row in duel.history:
 		choices.append(row.you)
-	return {"v":VERSION,"seed":seed_value,"deck":deck.duplicate(),"moves":choices}
+	var data:={"v":VERSION,"seed":seed_value,"deck":deck.duplicate(),"moves":choices}
+	if duel.nacrewing:data.nacrewing=true
+	return data
 
 func _ints(values:Variant,limit:int) -> Array:
 	if not values is Array or values.size()>limit:return []
@@ -109,7 +115,8 @@ func restore(data:Dictionary) -> bool:
 	var valid:bool = (version is int or version is float) and version==VERSION and candidate.valid_deck(ids) and plays is Array and plays.size()==moves.size()
 	valid = valid and (code is int or code is float) and is_finite(float(code)) and code>0 and code<=2147483647 and int(code)==code
 	if valid:
-		candidate.start(ids,int(code))
+		var frost:bool=data.get("nacrewing",false) is bool and data.get("nacrewing",false)
+		candidate.start(ids,int(code),nacrewing if moves.is_empty() else frost)
 		for id in moves:
 			if not candidate.play(id):
 				valid=false
@@ -142,7 +149,7 @@ func _begin() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	seed_value=rng.randi_range(1,2147483647)
-	duel.start(deck,seed_value)
+	duel.start(deck,seed_value,nacrewing)
 	_ended=false
 	selected=0
 	history_index=0
@@ -389,3 +396,32 @@ func _input(event:InputEvent) -> void:
 		KEY_PAGEDOWN:_turn(1)
 		KEY_1,KEY_2,KEY_3,KEY_4:
 			if page=="play":_focus("card%d"%(event.keycode-KEY_1))
+
+class Board extends "res://code/arcana_board.gd":
+	func _meter(x:float,name_:String,hp:int,ally:bool)->void:
+		if not ally or not table.duel.nacrewing:
+			super._meter(x,name_,hp,ally)
+			return
+		super._meter(x,"",hp,ally)
+		Nacre.crest(self,Vector2(x+10,140),23.,hp<=0)
+		_title("Nacrewing",x+115,143,20,Nacre.FROST,150.)
+
+	func _backplate(r:Rect2,blue:bool)->void:
+		super._backplate(r,blue)
+		if blue and table.duel.nacrewing:Nacre.crest(self,r.get_center(),63.)
+
+	func _play()->void:
+		super._play()
+		if not table.duel.nacrewing:
+			if table.nacrewing:_label("Nacrewing joins your next duel.",532,207,17,Nacre.FROST,458.)
+			return
+		var text:="Off-tide grants 2 block. Match next for 2 extra attack."
+		if table.duel.frost_ready():text="Frostbite ready   ·   Match the tide for 4 total bonus attack."
+		if table._ended:text="Nacrewing   ·   Frost wyvern"
+		_label(text,532,207,18,Nacre.FROST,461.)
+
+	func _side(id:int,vals:Dictionary,tag:String,action:String,label:String)->void:
+		if table.duel.nacrewing and table.page=="play":
+			if D.CARDS[id].tide!=table.duel.tide:tag="Rimeguard   ·   +2 block"
+			elif table.duel.frost_ready():tag="Frostbite   ·   +4 attack"
+		super._side(id,vals,tag,action,label)

@@ -50,6 +50,7 @@ var tide: int = FLOOD
 var result: int = 0
 var history: Array = []
 var hint: String = ""
+var nacrewing:=false
 var _draw: Array = []
 var _rival_draw: Array = []
 var _rival_hand: Array = []
@@ -71,7 +72,8 @@ func valid_deck(deck: Array) -> bool:
 	return true
 
 
-func start(deck: Array, seed_value: int) -> void:
+func start(deck: Array, seed_value: int, frost_form:=false) -> void:
+	nacrewing=frost_form
 	hand = []
 	hp = [MAX_HP, MAX_HP]
 	round_no = 1
@@ -122,6 +124,11 @@ func _deal() -> void:
 		hint = "Balanced"
 
 
+func frost_ready() -> bool:
+	if not nacrewing or history.is_empty():return false
+	var last:Dictionary=history.back()
+	return CARDS[last.you].tide!=last.tide
+
 func stats(card_id: int, side: int) -> Dictionary:
 	if card_id < 0 or card_id >= CARDS.size() or side < 0 or side > 1:
 		return {"attack": 0, "block": 0, "heal": 0}
@@ -163,6 +170,11 @@ func stats(card_id: int, side: int) -> Dictionary:
 		"healed":
 			if values.get("heal", 0) > 0:
 				attack += 2
+	# The same preview feeds the hand, the resolver and saved move replay.
+	# Casting against the tide trades immediate attack for a one-turn riposte.
+	if nacrewing and side==0:
+		if card.tide!=tide:block+=2
+		elif frost_ready():attack+=2
 	return {"attack": attack, "block": block, "heal": heal}
 
 

@@ -727,6 +727,7 @@ func _open_castaways(button:Button)->void:
 	if not _can_play():return
 	var table:=preload("res://code/castaway_table.gd").new()
 	table.name="TableMatch"
+	table.nacrewing=_game.profile.get("nacrewing",false)
 	table.season_xp=_game.season.xp
 	table.defeated.connect(func(count:int):
 		_game.season.defeated(count)
@@ -746,6 +747,7 @@ func _open_cards(button:Button)->void:
 	if not _can_play():return
 	var table:=preload("res://code/arcana_table.gd").new()
 	table.name="TableMatch"
+	table.nacrewing=_game.profile.get("nacrewing",false)
 	table.season_xp=_game.season.xp
 	var archive:Dictionary=_game.profile.previous_passages
 	var state:Variant=archive.get("arcana_v10",{})

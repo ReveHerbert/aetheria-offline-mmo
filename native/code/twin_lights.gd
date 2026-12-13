@@ -42,6 +42,7 @@ static func open(g):
 	var node=new()
 	node.name="TableMatch"
 	node.game=g
+	if g.profile.get("nacrewing",false):node.choice=3
 	node.school=clampi(int(g.profile.get("school",3)),0,6)
 	node.look=clampi(int(g.profile.get("look",0)),0,5)
 	g.world.view.release()
@@ -145,12 +146,16 @@ func _launch()->void:
 	_paid=false
 	save_error=false
 	frame.show()
+	var skin_id:int=int(game.profile.get("nacre_skin",0)) if game else 0
 	if not ocean:
 		ocean=Ocean.new()
+		ocean.skin_id=skin_id
 		ocean.diagonal=not game or game.profile.get("three_quarter",true)
 		screen.add_child(ocean)
 		ocean.build(board,not game or game.profile.get("graphics_mode","auto")!="low")
-	else:ocean.restart(board)
+	else:
+		ocean.skin_id=skin_id
+		ocean.restart(board)
 	if game:ocean.effects._magic.soothing=game.profile.get("soothing",true)
 	page="battle"
 	_collect()

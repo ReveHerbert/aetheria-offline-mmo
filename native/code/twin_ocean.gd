@@ -9,6 +9,7 @@ var camera:=Camera3D.new()
 var chart:=Coast.new()
 var crew:=Crew.new()
 var drake:=Dragon.new()
+var skin_id:=0
 var bodies:={}
 var last_cast:={}
 var pool:={}
@@ -169,7 +170,7 @@ func screen_move(v:Vector2)->Vector2:
 
 func _new_body(u:Match.Unit)->Node3D:
 	if u.structure:return chart.tower(u.team,u.kind=="core")
-	if board.player==u and board.fighter==3:return drake.make(0)
+	if board.player==u and board.fighter==3:return drake.make(0,skin_id)
 	var key:=u.kind+str(u.team)
 	if not u.captain and pool.has(key) and not pool[key].is_empty():
 		var recycled:Node3D=pool[key].pop_back()
