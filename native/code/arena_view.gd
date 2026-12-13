@@ -663,7 +663,7 @@ func _spell_bar(player: Dictionary) -> void:
 		var key := "spell%d" % slot
 		var area: Rect2 = _boxes[key]
 		var over := _hover == key
-		_ability(area,labels[index],spell.title,player.cd[slot],tone,over,_ability_icon(player,slot),Schools.BOOK[player.school][slot-1].cd)
+		_ability(area,labels[index],slot,player.cd[slot],tone,over,_ability_icon(player,slot),Schools.BOOK[player.school][slot-1].cd)
 		if aspect==Schools.NINJA and slot in [3,5] and player.cd[slot]<=0. and arena.game.schools.echo_ready():
 			draw_rect(Rect2(area.position+Vector2(4,6),Vector2(46,46)),GOLD,false,2.)
 		if over:
@@ -672,7 +672,7 @@ func _spell_bar(player: Dictionary) -> void:
 			var px:=17
 			while px>13 and _body.get_string_size(tip,LEFT,-1,px).x>615.:px-=1
 			_text(413,681,615,tip,px,PAPER,MID)
-	_ability(_boxes.spell6,labels[5],"Dash",arena.dash_cd,SILVER,_hover=="spell6",_ability_icon(player,6),4.)
+	_ability(_boxes.spell6,labels[5],6,arena.dash_cd,SILVER,_hover=="spell6",_ability_icon(player,6),4.)
 	if _hover=="spell6":_text(413,681,615,"Mist Step    ·    Dash    ·    4 s",17,PAPER,MID)
 	if arena.units[0].hp <= 0.:
 		_text(465,BAR_Y-10,415,_spectator_label(),16,SILVER,MID)
@@ -688,11 +688,13 @@ func _spell_bar(player: Dictionary) -> void:
 		elif player.school==Schools.HEALER and arena.heal_target>=0:move="Healing   ·   "+arena.units[arena.heal_target].tag
 		_text(462,BAR_Y-10,419,move,16,SILVER,MID)
 
-func _ability(box: Rect2,key: String,_caption: String,left: float,_tint: Color,over: bool,icon:Texture2D,period:float) -> void:
+func _ability(box: Rect2,key: String,slot: int,left: float,_tint: Color,over: bool,icon:Texture2D,period:float) -> void:
 	var crest:=box.grow(-3.)
 	crest.size.y=crest.size.x
-	draw_texture_rect(icon,crest,false,Color.WHITE if left<=0. else Color("#768393"))
+	var depth:=SpellArt.press_depth(arena.game.magic.press_age(slot))
+	draw_texture_rect(icon,SpellArt.pressed_face(crest,depth),false,Color.WHITE if left<=0. else Color("#768393"))
 	if left>0.:SpellArt.recharge(self,crest,left/maxf(.01,period))
+	SpellArt.pearl(self,crest,depth)
 	SpellArt.bezel(self,crest.grow(2.),over,left>0.)
 	if left>0.:_text(crest.position.x,crest.position.y+32,crest.size.x,"%.1f"%(ceilf(left*10.)/10.),17,PAPER,MID)
 	var font_size:=14 if key.length()>2 else 16

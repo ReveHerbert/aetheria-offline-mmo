@@ -54,7 +54,8 @@ static func cast(game,school:int,slot:int,origin:Vector3,target:Vector3,hero:=tr
 	var maker:=new()
 	effect.mesh=maker._draw(school,slot,origin,target,hero)
 	effect.material_override=_finishes[school]
-	effect.set_instance_shader_parameter("brilliance",1. if hero else .0)
+	var brilliance:=.58 if game.profile.get("soothing",true) else 1.
+	effect.set_instance_shader_parameter("brilliance",brilliance if hero else .0)
 	effect.position=origin
 	group.add_child(effect)
 	# Keep secondary casters legible without stacking another spray. Delay

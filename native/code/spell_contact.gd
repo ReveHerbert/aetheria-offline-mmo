@@ -1,5 +1,7 @@
 extends RefCounted
 
+signal landed(family: int, power: float)
+
 # Independent visual budget. The projectiles, raid tells and school signatures
 # keep their own lifetimes in Magic even when this layer is saturated.
 enum { BRIAR, FROST, STORM, STAR, WATER, FLAME, MEND, CINDER }
@@ -14,6 +16,7 @@ class Contact:
 	var visual: MeshInstance3D
 	var phase: Vector4 # Seconds after impact, spread, height above floor, intensity.
 	var residual := false
+	var family: int
 
 var active: Array[Contact] = []
 var _sequence := 0
@@ -112,7 +115,10 @@ func strike(host: Node3D, hit: Vector3, travel: Vector3, family: int, power: flo
 	slot.visual.set_instance_shader_parameter("tincture",Vector4(tint.r,tint.g,tint.b,family))
 	slot.visual.set_instance_shader_parameter("scatter",Vector2(drift,1. if grounded else 0.))
 	slot.visual.set_instance_shader_parameter("phase",slot.phase)
+	slot.visual.set_instance_shader_parameter("soft_contact", 1. if host.get("soothing") else 0.)
+	slot.family = family
 	slot.visual.visible = delay <= 0.
+	if slot.visual.visible: landed.emit(family,slot.phase.y)
 
 func advance(dt: float) -> void:
 	for i in range(active.size()-1,-1,-1):
@@ -125,7 +131,11 @@ func advance(dt: float) -> void:
 			active.remove_at(i)
 		elif contact.phase.x >= 0.:
 			contact.visual.set_instance_shader_parameter("phase",contact.phase)
-			contact.visual.visible = true
+			# Use the same pause-safe edge as the visual. Clearing a flight
+			# before it arrives also cancels its sound.
+			if not contact.visual.visible:
+				contact.visual.visible = true
+				landed.emit(contact.family,contact.phase.y)
 
 func clear() -> void:
 	for contact in active:

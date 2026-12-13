@@ -4,6 +4,19 @@ const AurelBreath = preload("res://code/aurel_breath.gd")
 const Litany = preload("res://code/spell_litany.gd")
 const Contact = preload("res://code/spell_contact.gd")
 var contacts := Contact.new()
+# Follow the game clock so opening a menu also pauses the key response.
+var _pressed := PackedFloat64Array([1.,1.,1.,1.,1.,1.,1.,1.])
+var soothing := true:
+	set(value):
+		soothing = value
+		if not value:_pressed.fill(1.)
+
+func press(slot:int) -> void:
+	if soothing and slot > 0 and slot < _pressed.size():_pressed[slot]=0.
+
+func press_age(slot:int) -> float:
+	return _pressed[slot] if slot > 0 and slot < _pressed.size() else 1.
+
 var flashes=[]
 var palette={"ice":Color("#92d4e5"),"star":Color("#80cbec"),"arc":Color("#b2cbfd"),"breath":Color("#c1e3ec")}
 var materials={}
@@ -278,11 +291,15 @@ func exhale(a:Vector3,aim:Vector3):
 		shard(o,pos,.2+absf(sin(i*3.82))*.7,.075,color,sin(i)*.56)
 func clear():
 	contacts.clear()
+	_pressed.fill(1.)
 	aurel = null
 	for v in flashes:
 		if is_instance_valid(v.node):v.node.free()
 	flashes.clear()
 func advance(dt:float):
+	if soothing:
+		for slot in range(1,_pressed.size()):
+			if _pressed[slot]<1.:_pressed[slot]=minf(1.,_pressed[slot]+dt)
 	contacts.advance(dt)
 	for i in range(flashes.size()-1,-1,-1):
 		var f=flashes[i];f.left-=dt

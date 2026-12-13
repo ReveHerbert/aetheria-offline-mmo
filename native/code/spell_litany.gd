@@ -86,7 +86,8 @@ static func cast(host,school:int,slot:int,aspect:int,path:int,from:Vector3,to:Ve
 	if mode==2:delay=.01
 	var life:float=.36 if mode==1 else LIFE[slot-1]
 	var scale:float=POWER[slot-1]
-	var density:=1./(1.+.21*busy)
+	var calm:=bool(host.get("soothing"))
+	var density:=.74/(1.+.34*busy) if calm else 1./(1.+.21*busy)
 	var front:=minf(reach*.31,1.64 if slot==1 else scale*1.96)
 	var dye:=Color(DYE[family])
 	var edge:=Color(EDGE[family])
@@ -105,9 +106,9 @@ static func cast(host,school:int,slot:int,aspect:int,path:int,from:Vector3,to:Ve
 		art.lamp.light_color=dye.lerp(edge,.27)
 		art.lamp.omni_range=2.1+scale*3.9
 		art.lamp.omni_attenuation=1.25
-		art.lamp.light_specular=.8
+		art.lamp.light_specular=.42 if calm else .8
 		art.lamp.light_volumetric_fog_energy=.0
-		art.energy=(.5+scale*3.4)*density
+		art.energy=(.5+scale*3.4)*density*(.71 if calm else 1.)
 		art.add_child(art.lamp)
 	host.add_child(art)
 	var cold:=dye.srgb_to_linear()

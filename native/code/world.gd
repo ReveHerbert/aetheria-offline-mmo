@@ -305,9 +305,10 @@ func _top_follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO
 	# Swing about the focus, keeping the rider on the same sight line as
 	# the lens turns at each end of the bridge. Never cut across the arc.
 	var blend:=1.-exp(-11.*dt) if initialized else 1.
+	var ease:=1.-exp(-7.5*dt) if initialized and get_parent().profile.get("soothing",true) else blend
 	_look_point=_look_point.lerp(target,blend)
-	_look_axis=_look_axis.slerp(axis.normalized(),blend).normalized()
-	_look_distance=lerpf(_look_distance,r,blend)
+	_look_axis=_look_axis.slerp(axis.normalized(),ease).normalized()
+	_look_distance=lerpf(_look_distance,r,ease)
 	camera.global_position=_look_point+_look_axis*_look_distance
 	camera.look_at(_look_point,Vector3.UP)
 	initialized=true;sky_light.global_position=position3+Vector3(-1.3,2.4,.8)

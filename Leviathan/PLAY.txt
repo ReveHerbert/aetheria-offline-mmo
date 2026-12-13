@@ -9,6 +9,41 @@ This edition runs locally with AI companions and opponents.
 In town press I for instances, J for equipment or C for your wizard.
 Press I or J again to close that page.
 
+NEW IN   /   10.0
+
+Press I in town. PvP opens the arena lobby. These modes run against AI.
+
+  Auto-battler   Draft one ally each round, arrange your crew, win two
+                 rounds out of three. Esc suspends play for this session.
+  Card duel      Challenge Eira. Use D to build a ten-card deck. Match
+                 the tide for 2 more damage. Esc saves your place.
+  Twin Lights    Lead a three-person crew down either lane. Break a tower
+                 and destroy the rival lighthouse. Move with arrows or
+                 left click, attack with right click. V for a wide view.
+  The Strait     O then G. Hold three beacons with nine AI allies against
+                 ten rivals. First to 95 wins. Arena ratings do not change.
+
+Each enemy your team defeats grants 10 XP on top of activity rewards.
+Leaving early keeps kill XP and forfeits the completion bonus. Each PvE
+party member automatically revives once per attempt at 45 percent health
+with 1.25 seconds of protection. Rooms, roles and waves share that charge.
+
+J opens your equipment. Click Six Moons to see 180 ranks across six
+chapters. Your first XP in this edition starts six calendar months. Existing
+XP and chests are safe. Earn 135,000 XP to complete the track. Select any
+chapter to inspect its nine gear upgrades. Equip each piece to use its
+bonus. A full suit adds another 100 armour, 5 percent power and 5 percent
+healing per completed chapter. Your best upgrades carry over.
+
+B opens the stables. Earn these four mounts permanently.
+
+  3,450 XP   Cathedral Ray           3,600 XP   Fenwarden
+  3,750 XP   Solstice Ray            3,900 XP   Rimewood Hart
+
+Esc then Graphics lets you switch off Soothing mode, which softens camera
+movement, spell flashes and impact sounds. Free Flight.cmd lets you try
+mounts and modes without saving.
+
 BLACKBRIAR   /   7.0.30
 
 All thirteen dungeon bosses and eight twenty-person raid bosses now
@@ -204,7 +239,7 @@ Kiln of the Sun        Ashen Jackal      3,300 XP   Dodge between embers.
 In Stables (B), Grand and Titan dragons are five times their previous
 scale in the open hub. The rider stays human-sized. Portals temporarily
 shrink large dragons for travel. Classic keeps them compact everywhere.
-Try Free Flight.cmd to ride all 33 mounts without touching your save.
+Try Free Flight.cmd to ride all 37 mounts without touching your save.
 
 EXPEDITIONS
 

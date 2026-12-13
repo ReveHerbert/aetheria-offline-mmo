@@ -2,6 +2,12 @@
 
 This edition is a local Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
 
+## Blue Hour
+
+Press I for instances, J for equipment and C for your wizard. The town journal now includes the Castaway Table, Arcana of the Tides and Twin Lights. Open the arena lobby with O, then G for the Strait, a local ten-a-side battle over three beacons. In the stables, B, see the Cathedral Ray, Fenwarden, Solstice Ray and Rimewood Hart. Esc → Graphics includes Soothing mode for softer camera movement and spell impacts.
+
+Your team earns 10 XP per enemy, plus completion awards. Open Six Moons from the equipment sheet to inspect 180 ranks and 54 permanent upgrades. The first XP gain starts a six-calendar-month period in UTC. Old chests and selections are preserved. In PvE, each party member gets one automatic revival per attempt.
+
 ## Blackbriar
 
 In five-person dungeons and twenty-person raids, run or dash across the gold edge of the roots before the thorns close. Each miss increases the next party hit. One escape clears the accumulated damage bonus. Direct and Voyage share this mechanic in the boss room. Grand Raid retains the Drowned Toll.
@@ -26,7 +32,7 @@ Open **T** and press **F7** for **Shinigami** or **F8** for **Ninja**. Both also
 
 ## The Tide Garden
 
-The four irregular footprints use one polar lookup for rendering and combat. The inner refuge and overlapping choir keep their existing safe zones. Growth follows the cast clock. The 33 mounts trace paired streamlines from their recent positions in flight.
+The four irregular footprints use one polar lookup for rendering and combat. The inner refuge and overlapping choir keep their existing safe zones. Growth follows the cast clock. The 37 mounts trace paired streamlines from their recent positions in flight.
 
 Open U in town for 65 original orders built on the existing schools and paths. Each combines two instant casts into a signature from seven families of effects. Healer output doubles, capped at missing health. Damage criticals start at 10% without an oath. Press N in town for a local, unranked battle over three capture points with the game's wizards. X toggles the pipe while on foot in the capital.
 

@@ -22,6 +22,9 @@ var words=preload("res://art/sourcesans3.ttf")
 var silver=Enamel.IVORY
 var gold=Enamel.LIGHT
 var notice_clock=0.
+var _notice_gain:=0.
+var _vignette:=ShaderMaterial.new()
+var _soothing:=false
 var _flight_tip:=false
 var _flight_intro:=false
 var _on_foot_tip:=""
@@ -47,8 +50,8 @@ func setup(owner_game):
 	var title_weight=FontVariation.new();title_weight.base_font=letters;title_weight.variation_opentype={0x77676874:600};letters=title_weight
 	game=owner_game;add_child(base);base.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);base.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var shade=ColorRect.new();base.add_child(shade);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var vignette=Shader.new();vignette.code="shader_type canvas_item; void fragment(){vec2 p=(UV-.5)*vec2(1.11,1.0); float fall=smoothstep(.33,.75,length(p)); COLOR=vec4(.009,.017,.031,fall*.49);}"
-	var shade_mat=ShaderMaterial.new();shade_mat.shader=vignette;shade.material=shade_mat
+	var vignette=Shader.new();vignette.code="shader_type canvas_item; uniform float edge=.49; void fragment(){vec2 p=(UV-.5)*vec2(1.11,1.0); float fall=smoothstep(.33,.75,length(p)); COLOR=vec4(.009,.017,.031,fall*edge);}"
+	_vignette.shader=vignette;shade.material=_vignette
 	fight_hud=CombatHud.new()
 	base.add_child(fight_hud)
 	fight_hud.setup(game,letters,words)
@@ -65,6 +68,7 @@ func setup(owner_game):
 	plaque.set_corner_radius_all(8)
 	notice_label.add_theme_stylebox_override("normal",plaque)
 	notice_label.hide()
+	_refresh_comfort(0.)
 	harbor_dock=HarborDock.new()
 	base.add_child(harbor_dock)
 	harbor_dock.setup(game,letters,words,open)
@@ -98,6 +102,7 @@ func refresh_spell_tip(dt:float):
 		spell_tip.display(detail,cell.art,cell.region)
 		_last_detail=detail
 	tip_slot=slot
+	spell_tip.modulate.a=smoothstep(.18,.28,_hover_time) if _soothing else 1.
 	spell_tip.show()
 	var to_base:Transform2D=base.get_global_transform_with_canvas().affine_inverse()*cell.get_global_transform_with_canvas()
 	var key_rect:=to_base*Rect2(Vector2.ZERO,cell.size)
@@ -165,6 +170,21 @@ func set_combat_scale(index:int):
 	apply_combat_scale()
 	game.save()
 
+func _refresh_comfort(dt:float):
+	var calm:bool=game.profile.get("soothing",true)
+	if _soothing!=calm:
+		_soothing=calm
+		_vignette.set_shader_parameter("edge",.27 if calm else .49)
+		if not calm:notice_label.modulate.a=1.
+	if not calm:return
+	# Keep repeated notices at full strength. Fade only when the plaque
+	# enters or leaves, independent of the expiry of individual messages.
+	if not notice_label.visible:
+		_notice_gain=0.
+	else:
+		_notice_gain=clampf(minf(_notice_gain+dt/.10,notice_clock/.18),0.,1.)
+	notice_label.modulate.a=smoothstep(0.,1.,_notice_gain)
+
 func refresh(dt):
 	notice_clock-=dt
 	if not _on_foot_tip.is_empty() and notice_clock>0.:
@@ -183,6 +203,7 @@ func refresh(dt):
 	harbor_dock.visible=game.town and page==""
 	harbor_dock.refresh(dt)
 	notice_label.visible=page=="" and notice_clock>0.
+	_refresh_comfort(dt)
 	if fight_hud.visible and page!="layout":
 		fight_hud.refresh()
 		refresh_spell_tip(dt)

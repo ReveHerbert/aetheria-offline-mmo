@@ -28,6 +28,7 @@ var _side_keys:Dictionary={}
 var _returning:=false
 var _return_yaw:=0.
 var _return_pitch:=.14
+var _return_time:=0.
 var _idle_return:=false
 var _last_position:=Vector3.INF
 var clearance:=preload("res://code/camera_clearance.gd").new()
@@ -96,6 +97,7 @@ func _capture_pointer()->void:
 
 func _recenter(g)->void:
 	_returning=true
+	_return_time=0.
 	_return_yaw=_bearing(g.player.basis.z)
 	_return_pitch=.14 if g.town else .23
 	_idle_return=false
@@ -139,7 +141,10 @@ func handle(g,event:InputEvent)->bool:
 			return true
 		if event.pressed and not event.echo and event.physical_keycode==KEY_HOME and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
 			var held:=_side_keys.duplicate()
-			face(g.player.basis.z,not g.town)
+			if g.profile.get("soothing",true):
+				release()
+				_recenter(g)
+			else:face(g.player.basis.z,not g.town)
 			_side_keys=held
 			return true
 		if _pressed and event.pressed and event.physical_keycode in [KEY_ESCAPE,KEY_J,KEY_P,KEY_B,KEY_I,KEY_C,KEY_T]:
@@ -239,16 +244,27 @@ func minimum_ride(g)->float:
 
 func follow(w,position:Vector3,dt:float,town:bool,offset:Vector3)->void:
 	var g=w.get_parent()
+	var calm:bool=g.profile.get("soothing",true)
 	var ridden:bool=town and g.riding
 	var fresh:bool=not w.initialized
 	_follow_delay=maxf(0.,_follow_delay-dt)
 	var moving:=not fresh and _last_position.is_finite() and (position-_last_position).slide(Vector3.UP).length_squared()>.000001
 	_last_position=position
 	var route:bool=g.walk_target!=null or (g.arena.state=="battle" and g.arena._walk!=null)
-	if moving or strafing():_idle_return=false
+	# In calm mode an idle player can look around without the camera
+	# taking the view back. Manual orbit and movement share the real yaw.
+	if calm or moving or strafing():_idle_return=false
 	if _returning and not _dragging:
 		var gap:=wrapf(_return_yaw-yaw,-PI,PI)
 		var ease:=1.-exp(-8.*dt)
+		if calm:
+			# Ramp into a bounded turn along the shortest arc. Scale both
+			# angles together, even across a hitch or the yaw seam.
+			var step:=minf(dt,.05)
+			_return_time+=step
+			var limit:=3.6*step*smoothstep(0.,.16,_return_time-step*.5)
+			var span:=Vector2(gap,_return_pitch-pitch).length()
+			ease=minf(1.-exp(-7.*step),limit/maxf(.0001,span))
 		yaw=wrapf(yaw+gap*ease,-PI,PI)
 		pitch=lerpf(pitch,_return_pitch,ease)
 		if absf(gap)<.001 and absf(pitch-_return_pitch)<.001:
@@ -258,7 +274,9 @@ func follow(w,position:Vector3,dt:float,town:bool,offset:Vector3)->void:
 	elif not _pressed and not strafing() and _follow_delay<=0. and is_instance_valid(g.player):
 		if route:
 			var gap:=wrapf(_bearing(g.player.basis.z)-yaw,-PI,PI)
-			yaw=wrapf(yaw+clampf(gap*(1.-exp(-4.2*dt)),-2.45*dt,2.45*dt),-PI,PI)
+			var step:=minf(dt,.05) if calm else dt
+			var limit:=(1.65 if calm else 2.45)*step
+			yaw=wrapf(yaw+clampf(gap*(1.-exp(-(3.2 if calm else 4.2)*step)),-limit,limit),-PI,PI)
 		elif town and _idle_return and not moving:
 			_returning=true
 			_return_yaw=_bearing(g.player.basis.z)
@@ -323,9 +341,12 @@ func follow(w,position:Vector3,dt:float,town:bool,offset:Vector3)->void:
 	if ridden and desired>23.:angle=maxf(.19,.34+angle*.78)
 	var axis:=-forward*cos(angle)+Vector3.UP*sin(angle)
 	var fov:=59. if ridden else 56. if town else 60.
-	lens.fov=lerpf(lens.fov,fov,blend)
+	# Ease changes to the lens without delaying player tracking or
+	# collision retraction. Keep rapid clearance for giant mounts.
+	var lens_blend:=1.-exp(-9.*dt) if calm and not fresh and absf(desired-_range)<10. else blend
+	lens.fov=lerpf(lens.fov,fov,lens_blend)
 	lens.near=.075
-	_range=lerpf(_range,desired,blend)
+	_range=lerpf(_range,desired,lens_blend)
 	_point=_point.lerp(target,1. if fresh else 1.-exp(-23.*dt))
 	var eye:=_point+axis*_range
 	eye.y=maxf(.32,eye.y)

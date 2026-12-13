@@ -23,6 +23,7 @@ static func advance_surge(game, h: Dictionary) -> void:
 		surge.setup(origin,h.pos)
 		h.surge = surge
 		var voice := AudioStreamPlayer3D.new()
+		voice.bus = preload("res://code/soundings.gd").CUES
 		voice.stream = preload("res://art/mourner_pressure.wav")
 		voice.unit_size = 16.
 		voice.max_distance = 55.

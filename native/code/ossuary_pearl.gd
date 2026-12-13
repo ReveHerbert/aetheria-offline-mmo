@@ -80,6 +80,7 @@ void fragment() {
 	splinters.custom_aabb = AABB(Vector3(-.95,-.13,-.95),Vector3(1.9,1.25,1.9))
 	add_child(splinters)
 	voice.name = "FractureVoice"
+	voice.bus = preload("res://code/soundings.gd").CUES
 	voice.stream = VOICE
 	voice.volume_db = -7.5
 	add_child(voice)

@@ -293,6 +293,7 @@ class HubKey extends BaseButton:
 	var font:Font
 	var number:int
 	var remaining:=0
+	var depth:=0.
 	var controller:=false
 
 	func _ready()->void:
@@ -305,8 +306,9 @@ class HubKey extends BaseButton:
 		if not art:return
 		var face:=Rect2(Vector2(1,1),size-Vector2(2,2))
 		draw_rect(face.grow(1.),INK)
-		draw_texture_rect(art,face,false)
+		draw_texture_rect(art,Art.pressed_face(face,depth),false)
 		if remaining>0:Art.recharge(self,face,remaining*.1/duration)
+		Art.pearl(self,face,depth)
 		Art.bezel(self,face.grow(1.),is_hovered() or button_pressed,remaining>0)
 		if remaining>0:
 			draw_string_outline(font,Vector2(0,25),"%.1f"%(remaining*.1),HORIZONTAL_ALIGNMENT_CENTER,43.,16,3,INK)
@@ -458,7 +460,9 @@ func refresh(dt:=0.):
 			key.accessibility_name=spell.title
 			key.queue_redraw()
 		var left:int=ceili(maxf(0.,game.social_magic.ready[key.number]-game.clock)*10.)
-		if key.remaining!=left:
+		var depth:=preload("res://code/spell_art.gd").press_depth(game.magic.press_age(key.number))
+		if key.remaining!=left or key.depth!=depth:
+			key.depth=depth
 			key.remaining=left
 			key.queue_redraw()
 	var focus = int(game.profile.focus)

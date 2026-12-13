@@ -82,6 +82,27 @@ static func bezel(c:CanvasItem,r:Rect2,hover:bool,dim:bool,combo:=false)->void:
 	c.draw_texture_rect(_bezels[combo],r,false,tone)
 	if hover:c.draw_rect(r.grow(-1.),Color("#bcf8ec"),false,1.5)
 
+# The painting sinks into the fixed socket, then settles without a bounce.
+# Leave the radial timer, combo crown, key label and hit area stationary.
+static func press_depth(age:float)->float:
+	if age>=.29 or age<=0.:return 0.
+	return smoothstep(0.,.052,age)*(1.-smoothstep(.052,.29,age))
+
+static func pressed_face(box:Rect2,depth:float)->Rect2:
+	if depth<=0.:return box
+	var inset:=minf(1.7,box.size.x*.031)*depth
+	var face:=box.grow(-inset)
+	face.position.y+=inset*.46
+	return face
+
+static func pearl(c:CanvasItem,box:Rect2,depth:float)->void:
+	if depth<=0.:return
+	var rim:=box.grow(-3.)
+	var half:=Vector2(rim.size.x*.35,0.)
+	var center:=Vector2(rim.get_center().x,rim.end.y)
+	c.draw_line(center-half,center+half,Color(.42,.85,.85,.19*depth),3.,true)
+	c.draw_line(center-half*.82,center+half*.82,Color(.91,1.,.96,.79*depth),1.25,true)
+
 # The clear sector sweeps clockwise from noon. The same remaining-time
 # fraction drives the quay, expedition and duel bars.
 static func recharge(c:CanvasItem,box:Rect2,left:float)->void:

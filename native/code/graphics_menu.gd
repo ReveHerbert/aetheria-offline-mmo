@@ -19,6 +19,9 @@ var ao_detail: Label
 var tracing: Button
 var trace_detail: Label
 var boost: Label
+var soothing: Button
+var comfort_detail: Label
+var comfort_failed := false
 var presets: Array[Button] = []
 
 func setup(owner_hud) -> void:
@@ -26,7 +29,7 @@ func setup(owner_hud) -> void:
 	game = hud.game
 	name = "GraphicsMenu"
 	size_flags_vertical = SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 8)
+	add_theme_constant_override("separation", 6)
 	var banner := PanelContainer.new()
 	banner.custom_minimum_size.y = 97
 	banner.clip_contents = true
@@ -131,6 +134,15 @@ func setup(owner_hud) -> void:
 	boost = hud.label("",17,false,PEWTER)
 	latency.add_child(boost)
 	rule()
+	var comfort := row("Soothing mode")
+	soothing = hud.button("",toggle_soothing)
+	soothing.name = "SoothingMode"
+	soothing.custom_minimum_size = Vector2(133,34)
+	soothing.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	soothing.tooltip_text = "Gentler camera movement, softer spells and quieter impacts."
+	comfort.add_child(soothing)
+	comfort_detail = hud.label("",16,false,PEWTER)
+	comfort.add_child(comfort_detail)
 	var interface_row := row("Combat HUD")
 	var scale_picker := picker("CombatHudSize",["Compact   85%","Standard   100%","Large   115%"])
 	scale_picker.select(game.profile.hud_scale)
@@ -170,6 +182,13 @@ func choose(mode: String) -> void:
 	game.graphics.select(mode)
 	refresh()
 
+func toggle_soothing() -> void:
+	game.profile.soothing = not game.profile.soothing
+	comfort_failed = game.save() != OK
+	if comfort_failed: game.profile.soothing = not game.profile.soothing
+	game.graphics.apply_soothing()
+	refresh()
+
 func toggle_tracing() -> void:
 	game.toggle_rt()
 
@@ -186,6 +205,9 @@ func change_display(index: int) -> void:
 	refresh()
 
 func refresh() -> void:
+	soothing.text = "On" if game.profile.soothing else "Off"
+	comfort_detail.text = "Gentler camera, spell light and sound"
+	if comfort_failed: comfort_detail.text = "Couldn’t save. Select again to retry."
 	var size_px := get_window().size
 	var adapter := RenderingServer.get_video_adapter_name()
 	device.text = "%s   ·   %s   ·   %d × %d" % [adapter if not adapter.is_empty() else "Display",

@@ -388,7 +388,8 @@ func refresh():
 			charge = 71 if i == 4 else -1
 			count = 2 if i == 6 else -1
 			locked = i == 4
-		spells[i].update_state(cooldown, spell_durations[i], locked, charge, count)
+		var depth:=0. if harbor_sample else SpellArt.press_depth(game.magic.press_age(i+1))
+		spells[i].update_state(cooldown, spell_durations[i], locked, charge, count, depth)
 	boss = game.boss_actor()
 	active_tell = {}
 	if not boss.is_empty() and boss.cast > 0.:
@@ -916,6 +917,7 @@ class SpellKey extends BaseButton:
 	var primary = true
 	var seconds = 0.
 	var fraction = 0.
+	var depth:=0.
 	var unavailable = false
 	var charge = -1
 	var count = -1
@@ -950,9 +952,10 @@ class SpellKey extends BaseButton:
 		button_down.connect(queue_redraw)
 		button_up.connect(queue_redraw)
 
-	func update_state(left: float, duration: float, locked: bool, energy: int, charges: int):
+	func update_state(left: float, duration: float, locked: bool, energy: int, charges: int, inset:=0.):
 		var next = clampf(left/duration,0.,1.) if duration > 0. else 0.
-		if seconds != left or fraction != next or unavailable != locked or charge != energy or count != charges:
+		if seconds != left or fraction != next or unavailable != locked or charge != energy or count != charges or depth != inset:
+			depth = inset
 			seconds = left
 			fraction = next
 			unavailable = locked
@@ -1005,8 +1008,9 @@ class SpellKey extends BaseButton:
 		var edge := Enamel.FOAM if opportunity or over else Color("#556b68") if unavailable else BRASS
 		var image_rect = Rect2(3,3,w-6,w-6)
 		draw_rect(image_rect.grow(2.),Color("#071219ea"))
-		draw_texture_rect_region(art,image_rect,region,Color("#829198") if unavailable else Color.WHITE)
+		draw_texture_rect_region(art,SpellArt.pressed_face(image_rect,depth),region,Color("#829198") if unavailable else Color.WHITE)
 		if seconds > .01:SpellArt.recharge(self,image_rect,fraction)
+		SpellArt.pearl(self,image_rect,depth)
 		SpellArt.bezel(self,image_rect.grow(2.),over,unavailable or seconds>.01,opportunity)
 		if seconds > .01:
 			centered(figures,w*.5+7., "%.1f" % (ceilf(seconds*10.)/10.),19 if primary else 16,IVORY)

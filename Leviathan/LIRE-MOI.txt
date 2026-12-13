@@ -9,6 +9,48 @@ Cette version fonctionne en local avec des compagnons et des adversaires IA.
 En ville, I ouvre les instances, J l’équipement et C le personnage.
 Appuie de nouveau sur la même touche pour fermer les instances ou l’équipement.
 
+NOUVEAUTÉS   /   10.0
+
+Dans I, choisis ton activité. Le bouton PvP ouvre le salon des arènes.
+Les groupes, équipiers et rivaux sont simulés sur ton PC.
+
+  Auto-battler    Recrute un équipier par manche et place tes figurines.
+                  Gagne deux manches sur trois. Échap suspend la table
+                  jusqu’à ton retour pendant cette session.
+  Card duel       Défie Eira. Constitue ton jeu de dix cartes avec D.
+                  Accorde tes attaques à la marée pour gagner 2 dégâts.
+                  Échap quitte la table. Le duel reprend au même tour.
+  Twin Lights     Choisis ton combattant et avance sur l’une des deux
+                  voies. Détruis une tour, puis le phare adverse.
+                  Flèches ou clic gauche pour avancer, clic droit pour
+                  attaquer. V élargit la vue.
+  Le Détroit      O puis G. Les deux équipes de dix se disputent trois
+                  balises. Garde le cercle pour marquer, jusqu’à 95.
+                  Ce mode n’a aucun effet sur la cote de l’arène.
+
+Tu reçois 10 XP par ennemi vaincu par ton équipe. Le bonus de fin
+s’ajoute aux éliminations. Quitter avant la fin conserve les XP déjà
+gagnées. En PvE, chaque membre du groupe se relève une fois par tentative
+avec 45 % de sa vie et 1,25 seconde de protection. Changer de salle,
+de rôle ou de vague ne rend pas cette charge.
+
+Dans J, ouvre Six Moons pour consulter les six chapitres. La saison
+commence au premier gain d’XP en 10.0 et dure six mois calendaires.
+Tes anciens coffres et ton total sont conservés. Les 180 rangs demandent
+135 000 XP. Clique sur un chapitre pour voir ses neuf améliorations.
+Équipe la pièce correspondante pour profiter du bonus. Porter les neuf
+pièces ajoute 100 d’armure et 5 % de puissance et de soins par chapitre
+terminé. Tu conserves les meilleurs bonus à la saison suivante.
+
+B ouvre les écuries. Les quatre nouvelles montures se débloquent à vie.
+
+  3 450 XP   Cathedral Ray           3 600 XP   Fenwarden
+  3 750 XP   Solstice Ray            3 900 XP   Rimewood Hart
+
+Échap puis Graphics permet de désactiver Soothing mode. Celui-ci adoucit
+les mouvements de la caméra, les éclats de magie et les impacts sonores.
+Free Flight.cmd permet de tout essayer sans sauvegarder ta progression.
+
 LA RONCE NOIRE   /   7.0.30
 
 Sur les treize boss de donjon et les huit boss de raid à vingt, des
@@ -232,7 +274,7 @@ Dans les écuries (B), les dragons Grand et Titan ont quintuplé de
 taille au collège. Le cavalier garde sa taille humaine. Les portails
 réduisent temporairement ces dragons pour le voyage. Choisis Classic
 pour une taille compacte partout. Avec Free Flight.cmd, tu peux essayer
-les 33 montures sans toucher à ta sauvegarde.
+les 37 montures sans toucher à ta sauvegarde.
 
 EXPÉDITIONS
 

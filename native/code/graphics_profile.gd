@@ -115,7 +115,19 @@ func apply() -> void:
 		RenderingServer.environment_set_ssao_quality(quality, not high, .68 if ultra else .5, 2, 45., 65.)
 	refresh_effects()
 
+func apply_soothing() -> void:
+	var enabled: bool = game.profile.get("soothing", true)
+	game.magic.soothing = enabled
+	# Keep canvas lettering at full contrast. Limit light spill without
+	# overriding the different exposure and bloom values for each stage.
+	var env: Environment = game.world.environment_node.environment
+	env.adjustment_enabled = enabled
+	env.adjustment_contrast = .95 if enabled else 1.
+	env.adjustment_saturation = .94 if enabled else 1.
+	env.glow_hdr_scale = 1.24 if enabled else 2.
+
 func refresh_effects() -> void:
+	apply_soothing()
 	var environment: Environment = game.world.environment_node.environment
 	var detailed := forward_plus and active != "balanced"
 	environment.ssr_enabled = detailed and not game.world.raytracing_active()

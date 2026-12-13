@@ -199,6 +199,7 @@ func _ready():
 	profile.stick_zone=harbor_pad.DEFAULT
 	Input.joy_connection_changed.connect(harbor_pad.connection.bind(leap))
 	profile.music_level=1
+	profile.soothing=true
 	profile.tidemarks={}
 	profile.season={}
 	profile.endless_best=0
@@ -270,6 +271,7 @@ func _ready():
 		set_physics_process(false)
 	else: city()
 	add_child(music)
+	magic.contacts.landed.connect(music.touch)
 	if QA:call_deferred("test_game")
 
 func load_profile():
@@ -292,6 +294,7 @@ func load_profile():
 		if not profile.mount is int or profile.mount<0 or profile.mount>=MOUNTS.size():profile.mount=0
 		profile.tonic_button=TonicBinding.sanitize(file.get_value("wizard","tonic_button",TonicBinding.DEFAULT))
 		if not profile.moonleaf is bool:profile.moonleaf=true
+		if not profile.soothing is bool:profile.soothing=true
 		var saved_school=file.get_value("wizard","school",Schools.ARCANE)
 		profile.school=saved_school if saved_school is int and saved_school>=0 and saved_school<Schools.NAMES.size() else Schools.ARCANE
 		if not profile.healing_path is int or profile.healing_path not in range(6):profile.healing_path=0
@@ -436,11 +439,13 @@ func save()->Error:
 
 func spell_sound(family:int,slot:int,companion:=false)->void:
 	if ending_session:return
+	if not companion:magic.press(slot)
 	var key:=family*10+slot
 	if not spell_clips.has(key):spell_clips[key]=load("res://art/spell_audio/%d_%d.ogg"%[family,slot])
 	var effect:AudioStream=spell_clips[key]
 	if not effect:return
 	var voice:=AudioStreamPlayer.new()
+	voice.bus=music.CUES
 	voice.stream=effect
 	voice.pitch_scale=.966+float((int(clock*115.)+slot*7+family*19)%53)*.0014
 	voice.volume_db=-20. if companion else (-11.5 if slot==1 else -8.5)
@@ -456,8 +461,12 @@ func spell_voice(school:int,slot:int,aspect:int,path:int)->void:
 	spell_sound(family,slot)
 
 func sound(key, fixed_pitch: bool=false, pitch: float=1.) -> AudioStreamPlayer:
-	if ending_session or not sfx.has(key):return null
+	if ending_session:return null
+	if key=="step":magic.press(6)
+	elif key=="tonic":magic.press(7)
+	if not sfx.has(key):return null
 	var audio=AudioStreamPlayer.new();audio.stream=sfx[key];audio.volume_db=-12
+	audio.bus=music.CUES
 	audio.pitch_scale=pitch if fixed_pitch else rng.randf_range(.96,1.04)
 	add_child(audio);audio.finished.connect(audio.queue_free);audio.play()
 	return audio

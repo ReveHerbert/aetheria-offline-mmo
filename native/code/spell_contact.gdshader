@@ -7,6 +7,7 @@ uniform sampler2D opaque_depth : hint_depth_texture, repeat_disable, filter_near
 instance uniform vec4 phase = vec4(0.,1.,.55,1.);
 instance uniform vec4 tincture = vec4(.25,.68,1.,1.);
 instance uniform vec2 scatter = vec2(.5,1.);
+instance uniform float soft_contact = 0.;
 varying float strength;
 varying float age;
 varying float grain_id;
@@ -52,9 +53,12 @@ void vertex() {
 		strength *= smoothstep(.0,.085,plume)*(1.-smoothstep(.19,1.,plume));
 	} else if (layer < 2.5) {
 		// The shortest-lived part, a shallow lens of light at the hit.
-		age = t/.175;
+		// In the softer setting the pearl glows on contact, swells once
+		// and recedes. Keep the impact point and incoming line unchanged.
+		age = t/mix(.175,.31,soft_contact);
 		billboard = UV * vec2(.58,.47)*spread*(.59+.69*age);
-		strength *= 1.-smoothstep(.0,1.,age);
+		float pearl = (.32+.31*smoothstep(.0,.044,t))*(1.-smoothstep(.12,1.,age));
+		strength *= mix(1.-smoothstep(.0,1.,age),pearl,soft_contact);
 	} else if (layer < 4.5) {
 		bool chips = layer < 3.5;
 		float elapsed = max(0.,t-j*(chips ? .063 : .024));
@@ -64,7 +68,8 @@ void vertex() {
 		float drag = chips ? 2.1 : 3.8;
 		float drop = chips ? 10.1 : 8.7;
 		v.z += chips ? 1.19 : 2.34;
-		v.xz *= spread;
+		v.xz *= spread * mix(1.,.78,soft_contact);
+		strength *= mix(1.,chips ? .83 : .55,soft_contact);
 		if (family == 4.) v.y += .72;
 		if (family == 5. || family == 6.) {
 			// Ash and pollen ride the hot updraft.
@@ -72,24 +77,47 @@ void vertex() {
 			v.y = .82+.52*abs(v.y);
 		}
 		if (family == 6.) v.xz *= .48;
-		// One analytical bounce. A shard loses most of its energy at
-		// contact and cannot continue through the paving.
-		float landing = (v.y+sqrt(v.y*v.y+2.*drop*(height-.038)))/drop;
+		// Sample the incoming speed at contact once. The later the sample,
+		// the less time remains in the bounce. Ice skips, water spreads.
+		float impact = sqrt(v.y*v.y+2.*drop*(height-.038));
+		float landing = (v.y+impact)/drop;
 		float rebound = max(0.,elapsed-landing);
-		p.xz = v.xz*(1.-exp(-drag*(elapsed-.49*rebound)))/drag;
+		float glide = exp(-drag*elapsed);
+		float drag_integral = (1.-glide)/drag;
 		p.y += v.y*elapsed-.5*drop*elapsed*elapsed;
 		v.y -= drop*elapsed;
 		if (rebound > 0.) {
-			float reflected = (drop*rebound-v.y)*.31;
+			float restitution = family == 1. ? .39 : (family == 4. ? .07 : .26);
+			if (family == 0. || family == 2.) restitution = .15;
+			float reflected = impact*restitution;
 			p.y = .038+max(.0,reflected*rebound-.5*drop*rebound*rebound);
-			v.y = reflected-drop*rebound;
+			v.y = drop*rebound < 2.*reflected ? reflected-drop*rebound : 0.;
+			// Lose 49% of tangential velocity at the same instant. Keep the
+			// spark's apparent bearing consistent with its displacement.
+			drag_integral -= .49*(exp(-drag*landing)-glide)/drag;
+			glide *= .51;
 		}
+		p.xz = v.xz*drag_integral;
 		strength *= smoothstep(.0,.052,u)*(1.-smoothstep(.27,1.,u));
 		if (chips) {
 			float spin = 6.28*j+(j-.48)*u*9.8;
-			billboard = turn(spin)*UV*vec2(.064,.037)*(.47+.87*j)*spread;
+			vec2 shape = vec2(.064,.037);
+			if (family == 0.) {
+				spin += .45*sin(6.28*k+u*7.);
+			} else if (family == 1.) {
+				shape = vec2(.094,.025);
+			} else if (family == 4.) {
+				float splash = smoothstep(.0,.041,rebound);
+				shape = mix(vec2(.043,.053),vec2(.083,.017),splash);
+				spin = 0.;
+				strength *= 1.-smoothstep(.034,.12,rebound);
+			} else if (family == 5. || family == 7.) {
+				shape = vec2(.026,.061);
+				spin = .41*sin(6.28*k+u*5.);
+			}
+			billboard = turn(spin)*(UV*shape)*(.47+.87*j)*spread;
 		} else {
-			v.xz *= exp(-drag*elapsed);
+			v.xz *= glide;
 			vec2 flight = (MODELVIEW_MATRIX*vec4(v,0.)).xy;
 			vec2 bearing = flight/max(.001,length(flight));
 			float half_length = .027+min(.19,.027*length(flight));
@@ -177,7 +205,7 @@ void fragment() {
 	float layer = UV2.x;
 	float family = tincture.w;
 	vec3 tint = tincture.rgb;
-	vec3 silver = vec3(1.44,1.76,1.89);
+	vec3 silver = mix(vec3(1.44,1.76,1.89),vec3(1.32,1.46,1.42),soft_contact);
 	float raw = texture(opaque_depth,SCREEN_UV).r;
 	vec3 ndc = vec3(SCREEN_UV*2.-1.,raw);
 	#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -214,7 +242,12 @@ void fragment() {
 		float fleck = 1.-smoothstep(.68,.98,abs(q.x)+bevel);
 		float facet = .38+.54*step(.0,q.y+.16*q.x);
 		vec3 crystal = tint*facet+silver*exp(-18.*bevel)*.51;
-		if (family == 4.) {
+		if (family == 0.) {
+			// A tapered leaflet with an off-centre fold along its vein.
+			float leaf = abs(q.y-.16*(1.-q.x*q.x));
+			fleck = 1.-smoothstep(.54,.91,q.x*q.x+leaf);
+			crystal = tint*(.41+.38*facet)+silver*.24*exp(-16.*leaf);
+		} else if (family == 4.) {
 			float edge = length(q);
 			fleck = 1.-smoothstep(.65,.94,edge);
 			crystal = mix(tint*.37,silver,exp(-8.*abs(edge-.56)));
@@ -222,6 +255,11 @@ void fragment() {
 		ink = vec4(crystal,fleck*.93);
 	} else {
 		float edge = abs(UV.y);
+		if (family == 2.) {
+			// Split the discharge into two short changes of direction.
+			float kink = abs(UV.x+.29)-abs(UV.x-.29);
+			edge = abs(UV.y+kink*(grain_id-.5)*1.1);
+		}
 		float taper = 1.-smoothstep(.07,1.,abs(UV.x));
 		float spark = taper*(1.-smoothstep(.0,.95,edge));
 		ink = vec4(mix(tint,silver,spark),spark*.97);

@@ -62,6 +62,7 @@ func play_contact(foot: Vector3) -> void:
 	last_foot_world = foot
 	if sole == null:
 		sole = AudioStreamPlayer.new()
+		sole.bus = preload("res://code/soundings.gd").CUES
 		sole.name = "Bootstep"
 		add_child(sole)
 	sole.stream = BOOT if hit.is_empty() else BONE
