@@ -83,7 +83,7 @@ func finish()->Dictionary:
 		for key:String in pieces:
 			if key.begins_with("leg_"):continue
 			pieces[key][1]+=Vector3.UP*(.38 if key=="tail" else .30)
-			if key=="tail":pieces[key][1]-=_GIRDLE.FRONT
+			if key=="tail":pieces[key][1]-=_GIRDLE.HIND
 			elif key.begins_with("wing_") or key.begins_with("sail_"):pieces[key][1]+=_GIRDLE.FRONT
 	return pieces
 
@@ -931,7 +931,7 @@ func _coronet(s:float)->void:
 # forward on two large feet, beneath the centre of its breast.
 func _dragon_leg(s:float,front:bool)->void:
 	var out:=Vector3.RIGHT*s
-	var z:=-.66 if _biped else (.614+_GIRDLE.SPAN if front else -.692-_GIRDLE.SPAN)
+	var z:=-.86 if _biped else (.614+_GIRDLE.SPAN if front else -.692-_GIRDLE.PELVIS)
 	var x:=.268 if _biped else .346
 	var hip:=Vector3(s*x,1.338 if _biped else (1.315 if front else 1.395),z)
 	part(("leg_l" if s<0. else "leg_r")+("f" if front else "b"),hip)
@@ -1264,6 +1264,7 @@ func _mineral_river()->void:
 		Vector3(-1.101,1.118,-3.504),Vector3(-.579,1.226,-3.558),Vector3(.071,1.138,-3.497),
 		Vector3(.647,.982,-3.437),Vector3(1.043,.918,-3.594),Vector3(1.202,1.066,-3.882),
 		Vector3(1.153,1.317,-4.178),Vector3(.929,1.596,-4.286),Vector3(.534,1.742,-4.241)]
+	for k in guide.size():guide[k].z-=.45*smoothstep(.0,8.,float(k))
 	var centers:Array[Vector3]=[]
 	var radii:=[]
 	for i in guide.size()-1:
@@ -1271,7 +1272,7 @@ func _mineral_river()->void:
 		for j in 3:
 			var t:=j/3.
 			centers.append(p.cubic_interpolate(guide[i+1],guide[maxi(0,i-1)],guide[mini(guide.size()-1,i+2)],t))
-			var radius:=.254*pow(1.-(i+t)/(guide.size()-1),1.496)+.048
+			var radius:=.316*pow(1.-(i+t)/(guide.size()-1),1.61)+.048
 			radii.append(Vector2(radius,radius*.861))
 	centers.append(guide.back())
 	radii.append(Vector2(.043,.043))
@@ -1313,13 +1314,13 @@ func _tail_spine()->void:
 	part("tail",root)
 	var nodes:=[]
 	var radii:=[]
-	var reach:=2.54 if _breed in [12,13] else 2.26
-	for i in 15:
-		var u:=i/14.
+	var reach:=3.64 if _breed in [12,13] else 3.42
+	for i in 21:
+		var u:=i/20.
 		var wave:=.584 if _breed in [12,14] else .327
-		var p:=root+Vector3(wave*sin(5.45*u)*u,-.527*sin(PI*u)+u*u*.244,-reach*u)
+		var p:=root+Vector3(wave*sin(5.45*u)*u,-.523*sin(PI*u)+u*u*.244+.082*sin(TAU*u),-reach*u)
 		nodes.append(p)
-		radii.append((.113 if _bone else .267)*pow(1.-u,1.31)+.021)
+		radii.append((.125 if _bone else .35)*pow(1.-u,1.4)+.021)
 		if i<2:continue
 		var along:Vector3=(p-nodes[i-1]).normalized()
 		var r:float=radii[i]

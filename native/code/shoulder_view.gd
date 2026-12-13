@@ -230,7 +230,12 @@ func handle(g,event:InputEvent)->bool:
 func minimum_ride(g)->float:
 	var id:int=g.profile.mount
 	var wide:=1.0 if id in [0,2,3,12,13,14,15,16,17,18,28,29] else .0
-	return (4.65+wide*.75+(.82 if id==16 else .0))*preload("res://code/mount_stature.gd").size_at(g)
+	var scale_at:=preload("res://code/mount_stature.gd").size_at(g)
+	var arm:=4.65+wide*.75+(.82 if id==16 else .0)
+	# In the travel form we don't get the wide exterior camera multiplier.
+	if scale_at<=2. and id in preload("res://code/mount_stature.gd").DRAGONS:
+		arm=maxf(arm,7.23 if id==0 else 6.42)
+	return arm*scale_at
 
 func follow(w,position:Vector3,dt:float,town:bool,offset:Vector3)->void:
 	var g=w.get_parent()

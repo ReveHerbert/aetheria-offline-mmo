@@ -78,7 +78,7 @@ static func dress(figure: Node3D,style:=0) -> void:
 		var length:=1.154 if fore else 1.108
 		if not shoulder.joints.has(upper):
 			shoulder.joints.append(upper)
-			shoulder.sockets.append(Vector3(signf(upper.position.x)*.364,.906*length+.012,(.791 if fore else -.763)+reach*(GIRDLE.SPAN-.418)))
+			shoulder.sockets.append(Vector3(signf(upper.position.x)*.364,.906*length+.012,(.791 if fore else -.763)+reach*((GIRDLE.SPAN if fore else GIRDLE.PELVIS)-.418)))
 		arm.scale=Vector3(1.135,length,1.09)
 		arm.rotation.x=-reach*.182
 		arm.material_override=dyes[style]
@@ -276,16 +276,16 @@ func _blade(a:Vector3,b:Vector3,face:Vector3,w:float,h:float,arc:float,shade:Col
 			if i and j:_facet(profile.size())
 
 func _tail_coil()->void:
-	# Continue from the croup around the hock, reversing the tip on
+	# Draw a long S past the hock and turn only the last vertebrae on
 	# itself. Derive each scale from the same section as its vertebra.
 	var rows:=[[0,.878,-.846,.487,.426],[-.045,.808,-1.04,.42,.373],
-		[-.127,.701,-1.287,.352,.319],[-.231,.571,-1.533,.283,.259],
-		[-.356,.452,-1.76,.231,.215],[-.538,.33,-1.942,.192,.191],
-		[-.764,.255,-2.015,.171,.161],[-.974,.206,-2.002,.145,.14],
-		[-1.171,.173,-1.921,.129,.117],[-1.327,.152,-1.758,.102,.094],
-		[-1.418,.149,-1.544,.085,.081],[-1.409,.158,-1.323,.072,.062],
-		[-1.335,.192,-1.113,.053,.05],[-1.234,.252,-.957,.038,.038],
-		[-1.096,.339,-.852,.004,.004]]
+		[-.093,.736,-1.34,.359,.326],[-.13,.646,-1.67,.323,.291],
+		[-.126,.539,-2.015,.285,.264],[-.038,.43,-2.352,.252,.226],
+		[.107,.354,-2.698,.217,.196],[.252,.312,-3.025,.175,.164],
+		[.32,.292,-3.34,.148,.136],[.288,.303,-3.617,.124,.111],
+		[.166,.344,-3.854,.097,.088],[-.045,.418,-4.019,.072,.063],
+		[-.32,.521,-4.108,.053,.05],[-.568,.64,-4.086,.038,.038],
+		[-.803,.783,-3.978,.004,.004]]
 	# Reversed row order keeps the belly on the inside of the first bend.
 	rows.reverse()
 	_loft(rows,BASALT,24)
@@ -308,7 +308,7 @@ func _tail_coil()->void:
 			_blade(root-dir*.083,end,out+up*.7,width*.46,.028+width*.13,.032,BASALT)
 			if i%2==0:
 				_quill([root,root+out*.038,root+dir*.127+out*.042,end],.014,.002,FROST,Finish.PEARL,6,5)
-	_blade(Vector3(-1.382,.171,-1.206),Vector3(-1.021,.68,-.831),Vector3.UP,.092,.057,-.083,CHITIN)
+	_blade(Vector3(-.338,.527,-4.11),Vector3(-.954,.984,-3.85),Vector3.UP,.092,.057,-.083,CHITIN)
 
 # An old break interrupts one crescent. Long flutes twist over the
 # outside planes. The shorter horn ends on an uneven mineral section,

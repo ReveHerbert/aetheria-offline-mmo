@@ -45,7 +45,7 @@ static func place(camera:Camera3D, size:Vector2i, mount:int, zoom:=1.,scale_fact
 	if mount in preload("res://code/mount_stature.gd").DRAGONS:
 		spec.x+=.22
 		spec.z+=2.2
-		spec.w+=1.12
+		spec.w=maxf(spec.w+1.12,6.85 if mount==0 else (6.34 if mount==16 else 5.96))
 	var center:=Vector3(0,spec.x*scale_factor,0)
 	var slope:=tan(deg_to_rad(camera.fov*.5))*float(size.x)/maxi(1,size.y)*.9
 	var distance:=maxf(spec.z,spec.w*sqrt(1.+1./(slope*slope)))*scale_factor

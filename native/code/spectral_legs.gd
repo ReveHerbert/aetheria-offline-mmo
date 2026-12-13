@@ -87,7 +87,7 @@ static func fit(body:Node3D)->void:
 			paw.socket=(JOINT+(FRONT_REACH if pivot.position.z>0. else BACK_REACH))*Vector3(s,1.,1.)
 			paw.neutral=JOINT*Vector3(s,1.,1.)
 			paw.attachment=leg.position
-			paw.girdle=GIRDLE.FRONT*signf(pivot.position.z)
+			paw.girdle=GIRDLE.FRONT if pivot.position.z>0. else -GIRDLE.HIND
 			paw.footprint=sets[path][2]
 			leg.add_child(paw)
 			if animator:animator.mixer_applied.connect(paw.flex)
