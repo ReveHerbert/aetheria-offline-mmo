@@ -28,7 +28,7 @@ static func score_index(enemy: Dictionary) -> int:
 	return enemy.cycle
 
 static func next_code(game, enemy: Dictionary) -> String:
-	var room: Dictionary = game.room()
+	var room: Dictionary = enemy.tide_score if enemy.has("tide_score") else game.room()
 	var score: String = room.get("score", "KF") if enemy.boss else CREATURE_SCORES[enemy.kind]
 	if enemy.boss and enemy.phase > 0:
 		if enemy.has("eclipse"): return enemy.eclipse.next_code(enemy.cycle)

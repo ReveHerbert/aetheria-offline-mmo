@@ -649,6 +649,11 @@ func endless_reading() -> Dictionary:
 		if enemy.hp>0.: foes+=1
 	var remaining := "%d %s left" % [foes,"enemy" if foes==1 else "enemies"]
 	var status := "%d XP earned" % tide.earned
+	if tide.overlap:
+		remaining="%d left"%foes
+		status="Waves %d + %d"%[wave,wave+1]
+	elif tide.warning>0.:
+		status=("Elite %d" if (wave+1)%3==0 else "Wave %d")%(wave+1)+" in %.1f s"%tide.warning
 	if waiting:
 		remaining = "×%.2f   %.1f s" % [tide.force_at(wave),ceilf(tide.rest*10.)/10.]
 	elif game.hp<=0.:

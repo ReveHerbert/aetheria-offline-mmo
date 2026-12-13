@@ -37,6 +37,11 @@ var cleared:=0
 var earned:=0
 var elite:=false
 var rest:=0.
+# The oldest unpaid company owns the wave number. At most one other
+# company can be on the pier, even if a player keeps one enemy alive.
+var overlap:=false
+var warning:=0.
+var age:=0.
 var _armed:=false
 var _settling:=false
 var _room:Dictionary={}
@@ -47,6 +52,9 @@ var _edge:=1.
 func stop()->void:
 	active=false
 	launching=false
+	overlap=false
+	warning=0.
+	age=0.
 	_armed=false
 	rest=0.
 	_room={}
@@ -137,7 +145,10 @@ func fit(g,enemy:Dictionary,i:int)->void:
 	# Preserve a full first warning after every arrival. Later packs
 	# stagger their attacks without reducing the actual dodge window.
 	enemy.wait=1.1 if chief else 1.28+i*maxf(.42,.74-depth*.018)
-	if chief:enemy.ward_strike_at=g.run_clock+3.8
+	enemy.tide_wave=wave
+	if chief:
+		enemy.tide_score=room(g)
+		enemy.ward_strike_at=g.run_clock+3.8
 
 func on_entry(g)->void:
 	if not active or not launching or wave!=1 or _armed:return
@@ -173,7 +184,7 @@ func _recover(g)->void:
 			ally.wait=.45
 			ally.cast=0.
 
-func _signal(g)->void:
+func _signal(g,duration:float)->void:
 	var next:=wave+1
 	var incoming_elite:=next%3==0
 	_formation=((next-1)+floori((next-1)/3.))%FORMS.size()
@@ -183,15 +194,52 @@ func _signal(g)->void:
 	var count:=_roster(next).length()
 	for i in count:
 		var leader:=incoming_elite and i==0
-		g.magic.ring(spawn(i,count),1.25 if leader else .72,Color("#efc777") if leader else Color("#81dbd5"),rest)
+		g.magic.ring(spawn(i,count),1.25 if leader else .72,Color("#efc777") if leader else Color("#81dbd5"),duration)
+
+func _deploy(g,early:bool)->void:
+	var old_room:=_room
+	overlap=early
+	wave+=1
+	elite=wave%3==0
+	_room={}
+	var pack:=room(g)
+	var models:=PackedStringArray()
+	for kind in pack.roster:models.append("beast"+kind)
+	g.spawn_pack(pack,models)
+	var label:=("Elite" if elite else "Wave")+" %d    ·    "%wave+title()
+	if early:
+		wave-=1
+		elite=wave%3==0
+		_room=old_room
+		label+="    ·    Two fronts"
+	else:
+		_armed=g.enemies.size()==models.size()
+		label+="    ·    Damage ×%.2f"%damage_scale()
+	age=0.
+	g.hud.toast(label,1.65)
+
+func _retire(g,count:int)->void:
+	# Leave projectiles, marks, telegraphs and selected targets belonging
+	# to the new wave in place. Do not recreate or refill any newcomers.
+	for i in count:
+		var foe:Dictionary=g.enemies.pop_front()
+		if foe.has("pressure"):foe.pressure.release()
+		if is_instance_valid(foe.shatter_sigil):g.release_shatter_sigil(foe)
+		if is_instance_valid(foe.node):foe.node.queue_free()
+	g.pick_shapes.clear()
+	for ally in g.companions:
+		var id:int=ally.get("mark_id",-1)
+		ally.mark_id=id-count if id>=count else -1
+	g.powers.next_wave()
+	g.target_plate.refresh()
 
 func on_clear(g)->void:
 	if not active or not _armed or _settling or cleared>=wave or g.town or g.run_finished or g.site!=SITE:return
-	if not _survivors(g) or g.enemies.size()!=_roster(wave).length():return
-	for enemy in g.enemies:
-		if enemy.hp>0.:return
-	# Consume the wave before any callback. Best and XP share the season's
-	# one profile write. Only credit the amount actually granted at the cap.
+	if not _survivors(g):return
+	var count:=_roster(wave).length()
+	if g.enemies.size()!=count+(_roster(wave+1).length() if overlap else 0):return
+	for i in count:
+		if g.enemies[i].hp>0. or g.enemies[i].tide_wave!=wave:return
 	_armed=false
 	_settling=true
 	cleared=wave
@@ -199,12 +247,25 @@ func on_clear(g)->void:
 	g.profile[key]=maxi(g.profile.get(key,0),cleared)
 	g.season.award(_xp(wave))
 	earned+=g.season.last_gain
-	g.clear_pack()
-	_recover(g)
-	rest=4.5 if elite else 3.5
-	_signal(g)
 	var reward:String=g.season.notice
-	g.hud.toast(reward+"    ·    Next up    "+incoming(),rest-.15)
+	_recover(g)
+	if overlap:
+		_retire(g,count)
+		overlap=false
+		wave+=1
+		_room={}
+		elite=wave%3==0
+		_armed=true
+		g.hud.toast(reward+"    ·    "+title(),1.5)
+	else:
+		g.clear_pack()
+		# A fast wipe can beat the warning. Keep its markers and shorten
+		# the gap without spawning twice, or animate a fresh short warning.
+		rest=warning if warning>0. else .82
+		_signal(g,rest)
+		g.hud.toast(reward+"    ·    "+incoming(),1.3)
+		age=0.
+	warning=0.
 	_settling=false
 
 func advance(g,dt:float)->bool:
@@ -212,21 +273,27 @@ func advance(g,dt:float)->bool:
 	if g.town or g.site!=SITE:
 		stop()
 		return false
-	if _settling:return true
-	if rest<=0. or not _survivors(g):return false
-	if g.run_finished or g.hud.page!="":return true
-	# fight() normally advances the held rescue. The quiet interval is the
-	# safest chance to finish one, so keep its normal range and motion checks.
-	if g.hp>0. and not g.revive_ally.is_empty():g.advance_revive(maxf(0.,dt))
-	rest=maxf(0.,rest-maxf(0.,dt))
-	if rest>0.:return true
-	wave+=1
-	elite=wave%3==0
-	_room={}
-	var pack:=room(g)
-	var models:=PackedStringArray()
-	for i in pack.roster.length():models.append("beast"+pack.roster.substr(i,1))
-	g.spawn_pack(pack,models)
-	_armed=g.enemies.size()==models.size()
-	g.hud.toast(("Elite" if elite else "Wave")+" %d    ·    "%wave+title()+"    ·    Damage ×%.2f"%damage_scale(),1.8)
-	return true
+	if _settling or g.run_finished or g.hud.page!="":return true
+	if not _survivors(g):return false
+	var step:=maxf(0.,dt)
+	if rest>0.:
+		if g.hp>0. and not g.revive_ally.is_empty():g.advance_revive(step)
+		rest=maxf(0.,rest-step)
+		if rest<=0.:_deploy(g,false)
+		return true
+	if not _armed:return false
+	age+=step
+	if overlap:return false
+	if warning>0.:
+		warning=maxf(0.,warning-step)
+		if warning<=0.:_deploy(g,true)
+		return false
+	var health:=0.
+	var pool:=0.
+	for e in g.enemies:
+		health+=e.hp
+		pool+=e.max_hp
+	if health>0. and (health<=pool*.70 or age>=(11. if elite else 5.)):
+		warning=1.35 if (wave+1)%3==0 else .92
+		_signal(g,warning)
+	return false

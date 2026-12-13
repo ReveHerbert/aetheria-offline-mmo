@@ -923,7 +923,7 @@ func clear_pack():
 const BossSummons=preload("res://code/boss_summons.gd")
 func spawn_pack(r:Dictionary,enemy_models:PackedStringArray,arrivals:Array[Vector3]=[]):
 	var summoned:=not arrivals.is_empty()
-	if not summoned:
+	if not summoned and not (endless.active and endless.overlap):
 		threat.reset()
 		crew.reset(self)
 	var mourner_room:bool=site==6 and r.get("name","")=="Mourner in Pearl"
@@ -2416,7 +2416,9 @@ func fight(dt):
 			payout_granted=true
 			reward_note=""
 			hud.open("result")
-		elif nearest(player.position,enemies).is_empty():endless.on_clear(self)
+		elif endless.overlap or nearest(player.position,enemies).is_empty():
+			endless.on_clear(self)
+			if hp>0. and endless.rest<=0.:advance_revive(dt)
 		elif hp>0.:advance_revive(dt)
 		return
 	if hp<=0. and companions.any(func(a):return a.hp>0.):
