@@ -223,12 +223,15 @@ func assign_roles() -> void:
 	# Player takes the first healer position. The same companion remains
 	# in the party, including their health and any incapacitation.
 	if game.companions.size()<2:return
+	for ally in game.companions:
+		if not ally.has("calling"):game.crew.specialize(game,ally)
 	var first=game.companions[1]
 	var role:="Seer" if game.profile.school==HEALER else "Mender"
 	if first.role!=role:
 		if game.mending.target_slot!=game.mending.NONE:game.mending.interrupt(game,first)
 		game.mending.reset(game)
 		first.role=role
+		game.crew.specialize(game,first)
 
 func patient(preferred:=-2) -> int:
 	if game.mending.wounded(game,preferred):return preferred
@@ -512,5 +515,15 @@ func extra_heal(caster:Dictionary) -> bool:
 	game.animate(caster.figure,"cast")
 	caster.cast=.6
 	caster.wait=2.1
-	restore(target,31.,true,false)
+	game.crew.mend(game,caster,target,37.)
+	if caster.healing_path==5:
+		var second:=-2
+		var lowest:=1.
+		for i in range(-1,game.companions.size()):
+			if i==target:continue
+			var fraction:float=game.mending.health_fraction(game,i)
+			if fraction>0. and fraction<lowest:
+				second=i
+				lowest=fraction
+		if second!=-2:game.crew.mend(game,caster,second,16.)
 	return true

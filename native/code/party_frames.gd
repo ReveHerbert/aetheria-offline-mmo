@@ -209,7 +209,7 @@ func update_mend_frames() -> void:
 		var look: int = game.profile.look if slot < 0 else ally.look
 		var waiting: bool = game.mending.requested_slot == slot
 		var underway: bool = game.mending.target_slot == slot
-		var strength: float = game.mending.amount_for(slot)
+		var strength: float = game.mending.estimate(game,slot)
 		var amount := minf(strength, maxf(0., maximum-health))
 		var progress := -1.
 		if slot == 1 and ally.role == "Mender" and game.mending.target_slot >= -1:
@@ -227,7 +227,7 @@ func update_mend_frames() -> void:
 			receiving = game.profile.hero_name if recipient == -1 else game.companions[recipient].tag
 		hit.update_mend(title, look, available, health, maximum, strength, game.mending.DURATION,
 			amount, waiting, underway, progress, receiving, is_whiteout_exposed(slot),
-			("Mender" if healing else "Wizard") if slot < 0 else str(ally.role),
+			("Mender" if healing else "Wizard") if slot < 0 else str(ally.get("calling",ally.role)),
 			direct_heal if healing else "",_raid,is_gaze_exposed(slot),blocker,selected)
 
 func refresh_mend_tip() -> void:

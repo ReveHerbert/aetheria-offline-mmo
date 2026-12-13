@@ -17,6 +17,13 @@ var _manual_cast := false
 func amount_for(slot: int) -> float:
 	return AMOUNT if slot == WIZARD else ALLY_AMOUNT
 
+func estimate(game,slot:int)->float:
+	var base:=amount_for(slot)
+	if game.companions.size()>MENDER and game.companions[MENDER].get("healing_path",0)==2:
+		base*=1.28
+		if health_fraction(game,slot)<.5:base*=4./3.
+	return base
+
 func health_fraction(game, slot: int) -> float:
 	if slot == WIZARD:
 		return game.hp / game.armour
@@ -89,11 +96,7 @@ func advance(game, caster: Dictionary, evading: bool, dt: float) -> void:
 	if remaining > .000001:
 		return
 	var patient := recipient(game,target_slot)
-	if target_slot == WIZARD:
-		game.hp = minf(game.armour,game.hp + AMOUNT)
-	else:
-		var ally: Dictionary = game.companions[target_slot]
-		ally.hp = minf(ally.max_hp,ally.hp + ALLY_AMOUNT)
+	game.crew.mend(game,caster,target_slot,estimate(game,target_slot)/Balance.RESTORE,false)
 	_manual_cast = false
 	target_slot = NONE
 	remaining = 0.

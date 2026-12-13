@@ -4,12 +4,34 @@ extends RefCounted
 # clock, and a fresh pack never inherits a reference to a dead enemy.
 const Spells=preload("res://code/crew_spells.gd")
 const STAFFS:={"Warden":2,"Mender":8,"Evoker":2,"Invoker":14,"Seer":3}
+# Each party member gets a school build, separate from the player's
+# keys and resources. Raid wings rotate specialities to cover one another.
+static func specialize(g,a:Dictionary)->void:
+	var aspect:int
+	match a.role:
+		"Warden":aspect=1
+		"Mender":aspect=0
+		"Evoker":aspect=3 if a.slot<4 or a.slot%2==0 else 2
+		"Invoker":aspect=4 if a.slot<4 or a.slot%2==0 else 5
+		_:aspect=2 if a.slot%2 else 5
+	a.aspect=aspect
+	a.school=g.Schools.ASPECT_SCHOOLS[aspect] if aspect else g.Schools.HEALER
+	a.healing_path=2 if a.slot==1 and not aspect else 5 if not aspect else 0
+	a.calling=g.Schools.ASPECTS[aspect] if aspect else ("Holy" if a.healing_path==2 else "Water Healer")
+	if not a.has("healing"):a.healing=0.
+
+func mend(g,a:Dictionary,id:int,amount:float,shine:=true)->float:
+	var actual:float=g.schools.restore(id,amount,shine,false)
+	a.healing+=actual
+	return actual
+
 var helper:=-1
 var patient:=-2
 var remaining:=0.
 var spent:=false
 var next_check:=0.
 var next_sound:=0.
+var next_flare:=0.
 var observed:=-1
 
 func reset(g)->void:
@@ -19,6 +41,7 @@ func reset(g)->void:
 	spent=false
 	next_check=0.
 	next_sound=0.
+	next_flare=0.
 	observed=-1
 	for a in g.companions:
 		a.mark_id=-1
@@ -67,12 +90,33 @@ func fire(g,a:Dictionary,foe:Dictionary,style:int)->void:
 	a.volley=a.get("volley",0)+1
 	var strong:bool=a.volley%3==0
 	var power:float=[17.,12.,24.,28.][style]*(.165 if g.companions.size()==19 else 1.)
+	# Apply the specialist bonus once. The existing per-party
+	# coefficient still controls total raid pressure.
+	if a.aspect>0:
+		power*=1.23 if strong else 1.12
+	else:power*=1.1
 	if not strong:
 		if a.slot<4 or a.slot%5==int(g.run_clock)%5:
 			g.magic.arc(a.node.position+Vector3.UP,foe.node.position+Vector3.UP,Color("#a3b8c9"),.013)
 		_hit(g,a,foe,power*1.65)
 		return
-	Spells.cast(g,a,foe)
+	if a.aspect>0 and g.run_clock>=next_flare:
+		g.schools.aspect_effect(a.aspect,3,a.node.position,foe.node.position)
+		next_flare=g.run_clock+.43
+	else:Spells.cast(g,a,foe)
+	match a.aspect:
+		1:
+			if not foe.boss:foe.frozen=maxf(foe.frozen,.62)
+		2:
+			var whom:int=g.schools.patient()
+			if whom>=-1:mend(g,a,whom,10.)
+		3:
+			if foe.cast>0.:power*=1.23
+		4:
+			if foe.hp<foe.max_hp*.35:power*=1.38
+			if a.hp<a.max_hp:mend(g,a,a.slot,8.,false)
+		5:
+			_hit(g,a,foe,power*.85)
 	if g.run_clock>=next_sound and a.node.position.distance_squared_to(g.world.camera.global_position)<1050.:
 		next_sound=g.run_clock+.38
 		g.spell_sound(STAFFS[a.role],4 if a.role in ["Evoker","Seer"] else 3,true)
@@ -86,7 +130,7 @@ func fire(g,a:Dictionary,foe:Dictionary,style:int)->void:
 					_hit(g,a,other,power*1.42)
 		"Mender":
 			var id:int=g.schools.patient()
-			if id!=-2:g.schools.restore(id,13.,true,false)
+			if id!=-2:mend(g,a,id,18.)
 	_hit(g,a,foe,power*(3.65 if a.role=="Seer" else 3.2))
 
 func watch(g)->void:

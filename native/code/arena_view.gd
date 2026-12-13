@@ -529,7 +529,7 @@ func _match_hud() -> void:
 		if selected or over:
 			draw_line(p,p+Vector2(0,ROW.y),GOLD if selected else tint,2.)
 		var tone := PAPER if unit.hp > 0. else MUTED
-		var span:=98. if unit.get("aspect",0)>0 else 72.
+		var span:=98. if unit.get("aspect",0)>0 or unit.get("healing_path",0)==5 else 72.
 		_text(p.x+8,p.y+18,190.-span,_fit_name(unit.tag,190.-span,16),16,GOLD if index == 0 else tone)
 		_text(p.x+203.-span,p.y+18,span,_unit_school(unit),14,Schools.COLORS[unit.school] if unit.hp > 0. else MUTED,RIGHT)
 		_health(Rect2(p+Vector2(9,28),Vector2(138,6)),unit,tint)
@@ -565,6 +565,8 @@ func _plate(index: int,unit: Dictionary,box: Rect2,selected: bool,over: bool,tin
 		draw_line(p+Vector2(99,18),p+Vector2(99,27),edge,2.)
 
 func _unit_school(unit:Dictionary)->String:
+	if unit.get("healing_path",0)==2:return "Holy"
+	if unit.get("healing_path",0)==5:return "Tidecaller"
 	if unit.get("aspect",0)>0:return arena.game.schools.title(unit.school,-1,unit.aspect)
 	return Schools.NAMES[unit.school]
 

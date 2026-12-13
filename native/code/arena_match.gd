@@ -132,6 +132,16 @@ func leave():
 	game.city()
 	view.queue_redraw()
 
+# Each bot owns its specialization. No arena actor borrows the player's
+# class timers, healing target or selected path.
+func _train(u:Dictionary)->void:
+	var aspect:int=CLASS_SCHOOL.find(u.school)
+	u.aspect=maxi(0,aspect)
+	u.healing_path=2 if u.school==Schools.HEALER else 5 if u.school==4 else 0
+	u.echo_ready=0.
+	u.erase("sapling")
+	u.erase("oak")
+
 func respec(id:int):
 	heal_target=-1
 	_preview()
@@ -149,6 +159,7 @@ func respec(id:int):
 		if size_mode>=3:
 			units[2].school=1 if id==Schools.HEALER else Schools.HEALER
 			units[2].following=-1
+			_train(units[2])
 			Schools.Regalia.dress(units[2].node,units[2].school)
 
 func start():
@@ -204,6 +215,7 @@ func start():
 			"stun":0.,"rooted":0.,"immune":0.,"mark":-1,"mark_time":0.,
 			"bloom":0.,"choice":-1,"rethink":0.,"pause":.32+.14*(offset if team_count==3 or size_mode==5 else i),
 			"barrier":0.,"cast":0.,"lane":pos.z},true)
+		if i>0:_train(u)
 		units.append(u)
 		Schools.Regalia.dress(u.node,school)
 		game.face(u.node,HEADINGS[team] if team_count==3 else Vector3.LEFT*side)
@@ -638,6 +650,7 @@ func recovery_scale() -> float:
 
 func _heal(u:Dictionary,ally:Dictionary,amount:float):
 	if ally.hp<=0.:return
+	if u.get("healing_path",0)==2 and not is_same(u,units[0]) and ally.hp<ally.max_hp*.5:amount*=4./3.
 	var actual:=minf(VITALITY-ally.hp,amount*Balance.RESTORE*recovery_scale())
 	ally.hp+=actual
 	u.healing+=actual
@@ -678,8 +691,9 @@ func _grove_watch(owner:Dictionary,key:String,dt:float)->void:
 	while tree.next<=tree.age and tree.next<duration:
 		tree.next+=duration*.25
 		if key=="oak":
-			for j in size_mode:
+			for j in units.size():
 				var ally:=units[j]
+				if ally.team!=owner.team:continue
 				if ally.hp<=0. or ally.hp>=VITALITY:continue
 				var spot:Vector3=ally.node.position
 				if spot.distance_to(trunk)>4.6 or _blocked(trunk,spot):continue
@@ -688,8 +702,8 @@ func _grove_watch(owner:Dictionary,key:String,dt:float)->void:
 			continue
 		var closest:=-1
 		var radius:=4.6
-		for j in range(size_mode,units.size()):
-			if not _enemy(0,j) or units[j].immune>0.:continue
+		for j in units.size():
+			if units[j].team==owner.team or units[j].hp<=0. or units[j].immune>0.:continue
 			var point:Vector3=units[j].node.position
 			var gap:=point.distance_to(trunk)
 			if gap>radius or _blocked(trunk,point):continue
@@ -705,7 +719,7 @@ func _cast(i:int,slot:int,j:int) -> bool:
 	var u:=units[i]
 	if u.hp<=0. or u.cd[slot]>0. or u.stun>0. or (u.cast>.21 and slot==1):return false
 	var kind:int=u.school
-	var aspect:int=u.get("aspect",0) if i==0 else 0
+	var aspect:int=u.get("aspect",0)
 	var origin:Vector3=u.node.position
 	var heal:=kind==6 and slot in [2,3,5]
 	var ward:=slot==4 and kind in [1,4,6]
@@ -731,6 +745,10 @@ func _cast(i:int,slot:int,j:int) -> bool:
 	game.animate(u.figure,"cast")
 	var launch:Vector3=origin+Vector3.UP*(game.leap.height if i==0 else .0)
 	var echo:bool=i==0 and game.schools.take_echo(aspect,slot)
+	if i!=0 and aspect==Schools.NINJA:
+		echo=slot in [3,5] and u.echo_ready>0. and u.echo_ready>=ROUND-time_left
+		if slot==2:u.echo_ready=ROUND-time_left+3.5
+		if echo:u.echo_ready=0.
 	if echo:game.schools.aspect_effect(aspect,slot,launch+Vector3.RIGHT*.7,dest+Vector3.RIGHT*.55)
 	if aspect<3:Effects.cast(game,kind,slot,launch,dest,i == 0)
 	if aspect:
@@ -762,6 +780,7 @@ func _cast(i:int,slot:int,j:int) -> bool:
 		var a:=units[n]
 		if a.hp<=0. or a.node.position.distance_to(origin)>RANGE+.01 or _blocked(origin,a.node.position):continue
 		if a.team==u.team:
+			if i>0 and u.healing_path==5 and ward:_heal(u,a,12.)
 			if not specialized and heal and (slot!=2 or n==j):_heal(u,a,64. if slot==2 else 41. if slot==3 else 103.)
 			if aspect in [1,2] and slot==4:
 				var cover:=56. if aspect==1 and i==n else 39.
@@ -958,9 +977,8 @@ func _bot_stride(u:Dictionary,step:Vector3,dt:float):
 func _advance(i:int,dt:float):
 	var u:=units[i]
 	if u.hp<=0.:return
-	if i==0:
-		if u.has("sapling"):_grove_watch(u,"sapling",dt)
-		if u.has("oak"):_grove_watch(u,"oak",dt)
+	if u.has("sapling"):_grove_watch(u,"sapling",dt)
+	if u.has("oak"):_grove_watch(u,"oak",dt)
 	for slot in range(1,6):u.cd[slot]=maxf(0.,u.cd[slot]-dt)
 	for prop in ["stun","rooted","immune","mark_time","cast","barrier"]:u[prop]=maxf(0.,u[prop]-dt)
 	if u.barrier<=0.:u.shield=0.
