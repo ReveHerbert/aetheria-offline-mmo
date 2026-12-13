@@ -1,4 +1,13 @@
 extends SceneTree
+
+# Count lethal hits independently of the season and the end-of-fight receipt.
+class EncounterProbe extends "res://code/realm.gd":
+	var kills:=0
+	func hit(enemy,n,personal:=true):
+		var alive:bool=enemy.hp>0
+		super.hit(enemy,n,personal)
+		if alive and enemy.hp<=0:kills+=1
+
 var g
 var failures:=[]
 var checks:=0
@@ -17,7 +26,8 @@ func expect(ok:bool,msg:String):
 const HZ:=30
 func _start():
 	root.size=Vector2i(1440,810)
-	g=load("res://realm.tscn").instantiate()
+	g=EncounterProbe.new()
+	g.name="Aetheria"
 	root.add_child(g)
 	g.set_physics_process(false)
 	await process_frame
@@ -33,6 +43,7 @@ func _start():
 		g.profile.school=6 if healer else 3
 		g.profile.healing_path=1
 		g.profile.aspect=0
+		g.kills=0
 		var xp:int=g.season.xp
 		g.direct_mode=true
 		g.join(id,high)
@@ -78,7 +89,10 @@ func _start():
 		print("BATTLE ",label," seconds=",snappedf(g.run_clock,.01)," win=",g.run_finished and g.hp>0.," xp=",delta," lowest hp=",low," min alive=",live," escaped=",thorn.broken if thorn else 0," struck=",thorn.struck if thorn else 0," summons=",b.summons.wave," healing=",roundi(g.meter.restored))
 		expect(g.run_finished and g.payout_granted,"finish "+label)
 		if thorn:expect(contacts>0,"briar "+label)
-		expect(delta==(g.season.expedition_xp(id,high) if g.hp>0. else g.season.FINISH_XP),"reward "+label)
+		var bonus:int=g.season.expedition_xp(id,high) if g.hp>0. else g.season.FINISH_XP
+		print("RECEIPT ",label," defeats=",g.kills," bonus=",bonus," total=",delta)
+		expect(g.hp<=0. or g.kills>0,"foes "+label)
+		expect(delta==bonus+g.kills*10,"reward "+label)
 		expect(g.meter.actors.size()==width,"meter "+label)
 		g.record_victory()
 		expect(g.season.xp==xp+delta,"once "+label)
