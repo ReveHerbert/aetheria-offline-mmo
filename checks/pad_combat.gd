@@ -158,11 +158,19 @@ func _start():
 			pos=g.player.position
 			var heading:Vector3=g.world.view_direction(Vector3.LEFT)
 			a.units[1].node.position=pos+Vector3(0,0,.35)
-			expect(a.notice.ends_with(pad.bindings()[1]),"heal prompt follows device")
+			# The persistent cue has replaced the one-second selection notice.
+			# It only offers the heal binding while a cast is possible.
+			var view=a.view
+			var cue:String=view._cue_text(a.units[0],view._patient_note(),view._keys(),view._controller())
+			expect("Full health" in cue and a.units[1].tag in cue and a.notice.is_empty(),"pin without premature heal")
 			a.units[1].hp=1000.
+			cue=view._cue_text(a.units[0],view._patient_note(),view._keys(),view._controller())
+			expect(("[%s] Heal"%pad.bindings()[1]) in cue and a.units[1].tag in cue,"heal prompt follows device")
 			a.units[target].hp=500.
 			tap(JOY_BUTTON_B)
 			expect(a.units[1].hp>1000. and a.target==target and a.units[target].hp==500.,"duo heal stays in team")
+			cue=view._cue_text(a.units[0],view._patient_note(),view._keys(),view._controller())
+			expect("Heal in " in cue and not ("] Heal" in cue),"binding replaced by recharge")
 			axis(JOY_AXIS_LEFT_X,-.75)
 			ticks(3)
 			expect((g.player.position-pos).dot(heading)>.05,"arena walk")

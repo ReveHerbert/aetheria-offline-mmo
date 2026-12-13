@@ -29,6 +29,7 @@ const ROW_STEP := 46.
 const STRAIT_SCORE := Rect2(490,0,460,116)
 const STRAIT_TIP := Rect2(400,655,640,40)
 const STRAIT_NOTICE := Rect2(392,615,656,39)
+const CUE := Rect2(361,695,718,24)
 const SIDES := ["Allies","Rivals"]
 const TEAM_COLORS := [SEA,Color("#ffc077"),Color("#cba4ff")]
 const FORMATS := [2,3,5,222]
@@ -186,7 +187,9 @@ func _position_units() -> void:
 		occupied[1]=TRIO_CLOCK
 		occupied[2]=Rect2(24,0,226,148)
 		occupied[3]=Rect2(1190,0,226,148+MOON_OFFSET)
-	if arena.notice!="":occupied.append(STRAIT_NOTICE if arena.size_mode>=10 or arena.elimination else Rect2(538,614,364,42))
+	if arena.size_mode<10 and not arena.elimination and SPELL_BAR.has_point(_logical(get_viewport().get_mouse_position())):
+		occupied.append(STRAIT_TIP)
+	if arena.notice!="":occupied.append(STRAIT_NOTICE)
 	var faces: Dictionary = {}
 	# One projection frame for the whole roster, including the sixteen
 	# corners of the two animated fittings on each visible wizard.
@@ -702,7 +705,7 @@ func _match_hud() -> void:
 	for team in arena.team_count:
 		var tint:=_team_color(team)
 		var pos:=_team_origin(team)
-		if trio or strait:_fade(Rect2(pos-Vector2(0,36),Vector2(ROW.x,29)),Color(INK,.81),Color(INK,.22))
+		_fade(Rect2(pos-Vector2(0,36),Vector2(ROW.x,29)),Color(INK,.91),Color(INK,.73))
 		_mark(pos+Vector2(10,-23),team,tint)
 		_text(pos.x+28,pos.y-16,178,_team_name(team),17,tint if trio or strait else PAPER,LEFT,true)
 		if trio and team==0:_text(pos.x+104,pos.y-16,100,"Your team",14,SILVER,RIGHT)
@@ -750,7 +753,12 @@ func _match_hud() -> void:
 		if _plates.has(index): _plate(index,unit,_plates[index],selected,over,tint)
 	if not arena.units.is_empty(): _spell_bar(arena.units[0])
 	if not arena.notice.is_empty():
-		_text(396,642,648,arena.notice,18,PAPER,MID)
+		_inscription(STRAIT_NOTICE,arena.notice,PAPER,18)
+
+# Only show 100% when the direct heal really would refuse this ally.
+static func _percent(unit:Dictionary)->int:
+	if unit.hp>=unit.max_hp:return 100
+	return clampi(ceili(100.*unit.hp/unit.max_hp),0,99)
 
 func _company_row(index:int,u:Dictionary,box:Rect2,tint:Color,hue:Color,selected:bool,over:bool)->void:
 	var p:=box.position
@@ -758,7 +766,8 @@ func _company_row(index:int,u:Dictionary,box:Rect2,tint:Color,hue:Color,selected
 	var watched:bool=index==arena.spectator and index!=0
 	var focus:=selected or watched
 	var edge:=SEA if u.team==0 else GOLD
-	_fade(box,Color("#040c0df4"),Color(edge,.26) if over or focus else Color("#0a1115e6"))
+	var end:=INK.lerp(edge,.18) if over or focus else Color("#0a1115e6")
+	_fade(box,Color("#040c0df4"),end)
 	if index==0 and u.get("nacrewing",false):
 		NacreTable.crest(self,p+Vector2(13,12),11.,not live)
 	else:
@@ -771,7 +780,7 @@ func _company_row(index:int,u:Dictionary,box:Rect2,tint:Color,hue:Color,selected
 	var school:=_unit_school(u)
 	_text(p.x+92,p.y+15,78,school,13,Schools.COLORS[u.school] if live else MUTED)
 	var ratio:=clampf(float(u.hp)/u.max_hp,0.,1.)
-	_text(p.x+170,p.y+15,38,"%d%%"%ceili(ratio*100.) if live else "Out",14,tone,RIGHT)
+	_text(p.x+170,p.y+15,38,"%d%%"%_percent(u) if live else "Out",14,tone,RIGHT)
 	draw_rect(Rect2(p+Vector2(29,18),Vector2(178.,4.)),Color("#233238"))
 	if live:
 		draw_rect(Rect2(p+Vector2(29,18),Vector2(178.*ratio,4.)),hue)
@@ -793,7 +802,7 @@ func _health(rect: Rect2,unit: Dictionary,tint: Color) -> void:
 
 func _plate(index: int,unit: Dictionary,box: Rect2,selected: bool,over: bool,tint: Color) -> void:
 	var p := box.position
-	_fade(box,Color("#05101a00"),Color("#05101aba"),true)
+	_fade(box,Color("#05101ac4"),Color("#05101af0"),true)
 	_mark(p+Vector2(9,11),unit.team,tint)
 	var trio:bool=arena.team_count==3
 	_text(p.x+21,p.y+16,77,_fit_name(unit.tag,77,14),14,GOLD if index == 0 else tint if trio else PAPER)
@@ -816,16 +825,20 @@ func _unit_school(unit:Dictionary)->String:
 	return Schools.NAMES[unit.school]
 
 func _spectator_label()->String:
-	if arena.elimination and arena.spectator>0:
-		var who:=_fit_name(arena.units[arena.spectator].tag,110,16)
-		return "Watching "+who+"    ·    "+("Left / right" if _controller() else "Tab")+"   Next ally"
-	if arena.team_count!=3:return "Fallen    ·    Watching your team"
 	var id:int=arena.spectator
-	if id<=0 or id>=arena.units.size() or arena.units[id].hp<=0.:return "Fallen    ·    Spectating"
-	var u:Dictionary=arena.units[id]
-	var tag:=_fit_name(u.tag,110,16)
-	if u.team==0:return "Fallen    ·    Watching "+tag+"    ·    "+_team_name(0)
-	return "Watching "+tag+"    ·    "+_team_name(u.team)+"    ·    Tab   Switch"
+	var arrows:="Left / right" if _controller() else "Tab"
+	if id<=0 or id>=arena.units.size() or arena.units[id].hp<=0.:
+		return "Fallen    ·    Watching your team"
+	var unit:Dictionary=arena.units[id]
+	var tag:=_fit_name(unit.tag,120,17)
+	var watching:="Watching %s   ·   %d%%"%[tag,_percent(unit)]
+	if arena.elimination:
+		for i in range(1,arena.size_mode):
+			if i!=id and arena.units[i].hp>0.:return watching+"   ·   "+arrows+"   Switch ally"
+		return watching+"   ·   Last ally"
+	if arena.team_count==3:
+		return watching+"   ·   "+_team_name(unit.team)+("   ·   "+arrows+"   Switch" if unit.team!=0 else "")
+	return watching
 
 func _preview_icon(shown:int,path:int,slot:int,aspect:int=0)->Texture2D:
 	if shown==1 and aspect==0 and arena.preview_nacre and slot in range(1,6):return preload("res://code/nacre_icons.gd").icon(slot)
@@ -867,6 +880,38 @@ func _combo_slot(player:Dictionary,aspect:int)->int:
 func _field_tip(nameplate:String,description:String,cd:float)->String:
 	return "%s    ·    %s    ·    %s" % [nameplate,description,_seconds(cd)]
 
+# Keep prompts above the cornice. End the opaque part of the wash beyond
+# the first and last glyphs, including when a name or key label is long.
+func _inscription(region:Rect2,caption:String,ink:Color,pt:int=17)->void:
+	if caption.is_empty():return
+	var room:=region.size.x-192.
+	var span:=ceilf(_body.get_string_size(caption,LEFT,-1,pt).x)
+	while span>room and pt>14:
+		pt-=1
+		span=ceilf(_body.get_string_size(caption,LEFT,-1,pt).x)
+	var band:=minf(region.size.x,maxf(312.,span+192.))
+	Vesper.inscription(self,Rect2(region.get_center().x-band*.5,region.position.y,band,region.size.y))
+	_text(region.position.x+96.,floorf(region.get_center().y)+6.,room,caption,pt,ink,MID)
+
+func _cue_text(player:Dictionary,patient:String,labels:Array,controller:bool)->String:
+	if player.hp<=0.:return _spectator_label()
+	if player.stun>0.:return "Stunned"
+	if player.rooted>0.:
+		return "Rooted   ·   %s to break free"%labels[5] if arena.dash_cd<=0. else "Rooted"
+	var heals:bool=player.school==Schools.HEALER
+	if heals and arena.heal_target>=0 and arena.heal_target<arena.size_mode:
+		var ally:Dictionary=arena.units[arena.heal_target]
+		if ally.hp>0.:
+			var tag:=_fit_name(ally.tag,124.,17)
+			var action:=patient
+			if action.is_empty():
+				action="Heal in %.1f s"%(ceilf(player.cd[2]*10.)/10.) if player.cd[2]>0. else "[%s] Heal"%labels[1]
+			var change:="Up / down" if controller else "Click again for Auto"
+			return "%s   %d%%   ·   %s   ·   %s"%[tag,_percent(ally),action,change]
+	if not controller:return "Space to jump" if arena.dash_cd>0. else ""
+	var move:String=labels[5]+(" to jump" if arena.dash_cd>0. else " to dash")
+	return move+("   ·   Up / down then "+labels[1]+" to heal" if heals else "   ·   Left / right to target")
+
 func _spell_bar(player: Dictionary) -> void:
 	var controller:=_controller()
 	var labels:=_keys()
@@ -884,8 +929,15 @@ func _spell_bar(player: Dictionary) -> void:
 	var combo:=_combo_slot(player,aspect)
 	var title:String="Nacrewing" if nacre else Schools.NAMES[1] if frost else arena.game.schools.title(player.school,path,aspect)
 	var change:String=arena.game.harbor_pad.menu_keys()[4] if controller else arena.game.key_label(KEY_T)
-	_text(303,BAR_Y+28,215,title+"    [%s]"%change,16,GOLD,RIGHT,true)
-	if arena.auto:_text(937,BAR_Y+28,180,"Auto heal" if player.school==Schools.HEALER else "Auto attack",15,SEA,LEFT)
+	var caption:=title+"    [%s]"%change
+	var w:=clampf(ceilf(_heading.get_string_size(caption,LEFT,-1,16).x)+24.,110.,239.)
+	draw_rect(Rect2(533.-w,BAR_Y+8,w,28),Color(INK,.86))
+	_fade(Rect2(493.-w,BAR_Y+8,40,28),Color(INK,0.),Color(INK,.86))
+	_text(270,BAR_Y+28,239,caption,16,GOLD,RIGHT,true)
+	if arena.auto and player.hp>0.:
+		draw_rect(Rect2(907,BAR_Y+8,118,28),Color(INK,.86))
+		_fade(Rect2(1025,BAR_Y+8,40,28),Color(INK,.86),Color(INK,0.))
+		_text(937,BAR_Y+28,130,"Auto heal" if healer else "Auto attack",15,SEA,LEFT)
 	for index in 5:
 		var spell: Dictionary = spells[index]
 		var slot := index+1
@@ -905,22 +957,12 @@ func _spell_bar(player: Dictionary) -> void:
 			while px>13 and _body.get_string_size(tip,LEFT,-1,px).x>615.:px-=1
 			_text(413,681,615,tip,px,PAPER,MID)
 	_ability(_boxes.spell6,labels[5],6,arena.dash_cd,SILVER,_hover=="spell6",_ability_icon(player,6),4.)
-	if _hover=="spell6":_text(413,681,615,"Mist Step    ·    Dash    ·    4 s",17,PAPER,MID)
-	if arena.units[0].hp <= 0.:
-		_text(465,BAR_Y-10,415,_spectator_label(),16,SILVER,MID)
-	elif player.get("stun",0.) > 0.:
-		_text(462,BAR_Y-10,419,"Stunned",16,GOLD,MID)
-	elif player.get("rooted",0.) > 0.:
-		_text(462,BAR_Y-10,419,"Rooted    ·    %s to break free"%labels[5] if arena.dash_cd <= 0. else "Rooted",16,GOLD,MID)
-	else:
-		var move:="Space to jump" if arena.dash_cd>0. else ""
-		if controller:
-			move=labels[5]+(" to jump" if arena.dash_cd>0. else " to dash")
-			move+="    ·    Up / down then "+labels[1]+" to heal" if player.school==Schools.HEALER else "    ·    Left / right to target"
-		if healer and arena.heal_target>=0:
-			var status:String=patient if patient!="" else "[%s] Heal"%labels[1]
-			move=_fit_name(arena.units[arena.heal_target].tag,124.,16)+"   ·   "+status+("   ·   Up / down" if controller else "   ·   Click again for Auto")
-		_text(462,BAR_Y-10,419,move,16,SILVER,MID)
+	if _hover=="spell6":_inscription(STRAIT_TIP,"Mist Step    ·    Dash    ·    4 s",PAPER)
+	var ink:=PAPER
+	if player.hp>0.:
+		if player.stun>0. or player.rooted>0.:ink=GOLD
+		elif healer and arena.heal_target>=0:ink=SEA if patient.is_empty() else PAPER
+	_inscription(CUE,_cue_text(player,patient,labels,controller),ink)
 
 func _ability(box: Rect2,key: String,slot: int,left: float,_tint: Color,over: bool,icon:Texture2D,period:float,unavailable:=false,primed:=false) -> void:
 	var crest:=box.grow(-3.)

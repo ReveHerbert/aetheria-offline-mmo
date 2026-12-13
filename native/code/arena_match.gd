@@ -509,8 +509,10 @@ func pad_button(key:int)->void:
 	if key==JOY_BUTTON_START:
 		_pause()
 		return
-	if elimination and units[0].hp<=0. and key in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
-		LastWatch.watch(self,1 if key==JOY_BUTTON_DPAD_RIGHT else -1)
+	if units[0].hp<=0. and key in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
+		var direction:=1 if key==JOY_BUTTON_DPAD_RIGHT else -1
+		if elimination:LastWatch.watch(self,direction)
+		elif team_count==3 and units[1].hp<=0.:_cycle(direction)
 		return
 	if not pad.fighting(game):return
 	match key:
@@ -668,7 +670,8 @@ func handle(event:InputEvent) -> bool:
 func _toggle_mend(index:int)->bool:
 	if index<0 or index>=size_mode or units[0].school!=Schools.HEALER or units[index].hp<=0.:return false
 	heal_target=-1 if heal_target==index else index
-	_say("Automatic healing" if heal_target<0 else "Heal %s    ·    %s"%[units[index].tag,game.harbor_pad.bindings()[1] if game.harbor_pad.using_pad else "2"])
+	# The live cue tracks reach and cooldown for the pinned ally.
+	_say("Automatic healing" if heal_target<0 else "")
 	return true
 
 func _pick_enemy(pos:Vector2,hit:String) -> int:
