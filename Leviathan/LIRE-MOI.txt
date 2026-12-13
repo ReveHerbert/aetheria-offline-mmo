@@ -1,6 +1,219 @@
-WORLD OF WIZARDRY ONLINE    /    10.0
+ORIVELDRA ONLINE    /    10.0.11
 
-Ferme les autres versions avant de lancer World-of-Wizardry-Online-10.0.exe.
+LA ROSE DES MARÉES
+
+Ferme la partie en cours et lance Oriveldra-Online-10.0.11.exe.
+Garde les fichiers ensemble. Ton profil local est conservé.
+
+LES DEUX PHARES
+
+Dans I, choisis Twin Lights. Trois voies et cinq ponts relient le phare
+de jade à celui d’ambre. Détruis les deux tours d’une même voie, de la
+rivière vers la côte ennemie, puis abats le phare adverse. Les deux
+autres capitaines de ton camp et tes trois rivaux sont des IA locales.
+
+V ouvre la vue d’ensemble. Sur la manette, utilise le bas de la croix.
+Clique sur une étoile de nacre de la carte pour rejoindre une source.
+Le premier capitaine sur place récupère jusqu’à 10 % de sa vie maximale
+et court 35 % plus vite pendant 8 secondes. La source revient après 42 s.
+Le cadran doré se remplit pendant la recharge. La grande carte indique
+le temps restant. Dans Aube.html, ouvre Delta pour tracer un itinéraire
+entre deux repères. La carte fonctionne hors ligne.
+
+En 20 contre 20, regarde près de l’horloge pour suivre les PV, la classe
+et l’état de ta cible. Last spell indique son dernier sort et le temps
+écoulé depuis son lancement.
+
+NACREWING
+
+Ouvre T et appuie sur F9 pour incarner Nacrewing. Son quatrième sort,
+Winter Reliquary, protège le membre le plus fragile du groupe pendant
+deux secondes. Le premier soin arrive dès que la glace se forme.
+En arène, le nom de la cible et le temps restant apparaissent au-dessus
+des sorts. Si tu tombes ou changes de classe, la glace se brise et ton
+allié retrouve ses actions dès que ses propres délais le permettent.
+
+En donjon et en raid, un écu doré sur la barre de vie signale un bouclier
+légendaire. Survole le portrait pour voir combien de dégâts il peut encore
+absorber. Ta cible de soin et le décompte de la glace restent visibles.
+
+En soigneur, clique sur le portrait d’un allié en arène. La ligne
+au-dessus des pouvoirs indique sa vie et le temps avant le soin suivant.
+Dans le 2v2v2, si ton duo tombe, suis les combattants encore en lice
+avec les directions gauche et droite de la manette.
+
+Dans les écuries (B), découvre le pas du Rimewood Hart. Ses sabots fendus
+prennent appui par diagonales au trot. Le cerf se débloque à 3 900 XP.
+Pour l’essayer librement, lance Free Flight.cmd en dehors d’une partie.
+
+LA DERNIÈRE VEILLE    /    10.0.9
+
+En ville, appuie sur O ou ouvre I puis PvP. Dans le salon, choisis
+5v5, 10v10 ou 20v20 sur la ligne Last Watch, en bas à gauche.
+Le plan à droite te montre les positions de départ et les couverts.
+L passe d’un format à l’autre. Entrée lance le combat. À la manette,
+appuie sur le stick gauche pour choisir et sur A ou Croix pour jouer.
+
+Chaque sorcier a une seule vie. Le premier camp qui élimine tous ses
+adversaires gagne. Après 90 secondes, le nombre de survivants départage
+les équipes, puis le total des points de vie restants. En cas d’égalité
+parfaite, la manche est nulle. Ces matchs contre des IA locales sont
+hors classement. Tu gagnes 10 XP par adversaire vaincu par ton camp,
+puis 150 pour une victoire ou 30 pour une défaite ou une égalité.
+
+À terre, utilise Tab et Maj+Tab ou les flèches gauche et droite de la
+manette pour suivre tes alliés. Une fois la manche terminée, R lance
+la revanche et K te ramène au salon. Les onglets du haut permettent
+de retrouver les matchs classés. N et G ouvrent les anciennes batailles
+avec capture de points et réapparitions.
+
+Ouvre Aube.html pour consulter les cartes du salon et les commandes.
+
+LE RELIQUAIRE    /    10.0.8
+
+En ville, ouvre ton équipement avec J. Sélectionne une pièce pour voir
+ce qui changerait en l’équipant ou en la retirant. Les chiffres tiennent
+compte du bonus de tenue. Try full set te laisse essayer l’ensemble.
+Legendaries compare le pouvoir porté à celui que tu survoles.
+
+Fais tourner le sorcier à la souris. Zoome à la molette près de la zone
+que tu veux voir. Un double clic rétablit la vue d’ensemble. À la manette,
+utilise LB/RB ou L1/R1 pour changer de pièce et le stick droit pour
+observer les détails. Appuie sur ce stick pour revenir à la vue initiale.
+X ou Carré essaie la tenue. Y ou Triangle ouvre les pouvoirs.
+
+Dans Instances (I), ouvre une fiche de sort avec 1 à 5. À la manette,
+X ou Carré avance d’un sort, Y ou Triangle revient au précédent. B ou
+Rond ferme la fiche. En combat, les mêmes icônes indiquent les touches
+pour lancer les sorts. Les conseils de boss suivent la manette utilisée.
+
+En soigneur, clique sur un allié ou son portrait. Si sa vie est pleine,
+le soin direct attend sa prochaine blessure. Clique de nouveau pour
+revenir en mode Auto. Le bouclier reste disponible avant les dégâts.
+
+Ouvre T pour choisir une classe. Dans ce menu, F9 équipe Nacrewing
+avec ta dernière livrée et 2 choisit le mage de givre. Si tu es à terre
+en arène, le changement attend ton retour au combat. En ville, ferme
+le menu avant d’appuyer sur F9 pour changer de livrée.
+
+En ville, O ouvre le salon des arènes. Sous les sorts, lis les touches
+de gauche à droite pour essayer un enchaînement. À la manette, haut et
+bas parcourent les classes, LB/RB ou L1/R1 les voies de soin. X ou Carré
+équipe ton choix. Gauche et droite changent de format, A ou Croix lance
+la partie avec la classe équipée. Y ou Triangle lance les balises à cinq,
+et le clic du stick droit lance Le Détroit à dix. Les adversaires sont
+des IA locales. En pause, ouvre School & class pour changer de voie.
+
+LES ÉCURIES DE LYSMER    /    10.0.7
+
+En ville, B ouvre les écuries. Les 37 montures ont chacune leur portrait.
+Mine regroupe tes montures. To unlock classe les autres par seuil d'XP.
+Gagner certains combats permet de les accueillir plus tôt. En vol libre,
+les 37 sont disponibles immédiatement et les choix restent temporaires.
+
+Les flèches gauche et droite changent de collection. Haut et bas déplacent
+la sélection. Page précédente et Page suivante changent de page. Tourne
+ta monture à la souris, zoome à la molette, double-clique pour revenir à
+la vue initiale. Entrée valide le choix si la monture est disponible.
+
+Manette    Croix directionnelle pour parcourir, LB/RB ou L1/R1 pour
+changer de page. Oriente le stick droit pour tourner ou zoomer et appuie
+dessus pour réinitialiser. X ou Carré change la taille. A ou Croix valide.
+
+En jeu, l'avis de résurrection expire avec la protection. Tu ne le vois
+plus en suivant un allié après une nouvelle chute.
+
+LE GRIMOIRE DES INSTANCES    /    10.0.6
+
+En ville, appuie sur I. Survole un des cinq sorts en haut du journal.
+Pour garder sa fiche ouverte sur la gauche, clique sur son icône ou
+appuie sur le chiffre correspondant de 1 à 5. Les valeurs sont celles
+du combat JcE, avec ton équipement. Aucun sort ne part dans le journal.
+
+Pour comparer les soins, épingle le sort 4 puis choisis les différentes
+voies avec F1 à F6. Chaque touche sélectionne réellement la voie.
+Clique sur Damage pour retrouver tes sorts offensifs.
+Échap referme la fiche. Un second appui ferme le journal.
+
+Manette    X ou Carré avance, Y ou Triangle recule. B ou Rond referme
+la fiche. Sur la ligne des rôles, va à droite de Healer pour parcourir
+les six voies. A ou Croix valide ton choix.
+
+LA VEILLE    /    10.0.5
+
+Si ton sorcier tombe en donjon, en raid ou dans les vagues et reste à
+terre, clique sur le portrait d'un compagnon vivant pour le suivre.
+Tab et Maj+Tab passent d'un allié à l'autre. À la manette, utilise
+gauche et droite sur la croix. Start ou Options ouvre la pause.
+
+Quand deux vagues se chevauchent, la barre du bas indique combien
+d'ennemis restent dans la première. Si le groupe la termine, tu reviens.
+Si seuls les soigneurs IA restent en vie et que les ennemis ne perdent
+plus de vie pendant 15 secondes, la marée monte. Après 5 secondes
+d'avertissement, les ennemis frappent les survivants toutes les
+5 secondes avec une force croissante. Les protections fonctionnent.
+Une blessure infligée aux ennemis ou un retour au combat interrompt
+la montée. Ce danger est réservé aux vagues.
+
+LE GLAS DES PROFONDEURS    /    10.0.4
+
+Pour un raid à quarante, ouvre I, sélectionne un raid et appuie sur B
+(Grand 40). Quand les fleurs de sel apparaissent sous deux groupes,
+tu as quatre secondes pour briser le bouclier. Frappe le boss ou soigne
+les blessés. Si le glas sonne, le suivant frappera plus fort.
+
+Pour les vagues, appuie sur Y à cinq ou Maj+Y à vingt. Regarde au sol.
+Un cercle doré annonce une élite. Si la prochaine vague arrive pendant
+la précédente, garde de quoi frapper les deux groupes.
+
+Le jeu prépare les prochaines créatures pendant l'avertissement.
+Les arcs du glas partagent désormais un seul objet graphique.
+Les dégâts, les délais et l'XP restent identiques.
+
+NACREWING    /    10.0.3
+
+En ville, appuie sur F9 puis sur 1, 2 ou 3 pour choisir une wyverne.
+Fais-la tourner à la souris. Espace montre le souffle. Entrée confirme.
+F9, 0 puis Entrée te rendent ton sorcier et son école.
+La transformation est facultative. Ton profil s'ouvre comme avant.
+
+En combat, le souffle (1) rend du mana. Envole-toi avec 2 et fais
+éclater ta comète (3) au milieu des ennemis. Le reliquaire (4) protège
+et soigne un allié en danger. L'accord (5) retourne les renforts
+contre leur chef. Retrouve Nacrewing dans les activités du menu I.
+Les parties de cartes déjà entamées gardent leurs règles.
+
+CLAIR-OBSCUR    /    10.0.2
+
+Ferme l'autre version si elle tourne. Lance Oriveldra-Online-10.0.11.exe.
+Le profil local et les réglages de la 10.0 sont repris. Pour essayer les
+montures sans enregistrer, ouvre Free Flight.cmd. Aube.html contient le guide.
+
+La nouvelle vue ARPG en trois-quarts cadre le groupe et le boss à l'entrée.
+Les directions suivent l'écran au clavier et au stick. Le clic gauche au
+sol reste disponible en ARPG. Échap > Graphics > ARPG camera > Classic
+rétablit l'angle et les directions précédents. Le choix reste en mémoire.
+La vue MMO garde son orbite et ses commandes. Dans Twin Lights, V montre
+toujours toute la carte.
+
+Un reflet chaud accompagne ton sorcier. La tranche des ailes et les plaques
+des boss accrochent une lumière verte. Les fougères et les éclats de pierre
+près des quais laissent libre le passage. Aucune connexion requise.
+
+L’ENLUMINURE    /    10.0.1
+
+Dans I, choisis Twin Lights. Clique sur un personnage puis survole
+ses six pouvoirs avant d’entrer en jeu. Utilise Haut et Bas, la molette
+ou la croix directionnelle pour les comparer. Avec Ilyr, Naia et le
+sorcier arcanique, les deux perles du premier sort annoncent le
+troisième coup renforcé. Enracine avec 2 et enchaîne avec 3 avant
+que la cible ne se libère pour doubler les dégâts de ce sort.
+
+Les 85 sorts des écoles, voies de soin et spécialisations ont maintenant
+leurs propres illustrations. Essaie les boucliers des six soigneurs.
+Tu peux aussi feuilleter leurs pouvoirs dans Aube.html, hors ligne.
+
+Ferme les autres versions avant de lancer Oriveldra-Online-10.0.11.exe.
 Garde tout le dossier ensemble. Le profil de Stillwater est conservé.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
@@ -20,8 +233,8 @@ Les groupes, équipiers et rivaux sont simulés sur ton PC.
   Card duel       Défie Eira. Constitue ton jeu de dix cartes avec D.
                   Accorde tes attaques à la marée pour gagner 2 dégâts.
                   Échap quitte la table. Le duel reprend au même tour.
-  Twin Lights     Choisis ton combattant et avance sur l’une des deux
-                  voies. Détruis une tour, puis le phare adverse.
+  Twin Lights     Détruis les deux tours d’une même voie parmi les
+                  trois, puis le phare adverse.
                   Flèches ou clic gauche pour avancer, clic droit pour
                   attaquer. V élargit la vue.
   Le Détroit      O puis G. Les deux équipes de dix se disputent trois
@@ -323,7 +536,7 @@ Appuie sur T puis 8, 9, 0, F7 ou F8. Tu peux aussi cliquer sur la classe.
 Les cinq sorts partent dès l'appui, même en mouvement. Essaie-les au
 collège avec les touches 1 à 5. En expédition, le sort 5 demande une
 charge complète. En arène, il a un délai de récupération. Grimoire.png
-présente les trois premières spécialisations.
+présente les cinq spécialisations.
 
 F7   Veilwarden    /    Feu
 Lie les âmes avec 1, 2 ou 4. Tranche les liens avec 3 pour frapper
@@ -446,6 +659,7 @@ Victoire +25   /   Défaite −15   /   Match nul 0
 Bonus +5 au meilleur cumul de dégâts et de soins effectifs de l'équipe
 victorieuse. En cas d'égalité, chaque premier reçoit le bonus.
 Les matchs rapides K, Maj+K et Maj+O comptent aussi. Une manche abandonnée
-ne rapporte ni cote ni XP. Depuis les résultats, K rouvre le classement.
+ne change pas ta cote. Tu conserves l’XP des éliminations sans la prime
+de fin de manche. Depuis les résultats, K rouvre le classement.
 
 Le guide complet des commandes en anglais se trouve dans PLAY.txt.

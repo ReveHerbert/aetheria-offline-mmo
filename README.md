@@ -1,4 +1,4 @@
-# World of Wizardry Online 10.0
+# Oriveldra Online 10.0.11
 
 This edition is a local Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
 
@@ -78,7 +78,7 @@ Open `native/project.godot` with Godot 4.7.2 and press F5. For a Windows build, 
 ./native/Build-Windows.ps1 -Godot "C:/path/to/Godot_v4.7.2-stable_win64_console.exe"
 ```
 
-Launch `Leviathan/World-of-Wizardry-Online-10.0.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
+Launch `Leviathan/Oriveldra-Online-10.0.11.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
 
 [English controls](Leviathan/PLAY.txt) · [Guide en français](Leviathan/LIRE-MOI.txt)
 
@@ -107,7 +107,7 @@ Launch `Leviathan/World-of-Wizardry-Online-10.0.exe` with the matching PCK besid
 ## Earlier releases and development notes
 
 
-World of Wizardry Online is a local Windows action RPG. You begin in Lysmer as a level 80 Wizard. The harbor is home to twelve AI travelers and their mounts. Enter an expedition and four AI Wizards join you. Ten dungeons and eight raids are open from the start. In *The Last Constellation*, the party faces Vaelora alone through three phases.
+Oriveldra Online is a local Windows action RPG. You begin in Lysmer as a level 80 Wizard. The harbor is home to twelve AI travelers and their mounts. Enter an expedition and four AI Wizards join you. Ten dungeons and eight raids are open from the start. In *The Last Constellation*, the party faces Vaelora alone through three phases.
 
 ## Winterglass preview for Windows
 

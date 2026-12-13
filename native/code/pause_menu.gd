@@ -208,7 +208,7 @@ func location_banner() -> void:
 	words.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	words.offset_left = 101.
 	words.offset_right = -20.
-	words.add_child(hud.label("Game Paused     /     World of Wizardry Online   10.0.1",16,false,SILVER))
+	words.add_child(hud.label("Game Paused     /     "+str(ProjectSettings.get_setting("application/config/name")),16,false,SILVER))
 	words.add_child(hud.label(title,32,true,IVORY))
 	words.add_child(hud.label(detail,17,false,PEWTER))
 	if not game.town and game.endless.active:

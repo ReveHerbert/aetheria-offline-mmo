@@ -1,6 +1,198 @@
-WORLD OF WIZARDRY ONLINE    /    10.0
+ORIVELDRA ONLINE    /    10.0.11
 
-Close other versions before you start World-of-Wizardry-Online-10.0.exe. Keep all the
+THE TIDE COMPASS
+
+Close your current game and run Oriveldra-Online-10.0.11.exe.
+Keep all the files together. Your local profile carries over.
+
+THE TWIN LIGHTS
+
+Open I and choose Twin Lights. Three lanes and five bridges connect the
+jade and amber lighthouses. Break both towers in one lane, starting near
+the river, then destroy the amber lighthouse. Two local AI captains fight
+beside you against three AI rivals.
+
+Press V or D-pad down to survey the delta. Click a pearl star on the
+map to travel to a tidewell. The first captain there recovers up to 10%
+of maximum health and moves 35% faster for 8 seconds. Wells recharge in
+42 seconds. A gold dial fills while the well recharges. The large map counts down
+the seconds. Open Aube.html and select Delta to plan a route between
+any two landmarks. The chart works offline.
+
+In a 20v20 battle, look beside the clock for your target’s health,
+class and status. Last spell tracks how long ago they cast it.
+
+NACREWING
+
+Open T and press F9 to play as Nacrewing. Winter Reliquary (4) shelters
+the weakest member of your party for two seconds. Its first heal lands
+as the ice forms. In the arena, look above your spells for the name and
+remaining duration. If you fall or change class, the ice breaks. Your
+ally can act as soon as their own recovery and stuns allow.
+
+In dungeons and raids, a gold shield on a health bar marks a legendary
+barrier. Hover over the portrait to see how much damage it can still
+absorb. Your healing target or ice timer stays in view.
+
+As a healer, click an ally’s portrait in the arena. The line above your
+spells shows their health and when your next heal is ready. In 2v2v2,
+once your duo falls, use left and right on the D-pad to follow survivors.
+
+Open the stables with B. Watch the Rimewood Hart trot on alternating
+pairs of split hooves. It unlocks at 3,900 XP. To try it early, close
+the game and open Free Flight.cmd.
+
+THE LAST WATCH    /    10.0.9
+
+Press O in town or open I, then PvP. Choose 5v5, 10v10 or 20v20 in the
+Last Watch row at the bottom left of the lobby. The chart on the right
+shows starting positions and cover. Press L to cycle through formats and
+Enter to start. On a controller, click the left stick to cycle and press
+A or Cross to start.
+
+Each wizard has one life. Eliminate the opposing team to win. After 90
+seconds, the team with more survivors wins. Total remaining health breaks
+a tie. An exact tie is a draw. These offline AI matches are unranked.
+Earn 10 XP for each enemy defeated by your team, then 150 XP for a win
+or 30 XP for a loss or draw.
+
+After falling, press Tab or Shift+Tab or use left and right on the D-pad
+to follow an ally. At the end, press R for a rematch or K for the lobby.
+Use the top tabs to return to rated matches. N and G still open the
+capture battlegrounds with respawns.
+
+THE RELIQUARY    /    10.0.8
+
+Press J in town. Select a piece to compare your stats before and after
+equipping or removing it, including set bonuses. Try full set previews
+the complete outfit. Open Legendaries to compare powers.
+
+Drag to turn your wizard. Scroll over a detail to zoom in and double-click
+to reset. On a controller, use LB/RB or L1/R1 to switch slots. Move the
+right stick to inspect, then click it to reset the view. Press X or Square
+to try the full set and Y or Triangle to view Legendary powers.
+
+In Instances (I), press 1 through 5 to inspect a spell. On a controller,
+X or Square browses forward and Y or Triangle browses back. B or Circle
+closes the page. The icons show the buttons used to cast during combat.
+Boss hints follow your active controls too.
+
+As a healer, click an ally or a portrait to pin your direct heal. At full
+health, they stay selected for their next wound. Click again to return
+to Auto. You can still cast a ward before the first hit.
+
+Open T to choose a class. In this menu F9 equips Nacrewing in your last
+livery and 2 picks the Frost wizard. If you fall in an arena, the change
+takes effect when you return to battle. To choose another livery, close
+the menu in town and press F9.
+
+Press O in town to open the arena lobby. Try the suggested key sequence
+below your spells. On a controller, use up and down to preview classes,
+LB/RB or L1/R1 to preview healer paths, and X or Square to equip one.
+Left and right change the format. A or Cross starts with your equipped
+class. Y or Triangle starts Beacons 5v5. Click the right stick for The
+Strait 10v10. Rivals are local AI. Pick School & class while paused to
+change your loadout.
+
+THE STABLES OF LYSMER    /    10.0.7
+
+Press B in town. Each of the 37 mounts has a portrait. Mine shows your
+collection. To unlock lists remaining mounts in seasonal XP order.
+Some can join earlier through a victory. Free Flight gives you access
+to all 37 for the session.
+
+Use left and right to change collections and up and down to browse.
+Page Up and Page Down turn the page. Drag to turn, scroll to zoom and
+double-click to reset the view. Enter confirms an available mount.
+
+Controller    Browse with the D-pad and turn pages with LB/RB or L1/R1.
+Move the right stick to rotate and zoom. Press it to reset the view.
+X or Square changes size. A or Cross confirms the selection.
+
+The revival notice expires with your protection. It no longer lingers
+when you follow an ally after falling again.
+
+THE EXPEDITION SPELLBOOK    /    10.0.6
+
+In town, press I and hover over the five spells at the top. Click an
+icon or press 1 through 5 to pin its card on the left. The figures
+use your PvE loadout. Inspecting a spell never casts it.
+
+To compare healing spells, pin slot 4 and choose a path with F1 through
+F6. Each key equips that path. Select Damage to restore your attack
+spells. Esc closes the card, then the journal.
+
+On a controller, X or Square moves forward, Y or Triangle moves back,
+and B or Circle closes the card. From Healer, move right to browse all
+six paths. Press A or Cross to equip your choice.
+
+THE VIGIL    /    10.0.5
+
+When your wizard falls and stays down in PvE, click a living portrait
+to follow that ally. Press Tab or Shift+Tab to cycle through survivors.
+On a controller, use D-pad left and right. Start or Options pauses.
+
+During overlapping waves, the bottom bar shows how many enemies of
+the earlier wave are still standing. Your wizard returns when that
+wave falls. If only AI healers survive and enemy health holds steady
+for 15 seconds, the tide rises. A five-second warning comes before the
+first strike. Every five seconds the attackers hit harder. Shields
+and revives still work. Damaging enemies or returning to the fight
+ends the buildup. Only Endless Tide has this hazard.
+
+THE DROWNED TOLL    /    10.0.4
+
+Press I, select a raid and press B for Grand 40. When salt lilies bloom
+at the feet of two groups, you have four seconds to break the shield.
+Hit the boss or heal wounds. Each missed toll strengthens the next.
+
+Press Y for five-player waves or Shift+Y for twenty. A gold circle marks
+an incoming elite. Keep an area spell ready if the two fronts overlap.
+
+The game prepares incoming creatures during the existing warning.
+The toll's arcs now share a single render object. Combat timing, damage
+and XP stay the same.
+
+NACREWING    /    10.0.3
+
+In town press F9, then 1, 2 or 3. Drag to turn the wyvern. Space previews
+the breath. Enter confirms. F9, 0 and Enter restore your wizard and school.
+The form is optional. Your local wizard remains the default.
+
+Breathe frost (1) to recover mana. Take flight (2) and burst your comet
+(3) in a crowd. Shield and heal a wounded ally (4), or turn reinforcements
+against their leader (5). Press I to find Nacrewing at both tables and in
+The Twin Lights. Suspended duels keep the rules they started with.
+
+CHIAROSCURO    /    10.0.2
+
+Close the other version before starting Oriveldra-Online-10.0.11.exe.
+The game reads your existing local profile. Use Free Flight.cmd to try
+mounts without saving. The illustrated French guide opens in Aube.html.
+
+The three-quarter ARPG view frames the party and the boss on entry.
+Keys and stick follow the screen. Left-click on the ground still moves
+you in ARPG. Esc > Graphics > ARPG camera > Classic restores the previous
+angle and directions. The choice is saved. MMO retains its orbit controls.
+In Twin Lights press V to see the entire battlefield.
+
+Follow the warm lamplight on your robes. A sea-green rim catches the edges
+of wings and plates on bosses. The salt ferns and loose slate by the piers
+leave the paths open. You can play every mode offline against local AI.
+
+ILLUMINATIONS    /    10.0.1
+
+Open Twin Lights from I. Choose a fighter and hover the six abilities.
+Use Up and Down, the mouse wheel or the D-pad to compare them.
+For Ilyr, Naia and the Arcane wizard, two pearls on the first skill
+announce a stronger third hit. Root with 2, then use 3 before it wears
+off to deal double damage to rooted targets.
+
+The 85 school, healing and specialization spells have new paintings.
+See the six healer shields in combat. Aube.html includes a local
+spell catalogue.
+
+Close other versions before you start Oriveldra-Online-10.0.11.exe. Keep all the
 files in this folder together. This edition continues your Moonwake save.
 Running an older version on that profile can overwrite newer settings.
 
@@ -17,8 +209,8 @@ Press I in town. PvP opens the arena lobby. These modes run against AI.
                  rounds out of three. Esc suspends play for this session.
   Card duel      Challenge Eira. Use D to build a ten-card deck. Match
                  the tide for 2 more damage. Esc saves your place.
-  Twin Lights    Lead a three-person crew down either lane. Break a tower
-                 and destroy the rival lighthouse. Move with arrows or
+  Twin Lights    Break both towers on any one of the three lanes, then
+                 destroy the rival lighthouse. Move with arrows or
                  left click, attack with right click. V for a wide view.
   The Strait     O then G. Hold three beacons with nine AI allies against
                  ten rivals. First to 95 wins. Arena ratings do not change.
@@ -284,7 +476,7 @@ Press T, then 8, 9, 0, F7 or F8. The arena lobby offers the same choices.
 The first seven keys in that menu return you to the original schools.
 All five spells of each class cast instantly, even on the move.
 Try 1 through 5 at college. In expeditions, 5 requires full charge.
-In the arena it has a cooldown. Grimoire.png shows the first three classes.
+In the arena it has a cooldown. Grimoire.png shows all five classes.
 
 F7   Veilwarden  /  Fire
 Bind souls with 1, 2 or 4. Strike the group with 3 to sever the bonds
@@ -488,6 +680,6 @@ a dungeon or raid in ARPG. In MMO use Shift+Q and Shift+E. Follow the
 shortcut labels on your keyboard layout. C opens the wizard atelier.
 F11 switches window mode.
 
-Free Flight.cmd starts a temporary session on Vesperhart. All 30
+Free Flight.cmd starts a temporary session on Vesperhart. All 37
 mounts are available. F7 cycles mounts, F8 changes the livery.
 No profile is loaded or saved in Free Flight. Use the .exe to keep XP.

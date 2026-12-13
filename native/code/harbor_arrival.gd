@@ -179,12 +179,11 @@ func _draw() -> void:
 		Enamel.gem(self,at+Vector2(107.*side,0),4.,Enamel.LIGHT)
 		for hand:float in [-1.,1.]:
 			Enamel.volute(self,at+Vector2(63.*side,1.*hand),Vector2(side,0),Vector2(0,hand),39.)
-	_ink(title_font,Vector2(12.,256.),"World of",41,PAPER,540.,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(title_font,Vector2(12.,340.),"Wizardry",83,PAPER,540.,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(title_font,Vector2(12.,387.),"O N L I N E",32,Color("#d8eaff"),540.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(title_font,Vector2(12.,314.),"Oriveldra",77,PAPER,540.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(title_font,Vector2(12.,368.),"O N L I N E",32,Color("#d8eaff"),540.,HORIZONTAL_ALIGNMENT_CENTER)
 	for sign_x:float in [-1.,1.]:
-		draw_line(Vector2(282.+sign_x*106.,376.),Vector2(282.+sign_x*202.,376.),BRONZE,1.,true)
-		Enamel.gem(self,Vector2(282.+sign_x*105.,376.),3.5,PAPER)
+		draw_line(Vector2(282.+sign_x*106.,357.),Vector2(282.+sign_x*202.,357.),BRONZE,1.,true)
+		Enamel.gem(self,Vector2(282.+sign_x*105.,357.),3.5,PAPER)
 	draw_texture_rect(shade,Rect2(0.,512.,1440.,298.),false)
 	var y:=678.
 	var start:=111.
