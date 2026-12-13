@@ -198,11 +198,9 @@ func _shelter(g,a,index:int,recipient:Node3D,jaw:Vector3)->void:
 		var radial:=Vector3(sin(theta),0.,cos(theta))
 		var splinter:Node3D=g.magic.shard(shell,radial*.59,1.4+.46*cos(theta*2.),.138,ICE if i%2 else PEARL,.23)
 		splinter.rotation.y=theta-PI*.5
+	# Both party and arena decisions consult this shell. Independent casts,
+	# recovery and hostile stuns keep their own clocks if it breaks early.
 	_ward={"actor":actor,"node":recipient,"self_pve":not a and index==-1,"index":index,"visual":shell,"age":0.,"next":.5}
-	# In the arena the shell itself holds allies. Hostile stun timers keep running.
-	if not a and index>=0:
-		actor.cast=maxf(actor.cast,2.)
-		actor.wait=maxf(actor.wait,2.)
 	Frost.cast(g,1,4,jaw-U*1.41,recipient.global_position,true,false)
 	_mend(g,a)
 

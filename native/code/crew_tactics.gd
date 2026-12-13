@@ -234,6 +234,7 @@ func plan_rescue(g)->void:
 		var at:Vector3=g.mending.recipient(g,id).position
 		for a in g.companions:
 			if a.hp<a.max_hp*.28 or a.cast>0. or a.node.position.distance_squared_to(at)>100.:continue
+			if g.nacre_spells.protected_ally(a):continue
 			var cost:float=a.node.position.distance_to(at)+(4. if a.slot==0 else .0)
 			if id==-1 or id in g.Schools.MENDERS:cost-=3.
 			if cost<best:

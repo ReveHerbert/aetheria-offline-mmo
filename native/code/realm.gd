@@ -2544,6 +2544,10 @@ func fight(dt):
 			mending.advance(self,a,evading,dt)
 			if mending.target_slot != MenderCurrent.NONE:continue
 		if crew.rescue(self,a,dt,evading):continue
+		# Let active channels finish and preserve emergency movement.
+		if not evading and nacre_spells.protected_ally(a):
+			if a.cast<=0.:Stride.track(a.figure,Vector3.ZERO,dt)
+			continue
 		if a.cast<=0 or evading:move_actor(a,goal,3.88 if evading else 3.2,dt)
 		if not evading and a.wait<=0:
 			# Walking into range can change which enemy this cast should hit.
