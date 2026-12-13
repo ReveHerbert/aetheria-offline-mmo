@@ -119,6 +119,11 @@ func setup(hud, initial_high_tide := false) -> void:
 		cards.tooltip_text="Arcana of the Tides   ·   Build a deck of ten cards and challenge Eira. Esc to suspend."
 		top.add_child(cards)
 		_arena_buttons.append(cards)
+		var lights:=Button.new()
+		_button(lights,"TwinLights","Twin Lights",_open_lights.bind(lights))
+		lights.tooltip_text="3 vs 3 with AI   ·   Push either lane, break a tower and sink the enemy lighthouse."
+		top.add_child(lights)
+		_arena_buttons.append(lights)
 	_button(_close,"CloseJournal","Close   Esc",_close_journal)
 	top.add_child(_close)
 	_rule(self)
@@ -727,6 +732,11 @@ func _open_castaways(button:Button)->void:
 		table.season_xp=_game.season.xp,CONNECT_ONE_SHOT)
 	table.closed.connect(_table_focus.bind(button))
 	_game.add_child(table)
+
+func _open_lights(button:Button)->void:
+	if not _can_play():return
+	var table=preload("res://code/twin_lights.gd").open(_game)
+	if table:table.closed.connect(_table_focus.bind(button))
 
 func _open_cards(button:Button)->void:
 	if not _can_play():return

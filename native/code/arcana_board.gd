@@ -262,7 +262,9 @@ func _header() -> void:
 	var heading:String={"play":"Arcana of the Tides","rules":"How to duel","log":"Round ledger","deck":"Build a deck","confirm":"Build a deck"}[table.page]
 	_title(heading,135+_font(heading,31,DISPLAY)*.5,73,31,PEARL)
 	_rule(75,107,1285)
-	if table.season_xp>=0:_label("%d seasonal XP"%table.season_xp,657,75,18,LIGHT)
+	if table.season_xp>=0:
+		var xp_center:=990. if table.page in ["deck","confirm"] else 657.
+		_label("%d seasonal XP"%table.season_xp,xp_center,75,18,LIGHT,270.)
 	if table.page=="play":
 		_button("deck","Deck   "+("X" if table.pad else "D"))
 		_button("log","Ledger   "+("RB" if table.pad else "L"))
@@ -347,7 +349,7 @@ func _play() -> void:
 	_label(help,717,754,17,ASH,1260.)
 
 func _deck() -> void:
-	_label("Choose ten different cards. Values here exclude bonuses.",784,74,20,ASH,642.)
+	_label("Choose ten different cards. Base values shown.",604,74,20,ASH,442.)
 	for id in 16:
 		var r:Rect2=table.targets["tile%d"%id]
 		var card:Dictionary=D.CARDS[id]
