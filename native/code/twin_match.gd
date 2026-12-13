@@ -77,6 +77,9 @@ class Unit:
 		return (3.5 if captain else 1.65)*(1.48 if large else 1.)
 
 var units:Array[Unit]=[]
+# These short lists retain spawn order for tied targets. Captains remain
+# on their side while down. Only spent wave units leave the roster.
+var _side:Array[Array]=[[],[]]
 var index:Dictionary={}
 var cores:Array[Unit]=[]
 var towers:Array[Unit]=[]
@@ -190,6 +193,7 @@ func _spawn(team:int,kind:String,lane:int,p:Vector2,hp:float,damage:float,speed:
 	u.wave=wave
 	u.think=(u.id%4)*STEP
 	units.append(u)
+	_side[team].append(u)
 	index[u.id]=u
 	return u
 
@@ -244,8 +248,8 @@ func _tidewell(u:Unit)->void:
 
 func defended(u:Unit)->bool:
 	if u.kind!="tower":return false
-	for a in units:
-		if a.team==u.team and not a.structure and a.hp>0. and a.p.distance_squared_to(u.p)<23.04:return true
+	for a:Unit in _side[u.team]:
+		if not a.structure and a.hp>0. and a.p.distance_squared_to(u.p)<23.04:return true
 	return false
 
 func in_range(a:Unit,b:Unit,bonus:=0.)->bool:
@@ -254,10 +258,13 @@ func in_range(a:Unit,b:Unit,bonus:=0.)->bool:
 func _nearest(a:Unit,reach:float,skip:=-1)->Unit:
 	var best:Unit=null
 	var cost:=INF
-	for b in units:
-		if b.team==a.team or b.hp<=0. or b.id==skip:continue
-		var d:=a.p.distance_squared_to(b.p)
-		if d>pow(reach+(1.15 if b.structure else 0.),2.):continue
+	var near_sq:=reach*reach
+	var fort_sq:=(reach+1.15)*(reach+1.15)
+	var origin:=a.p
+	for b:Unit in _side[1-a.team]:
+		if b.hp<=0. or b.id==skip:continue
+		var d:=origin.distance_squared_to(b.p)
+		if d>(fort_sq if b.structure else near_sq):continue
 		if b.structure and locked(b):continue
 		if b.kind=="core" and not a.structure and not a.captain and a.wave>=13 and in_range(a,b):return b
 		if a.structure and b.captain:d+=80.
@@ -270,8 +277,8 @@ func _nearest(a:Unit,reach:float,skip:=-1)->Unit:
 func _heal_one(a:Unit,hp:float)->void:
 	var patient:Unit=null
 	var hurt:=0.
-	for b in units:
-		if b.team!=a.team or b.hp<=0. or b.structure or b.p.distance_squared_to(a.p)>49.:continue
+	for b:Unit in _side[a.team]:
+		if b.hp<=0. or b.structure or b.p.distance_squared_to(a.p)>49.:continue
 		if b.cap-b.hp>hurt:
 			patient=b
 			hurt=b.cap-b.hp
@@ -637,4 +644,5 @@ func advance()->void:
 		if result!="":break
 	for u in remove:
 		index.erase(u.id)
+		_side[u.team].erase(u)
 		units.erase(u)
