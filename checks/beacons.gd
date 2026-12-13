@@ -58,6 +58,8 @@ func _start():
 		expect(a.state=="result" and a.crown.flips>0 and a.crown.points.max()>0,"resolved")
 		expect(a.crown.returns>0,"respawn")
 		xp+=150 if a.winner==0 else 30
+		for fighter in a.units:
+			if fighter.team==0:xp+=fighter.kills*g.season.KILL_XP
 		a._resolve(2.)
 		expect(g.season.xp==xp and g.profile.arena_ladder==ratings,"reward")
 	key(KEY_K)

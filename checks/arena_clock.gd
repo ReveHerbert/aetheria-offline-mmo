@@ -58,7 +58,10 @@ func begin():
 			expect(a.state=="result","timeout")
 			times.append(snappedf(a.ROUND-a.time_left,.1))
 			a._resolve(0.)
-			expect(g.season.xp-xp==(150 if a.winner==0 else 30),"xp")
+			var reward:=150 if a.winner==0 else 30
+			for fighter in a.units:
+				if fighter.team==0:reward+=fighter.kills*g.season.KILL_XP
+			expect(g.season.xp-xp==reward,"xp")
 			for key_id in rating:
 				if key_id!=str(mode):expect(g.profile.arena_ladder[key_id]==rating[key_id],"distinct")
 				else:

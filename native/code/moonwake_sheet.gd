@@ -423,7 +423,7 @@ func _build_guide()->void:
 	itinerary.append(_label("Difficulty","Standard   /   High Tide",704,78,251,24,16,GREY,false,HORIZONTAL_ALIGNMENT_RIGHT))
 	_row(104,"Dungeon","%d   /   %d XP"%[s.expedition_xp(0,false),s.expedition_xp(0,true)])
 	_row(130,"Raid","%d   /   %d XP"%[s.expedition_xp(10,false),s.expedition_xp(10,true)])
-	_row(156,"Arena   ·   2v2, 3v3, 5v5, 2v2v2","%d XP"%s.VICTORY_XP)
+	_row(156,"Arena, 10v10 or table victory","%d XP"%s.VICTORY_XP)
 	itinerary.append(_label("Defeat","Defeat or draw   +%d XP    ·    Leave early to keep only kill XP."%s.FINISH_XP,470,184,488,24,15,GREY))
 	itinerary.append(_label("Discoveries","FIRST DISCOVERIES",470,216,253,26,16,SEA))
 	itinerary.append(_label("Completed","Found",736,216,80,26,15,GREY,false,HORIZONTAL_ALIGNMENT_RIGHT))

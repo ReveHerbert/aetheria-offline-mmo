@@ -2,7 +2,8 @@ extends RefCounted
 
 # A separate non-rated battle on the Oathstones. Ownership persists after
 # leaving the circle. Equally matched forces contest and stop its income.
-const POSTS:=[Vector3(0,0,-6.84),Vector3.ZERO,Vector3(0,0,6.84)]
+const ABBEY_POSTS:=[Vector3(0,0,-6.84),Vector3.ZERO,Vector3(0,0,6.84)]
+var POSTS:Array=ABBEY_POSTS
 const RADIUS:=3.24
 const STRETCH:=1.69
 const PILLARS:=[Vector3(-4.42,0,-2.14),Vector3(4.42,0,2.14)]
@@ -121,6 +122,7 @@ func advance(a,dt:float)->bool:
 	return points.max()>=LIMIT or a.time_left<=0.
 
 func steer(a,i:int,usual:Vector3)->Vector3:
+	if a.size_mode==10:return preload("res://code/strait_routes.gd").steer(a,i,usual)
 	var unit:Dictionary=a.units[i]
 	var side:int=unit.team
 	var role:=i%5

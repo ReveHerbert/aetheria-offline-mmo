@@ -61,7 +61,10 @@ func begin():
 		print("TRIAD ",m," ",g.world.mmo," winner=",a.winner," t=",90.-a.time_left," xp=",g.season.xp-xp)
 		a._resolve(0.)
 		a.tick(.1)
-		expect(g.season.xp-xp==(150 if a.winner==0 else 30),"xp")
+		var reward:=150 if a.winner==0 else 30
+		for fighter in a.units:
+			if fighter.team==0:reward+=fighter.kills*g.season.KILL_XP
+		expect(g.season.xp-xp==reward,"xp")
 		for r in g.profile.arena_ladder["222"]:expect(r.wins+r.losses+r.draws==j+1,"ladder")
 		a.start()
 		expect(a.state=="battle" and a.map_id==m and a.spectator==0,"rematch")

@@ -23,6 +23,10 @@ const BAR_Y := 726.
 const SPELL_BAR := Rect2(543,BAR_Y-5.,354,66)
 const PLATE := Vector2(99,28)
 const ROW := Vector2(211,43)
+const ROW_STEP := 46.
+const STRAIT_SCORE := Rect2(490,0,460,116)
+const STRAIT_TIP := Rect2(400,655,640,40)
+const STRAIT_NOTICE := Rect2(392,615,656,39)
 const SIDES := ["Allies","Rivals"]
 const TEAM_COLORS := [SEA,Color("#ffc077"),Color("#cba4ff")]
 const FORMATS := [2,3,5,222]
@@ -83,8 +87,9 @@ func _layout() -> void:
 					_boxes["path%d" % i] = Rect2(1022+184*(i%2),557+50*floori(i/2.),179,45)
 				for i in FORMATS.size():
 					_boxes["mode%d"%FORMATS[i]] = Rect2(259+i*103,72,98,42)
-				_boxes.start = Rect2(474,660,193,44)
-				_boxes.beacons = Rect2(284,660,181,44)
+				_boxes.start = Rect2(284,660,383,44)
+				_boxes.beacons = Rect2(61,714,269,44)
+				_boxes.strait = Rect2(339,714,328,44)
 		"paused":
 			_boxes.resume = Rect2(547,353,346,45)
 			_boxes.lobby = Rect2(547,406,346,45)
@@ -114,6 +119,11 @@ func _at(point: Vector2) -> String:
 				return "hud"
 			return key
 	if _page=="battle" and SPELL_BAR.has_point(point):return "hud"
+	if _page=="battle" and arena.size_mode==10:
+		if _strait_score_box().has_point(point):return "hud"
+		for side in 2:
+			if _strait_roster_box(side).has_point(point):return "hud"
+		if arena.notice!="" and STRAIT_NOTICE.has_point(point):return "hud"
 	if _page=="battle" and arena.crown.active and Rect2(498,0,444,110).has_point(point):return "hud"
 	for index in _plates:
 		if _plates[index].has_point(point): return "unit%d" % index
@@ -129,12 +139,21 @@ func _at(point: Vector2) -> String:
 func _team_origin(side:int)->Vector2:
 	return Vector2(32. if side==0 else 1197.,52.+(MOON_OFFSET if side==2 else 0.))
 
+func _strait_roster_box(side:int) -> Rect2:
+	# Include the frame, the team header and the gaps between all ten portraits.
+	return Rect2(_team_origin(side)-Vector2(8,40),Vector2(ROW.x+16,44+arena.size_mode*ROW_STEP))
+
+func _strait_score_box() -> Rect2:
+	if not arena.units.is_empty() and arena.units[0].hp<=0.:
+		return STRAIT_SCORE.grow_side(SIDE_BOTTOM,24.)
+	return STRAIT_SCORE
+
 func _team_color(side:int)->Color:
-	if arena.team_count==3:return TEAM_COLORS[side]
+	if arena.team_count==3 or arena.size_mode==10:return TEAM_COLORS[side]
 	return SEA if side==0 else ICE
 
 func _team_name(side:int)->String:
-	return arena.TEAM_NAMES[side] if arena.team_count==3 else SIDES[side]
+	return arena.TEAM_NAMES[side] if arena.team_count==3 or arena.size_mode==10 else SIDES[side]
 
 func _position_units() -> void:
 	var camera: Camera3D = arena.game.world.camera
@@ -145,16 +164,21 @@ func _position_units() -> void:
 	if arena.size_mode==5:
 		occupied[2].size.y=286.
 		occupied[3].size.y=286.
+	if arena.size_mode==10:
+		occupied[1]=_strait_score_box()
+		occupied[2]=_strait_roster_box(0)
+		occupied[3]=_strait_roster_box(1)
+		occupied.append(STRAIT_TIP)
 	if arena.team_count==3:
 		occupied[1]=TRIO_CLOCK
 		occupied[2]=Rect2(24,0,226,148)
 		occupied[3]=Rect2(1190,0,226,148+MOON_OFFSET)
-	if arena.notice!="":occupied.append(Rect2(538,614,364,42))
+	if arena.notice!="":occupied.append(STRAIT_NOTICE if arena.size_mode==10 else Rect2(538,614,364,42))
 	var faces: Dictionary = {}
 	for index in arena.units.size():
 		var unit: Dictionary = arena.units[index]
 		var side: int = unit.team
-		_boxes["unit%d" % index] = Rect2(_team_origin(side)+Vector2(0,rows[side]*46),ROW)
+		_boxes["unit%d" % index] = Rect2(_team_origin(side)+Vector2(0,rows[side]*ROW_STEP),ROW)
 		rows[side] += 1
 		if unit.hp <= 0. or not is_instance_valid(unit.node) or not is_instance_valid(camera): continue
 		var point: Vector3 = unit.node.global_position + Vector3.UP*1.94
@@ -177,12 +201,15 @@ func _position_units() -> void:
 	if faces.has(arena.target):
 		order.erase(arena.target)
 		order.push_front(arena.target)
+	if arena.size_mode==10 and faces.has(arena.heal_target):
+		order.erase(arena.heal_target)
+		order.push_front(arena.heal_target)
 	for index in order:
 		var near:Vector2=faces[index]
 		var plate:=_fit_plate(near,occupied)
 		if plate.has_area():
 			_plates[index]=plate
-			occupied.append(plate.grow(4.))
+			occupied.append(plate.grow(7. if arena.size_mode==10 else 4.))
 
 func _fit_plate(near:Vector2,occupied:Array[Rect2]) -> Rect2:
 	var upper:=_canvas.position+Vector2(6,9)
@@ -344,14 +371,16 @@ func _school_list() -> void:
 	if lobby:_leaderboard(chosen,shown,path)
 	else:_healing_paths(chosen,shown,path)
 	if lobby:
-		_action("start","Enter","Start match",true)
-		_action("beacons",arena.game.key_label(KEY_N),"Beacons")
-		if _hover=="beacons":_text(62,742,610,"5v5   ·   Stand in the circles to score. Respawn in 6 s. Unranked.",16,GOLD)
+		_action("start","Enter","Start match    ·    "+arena.format_label(),true)
 		_action("close","Esc","Return to College")
+		_action("beacons",arena.game.key_label(KEY_N),"Beacons 5v5")
+		_action("strait",arena.game.key_label(KEY_G)+" / R3","The Strait 10v10")
+		if arena.notice.is_empty():
+			_text(62,784,605,"Local AI   ·   Unranked   ·   Hold circles to reach 95 points   ·   Respawn in 6 s",16,GOLD if _hover in ["beacons","strait"] else SILVER,MID)
 	else:
 		_action("close","Esc","Cancel")
 	if not arena.notice.is_empty():
-		_text(62,746,606,arena.notice,17,SEA)
+		_text(62,784 if lobby else 746,606,arena.notice,17,SEA)
 
 func _path_name(index:int) -> String:
 	return "Classic" if index==0 else arena.game.schools.title(Schools.HEALER,index)
@@ -495,8 +524,9 @@ func _mark(center: Vector2,team: int,tint: Color) -> void:
 func _match_hud() -> void:
 	var remaining := maxi(0,ceili(arena.time_left))
 	var trio:bool=arena.team_count==3
+	var strait:bool=arena.size_mode==10
 	_fade(TRIO_CLOCK if trio else Rect2(581,0,278,86),Color("#06111ac7"),Color("#05111b00"),true)
-	_text(589,20,262,"Crown of Beacons" if arena.crown.active else arena.map_name(),17,SILVER,MID,true)
+	_text(589,20,262,"Crown of Beacons" if arena.crown.active and not strait else arena.map_name(),17,SILVER,MID,true)
 	_text(590,47,75,arena.format_label() if trio else "%d v %d" % [arena.size_mode,arena.size_mode],16,SILVER,RIGHT)
 	_text(672,50,96,"%d:%02d" % [floori(remaining/60.),remaining%60],27,GOLD if remaining <= 15 else PAPER,MID,true)
 	_text(775,47,86,"Start   Pause" if arena.game.get("harbor_pad") and arena.game.harbor_pad.using_pad else "Esc   Pause",15,SILVER)
@@ -529,10 +559,11 @@ func _match_hud() -> void:
 	for team in arena.team_count:
 		var tint:=_team_color(team)
 		var pos:=_team_origin(team)
-		if trio:_fade(Rect2(pos-Vector2(0,36),Vector2(ROW.x,29)),Color(INK,.81),Color(INK,.22))
+		if trio or strait:_fade(Rect2(pos-Vector2(0,36),Vector2(ROW.x,29)),Color(INK,.81),Color(INK,.22))
 		_mark(pos+Vector2(10,-23),team,tint)
-		_text(pos.x+28,pos.y-16,178,_team_name(team),17,tint if trio else PAPER,LEFT,true)
+		_text(pos.x+28,pos.y-16,178,_team_name(team),17,tint if trio or strait else PAPER,LEFT,true)
 		if trio and team==0:_text(pos.x+104,pos.y-16,100,"Your team",14,SILVER,RIGHT)
+		if strait:_text(pos.x+104,pos.y-16,100,"You + 9 AI" if team==0 else "10 AI",15,SILVER,RIGHT)
 		_line(pos.x,pos.y-7,ROW.x,Color(tint,.41))
 	for index in arena.units.size():
 		var unit: Dictionary = arena.units[index]
@@ -551,9 +582,15 @@ func _match_hud() -> void:
 		_text(p.x+207.-span,p.y+16,span,_unit_school(unit),13,Schools.COLORS[unit.school] if live else MUTED,RIGHT)
 		Vesper.rail(self,Rect2(p+Vector2(34,21),Vector2(173,16)),unit.hp/maxf(unit.max_hp,1.),hue)
 		if unit.shield>0.:_line(p.x+41,p.y+19,165.,GOLD)
-		_text(p.x+41,p.y+34,164,str(ceili(unit.hp)) if live else "Out",15,tone,MID)
+		var status:String=str(ceili(unit.hp)) if live else "Out"
+		if strait:
+			if not live:status="Return in %d s"%ceili(unit.revive)
+			_text(p.x+46,p.y+34,31,"You" if index==0 else "AI",13,GOLD if index==0 else SILVER)
+			_text(p.x+80,p.y+34,118,status,15,tone,MID)
+		else:
+			_text(p.x+41,p.y+34,164,status,15,tone,MID)
 		var look:int=arena.game.profile.look if index==0 else index%arena.game.LOOKS.size()
-		Vesper.cameo(self,p+Vector2(19,21),49.,look,live,selected or over)
+		Vesper.cameo(self,p+Vector2(21 if strait else 19,21),42. if strait else 49.,look,live,selected or over)
 		if selected:
 			_line(p.x+40,p.y+39,168.,SEA if arena.heal_target==index else GOLD)
 			_mark(p+Vector2(210,29),unit.team,GOLD)
@@ -679,9 +716,12 @@ func _pause() -> void:
 	_action("close","","Return to College")
 
 func _result() -> void:
-	_sheet(Rect2(312,94,816,624))
 	var trio:bool=arena.team_count==3
 	var outcome := "Victory" if arena.winner == 0 else "Defeat" if arena.winner > 0 else "Draw"
+	if arena.size_mode==10:
+		_strait_result(outcome)
+		return
+	_sheet(Rect2(312,94,816,624))
 	_text(350,158,740,outcome,39,PAPER,MID,true)
 	if trio:
 		var winner:=_team_name(arena.winner)+" wins" if arena.winner>=0 else "No winner"
@@ -721,6 +761,51 @@ func _result() -> void:
 		var r:Dictionary=arena.receipt
 		_text(345,584,750,"Rating   %d  (%+d)      ·      Rank   #%d%s"%[r.rating,r.delta,r.rank,"      ·      MVP  +5 included" if r.lead else ""],17,SEA,MID)
 	_text(345,610,750,reward,16,GOLD if arena.winner==0 else SILVER,MID)
+	_result_actions()
+
+func _strait_result(outcome:String) -> void:
+	# Each side gets a full-height table so the player can compare both teams
+	# without scrolling, including while using a controller.
+	_sheet(Rect2(120,76,1200,642))
+	_text(300,137,840,outcome,39,PAPER,MID,true)
+	_text(300,171,840,"The Strait 10v10    ·    Local AI    ·    Unranked",18,SILVER,MID)
+	draw_line(Vector2(720,192),Vector2(720,567),RULE,1.)
+	for side in 2:
+		var x:=147.+side*594.
+		var tint:=_team_color(side)
+		var winner:bool=arena.winner==side
+		_fade(Rect2(x,192,552,35),Color(tint,.21 if winner else .1),Color(tint,.02))
+		_mark(Vector2(x+13,209),side,tint)
+		_text(x+31,216,185,_team_name(side),20,tint,LEFT,true)
+		if winner:_text(x+226,215,112,"Winner",16,GOLD,MID)
+		_text(x+352,216,191,"%d points"%arena.crown.points[side],19,tint,RIGHT)
+		_text(x+43,250,138,"Wizard",16,MUTED)
+		_text(x+190,250,113,"School",16,MUTED)
+		_text(x+310,250,45,"Kills",16,MUTED,RIGHT)
+		_text(x+365,250,85,"Damage",16,MUTED,RIGHT)
+		_text(x+461,250,83,"Healing",16,MUTED,RIGHT)
+		_line(x,258,552)
+		var row:=0
+		for index in arena.units.size():
+			var unit:Dictionary=arena.units[index]
+			if unit.team!=side:continue
+			var y:=280.+row*30.
+			if index==0:
+				_fade(Rect2(x,y-20,552,28),Color(GOLD,.19),Color(GOLD,.025))
+			elif row%2==1:
+				draw_rect(Rect2(x,y-20,552,28),Color(tint,.045))
+			_text(x+5,y,34,"You" if index==0 else "AI",14,GOLD if index==0 else MUTED)
+			_text(x+43,y,138,_fit_name(unit.tag,138,17),17,GOLD if index==0 else PAPER)
+			_text(x+190,y,113,_fit_name(_unit_school(unit),113,16),16,Schools.COLORS[unit.school])
+			_text(x+310,y,45,str(unit.kills),17,PAPER,RIGHT)
+			_text(x+365,y,85,str(roundi(unit.damage)),17,PAPER,RIGHT)
+			_text(x+461,y,83,str(roundi(unit.healing)),17,PAPER,RIGHT)
+			row+=1
+		_line(x,567,552,Color(tint,.52))
+	_text(150,601,1140,arena.game.season.notice,16,GOLD if arena.winner==0 else SILVER,MID)
+	_result_actions()
+
+func _result_actions() -> void:
 	_action("again",arena.game.key_label(KEY_R),"Rematch",true)
 	_action("lobby",arena.game.key_label(KEY_K),"Arena lobby")
 	_action("close","Esc","Return to College")

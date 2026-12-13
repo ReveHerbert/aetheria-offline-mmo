@@ -8,21 +8,27 @@ const Triad = preload("res://code/arena_triad.gd")
 const Isle = preload("res://code/arena_isle.gd")
 var _isle:Isle
 const Ladder = preload("res://code/arena_ladder.gd")
+const Strait = preload("res://code/strait_routes.gd")
 var crown=preload("res://code/watch_crown.gd").new()
 var receipt:Dictionary={}
+var _before_strait:=2
 
-func battleground()->void:
+func battleground(strait:=false)->void:
 	if state!="lobby" and (state!="" or not game.town):return
+	_before_strait=format_id()
 	var next:=_next_map
 	_next_map=0
 	map_id=0
 	PILLARS=Courts.LAYOUTS[0]
 	ROCK=Courts.RADII[0]
-	open(true)
+	open(true,strait)
 	_next_map=next
-	set_format(5)
+	if strait:
+		size_mode=10
+		team_count=2
+	else:set_format(5)
 	crown.active=true
-	VITALITY=Balance.DUELIST*1.75
+	VITALITY=Balance.DUELIST*(2.25 if strait else 1.75)
 	start()
 var map_id := 0
 var _next_map := 0
@@ -36,7 +42,8 @@ const BOT_INTERVAL := .84
 # bot healer. Larger parties share one and need a smaller reserve.
 const PLATE:={2:6.4,3:3.0,5:4.7,222:4.85}
 var VITALITY:float=Balance.DUELIST*PLATE[2]
-const TITLES := ["","Aven","Senn","Idris","Lyr","Enne","Isolde","Bastien","Vesper","Darian"]
+const TITLES := ["","Aven","Senn","Idris","Lyr","Enne","Isolde","Bastien","Vesper","Darian",
+	"Neris","Orin","Sable","Gwyne","Silas","Iona","Corin","Maren","Tallis","Fenn"]
 var game
 var view
 var state := ""
@@ -93,10 +100,21 @@ func setup(g):
 	view.setup(self)
 
 func map_name() -> String:
+	if size_mode==10:return "The Strait"
 	return Courts.NAMES[map_id]
 
-func open(wide:=false):
+func _reset_field() -> void:
 	crown.active=false
+	crown.POSTS=crown.ABBEY_POSTS
+	if size_mode==10:
+		team_count=3 if _before_strait==222 else 2
+		size_mode=2 if _before_strait==222 else _before_strait
+		PILLARS=Courts.LAYOUTS[map_id]
+		ROCK=Courts.RADII[map_id]
+		VITALITY=Balance.DUELIST*PLATE[_before_strait]
+
+func open(wide:=false,strait:=false):
+	_reset_field()
 	set_format(format_id())
 	if not game.town and state=="":return
 	# Only a new entry from the hub advances the rotation. Revisiting
@@ -107,7 +125,11 @@ func open(wide:=false):
 		PILLARS=Courts.LAYOUTS[map_id]
 		ROCK=Courts.RADII[map_id]
 	# Rebuild the island when leaving a battleground for an ordinary lobby.
-	if wide:PILLARS=crown.PILLARS
+	if strait:
+		crown.POSTS=Strait.POSTS
+		PILLARS=Strait.PILLARS
+		ROCK=Strait.ROCK
+	elif wide:PILLARS=crown.PILLARS
 	elif map_id==0:PILLARS=Courts.LAYOUTS[0]
 	release_keys()
 	units.clear()
@@ -131,7 +153,10 @@ func open(wide:=false):
 	game.world.stage.get_node("Joint0").hide()
 	_isle=Isle.new()
 	game.world.stage.add_child(_isle)
-	_isle.build(game,PILLARS,ROCK,map_id,crown.STRETCH if wide else 1.)
+	if strait:
+		_isle.build(game,PILLARS,ROCK,map_id,Strait.DEPTH,Strait.BREADTH)
+		preload("res://code/strait_shore.gd").build(_isle)
+	else:_isle.build(game,PILLARS,ROCK,map_id,crown.STRETCH if wide else 1.)
 	game.player.position=Vector3(0,0,2.1 if map_id==0 else 4.55)
 	game.player.rotation.y=-.28
 	var point:Vector3=game.player.position
@@ -142,7 +167,7 @@ func open(wide:=false):
 	view.queue_redraw()
 
 func leave():
-	crown.active=false
+	_reset_field()
 	set_format(format_id())
 	_isle=null
 	heal_target=-1
@@ -209,6 +234,9 @@ func start():
 	heal_target=-1
 	var allies:=[game.profile.school,2 if game.profile.school!=2 else 4,1 if game.profile.school==6 else 6,5,0]
 	var foes:=[5,0 if size_mode>=3 else 1,6,3,4]
+	if size_mode==10:
+		allies.append_array([1,3,6,4,2])
+		foes.append_array([2,4,6,1,3])
 	var teams:=[allies,foes,[0,4]]
 	for i in size_mode*team_count:
 		var team:=floori(float(i)/size_mode)
@@ -216,6 +244,7 @@ func start():
 		var school:int=teams[team][offset]
 		var side:=1. if team else -1.
 		var pos:=Vector3(6.4*side,0.,(offset-(size_mode-1)*.5)*2.65)
+		if size_mode==10:pos=Strait.spawn(team,offset)
 		if size_mode==5:
 			# Compact chevron, reflected across the centre. Each team
 			# has one rear support, an open centre and two flanks.
@@ -236,7 +265,7 @@ func start():
 			"armour":VITALITY,"max_hp":VITALITY,"hp":VITALITY,
 			"cd":[0.,0.,0.,0.,0.,7.],"shield":0.,"damage":0.,"healing":0.,"kills":0,
 			"stun":0.,"rooted":0.,"immune":0.,"mark":-1,"mark_time":0.,
-			"bloom":0.,"choice":-1,"rethink":0.,"pause":.32+.14*(offset if team_count==3 or size_mode==5 else i),
+			"bloom":0.,"choice":-1,"rethink":0.,"pause":.32+.14*(offset if team_count==3 or size_mode>=5 else i),
 			"barrier":0.,"cast":0.,"lane":pos.z},true)
 		if i>0:_train(u)
 		units.append(u)
@@ -276,6 +305,9 @@ func _camera(dt:=0.):
 	var camera:Camera3D=game.world.camera
 	if crown.active:
 		aim.z=subject.position.z*clampf(.62+(21.3-_zoom)*.043,.53,.9)
+		if size_mode==10:
+			aim.x=subject.position.x*.83
+			aim.z=subject.position.z*.85
 		camera.global_position=aim+Vector3(.06,.811,.626).normalized()*(_zoom+1.6)
 	else:camera.global_position=aim+Vector3(.06,.68,.73).normalized()*_zoom
 	camera.look_at(aim,Vector3.UP)
@@ -348,6 +380,7 @@ func pad_button(key:int)->void:
 	match state:
 		"lobby":
 			if key==JOY_BUTTON_A:start()
+			elif key==JOY_BUTTON_RIGHT_STICK:battleground(true)
 			elif key==JOY_BUTTON_B:leave()
 			elif key in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
 				var direction:=1 if key==JOY_BUTTON_DPAD_RIGHT else -1
@@ -446,6 +479,9 @@ func handle(event:InputEvent) -> bool:
 			if down and key==KEY_TAB:
 				var step:=-1 if event.shift_pressed else 1
 				set_format(FORMATS[posmod(FORMATS.find(format_id())+step,FORMATS.size())])
+			if (down and key==KEY_G and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed)) or click=="strait":
+				battleground(true)
+				return true
 			if (down and key==KEY_N) or click=="beacons":
 				battleground()
 				return true
@@ -562,6 +598,7 @@ func _enemy(i:int,j:int) -> bool:
 func _floor(point:Vector3) -> Vector3:
 	point.y=0.
 	var edge:=Vector2(point.x/11.,point.z/(6.3*crown.STRETCH if crown.active else 6.3)).length()
+	if size_mode==10:edge=Vector2(point.x/(11.*Strait.BREADTH),point.z/(6.3*Strait.DEPTH)).length()
 	if edge>1.:point/=edge
 	for p in PILLARS:
 		var offset:Vector3=point-p
