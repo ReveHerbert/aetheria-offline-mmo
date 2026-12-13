@@ -9,6 +9,6 @@ if ([string]::IsNullOrWhiteSpace($Godot)) {
 $buildFolder = New-Item -ItemType Directory -Force -Path (Join-Path $projectRoot 'Leviathan')
 & $Godot --headless --editor --path $PSScriptRoot --import
 if ($LASTEXITCODE -ne 0) { throw 'Godot resource import failed.' }
-& $Godot --headless --path $PSScriptRoot --export-release 'Windows Desktop' (Join-Path $buildFolder.FullName 'Stillwater-7.0.11.exe')
+& $Godot --headless --path $PSScriptRoot --export-release 'Windows Desktop' (Join-Path $buildFolder.FullName 'Stillwater-7.0.13.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Windows export failed.' }
 

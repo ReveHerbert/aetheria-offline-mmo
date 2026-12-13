@@ -19,14 +19,16 @@ var drive:=Vector2.ZERO
 var lead:=0.
 var bound:=false
 
-static func track(figure:Node3D,step:Vector3,dt:float,allow:bool=true)->void:
+static func track(figure:Node3D,step:Vector3,dt:float,allow:bool=true,stairs:Node3D=null)->void:
 	if dt<=0. or not is_instance_valid(figure) or figure.has_node("RiderPose"):return
 	var stride=figure.get_meta(&"footwork",null) if figure.has_meta(&"footwork") else null
 	if stride==null:
 		stride=new()
 		stride.bound=stride.gait.bind(figure)
 		figure.set_meta(&"footwork",stride)
-	if stride.bound:stride.update(figure,step,dt,allow)
+	if stride.bound:
+		stride.gait.stairs=stairs
+		stride.update(figure,step,dt,allow)
 
 func update(figure:Node3D,step:Vector3,dt:float,allow:bool)->void:
 	var anim:=figure.get_node("Animator") as AnimationPlayer
@@ -88,6 +90,7 @@ static func rest(figure:Node3D)->void:
 	if not figure.has_meta(&"footwork"):return
 	var stride=figure.get_meta(&"footwork")
 	stride.previous=Vector3.INF
+	stride.gait.stairs=null
 	stride.carry=Vector3.ZERO
 	stride.drive=Vector2.ZERO
 	stride.lead=0.

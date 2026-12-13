@@ -1529,7 +1529,7 @@ func _physics_process(dt):
 			ossuary_fossil.walk_contact(before_step, player.global_position)
 	if town and gates.on_stairs():gates.stair.contact(player.position)
 	if not riding and cast_time<=0 and revive_ally.is_empty():
-		Stride.track(player.get_node("Figure"),player.position-foot_origin,dt)
+		Stride.track(player.get_node("Figure"),player.position-foot_origin,dt,true,gates.stair.flight if town and gates.on_stairs() else null)
 	if not riding:
 		if hp<=0. or (not town and run_finished):leap.reset()
 		else:leap.tick(player,dt)

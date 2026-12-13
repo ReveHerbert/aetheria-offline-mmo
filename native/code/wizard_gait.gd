@@ -157,6 +157,11 @@ func _finish()->void:
 	if _flight>=0. and is_instance_valid(_anim) and not _figure.has_node("RiderPose"):
 		_bound_pose()
 		return
+	_ground()
+	if is_instance_valid(stairs) and is_instance_valid(_anim) and _anim.current_animation in [&"walk",&"idle"] and not _figure.has_node("RiderPose"):
+		_on_steps()
+
+func _ground()->void:
 	if _weight<=.00001 or not is_instance_valid(_anim) or not _anim.is_playing():return
 	if _anim.current_animation not in [&"walk",&"idle"] or _figure.has_node("RiderPose"):return
 	_active=true
@@ -244,3 +249,101 @@ func _finish()->void:
 	_turn(HEAD,-chest_rot*Vector3(.80,.86,.84)+Vector3(-.01*dip,.77*_lead,.0))
 	_turn(CAPE,Vector3((.078+.19*run)*reach+.044*dip+.18*_drive.y,.058*swing-.78*_lead,.092*support+.142*lateral*reach+.22*_drive.x))
 
+# The pivot moves along a smooth slope. Express the last pass on the
+# animated rig in the reference frame of the rotating, carpeted flight.
+const Steps=preload("res://code/meridian_flight.gd")
+var stairs:Node3D
+
+func _tread_height(edge:float)->float:
+	if edge<=0.:return .003
+	if edge>=Steps.RUN-.15:return Steps.RISE+.006
+	return (floorf(edge/Steps.TREAD)+.5)*Steps.STEP+.006
+
+# A planted foot stays on its tread even if the player changes pace,
+# reverses or rides the moving flight. The arc clears the stair noses
+# before translating and settles onto the next horizontal surface.
+func _tread(at:float,leg:int,strength:float)->Vector2:
+	var s:=(at+.046)/Steps.TREAD
+	var phase:=fposmod(s+3.*leg,6.)
+	# Give measured steps longer support. At speed the toe lifts earlier.
+	var support:=lerpf(1.54,.9,smoothstep(1.75,4.5,_velocity.length()))
+	var t:=smoothstep(support,6.-support,phase)
+	# Ease between resting feet if the player stops over a riser.
+	var fraction:=s-floorf(s)
+	var idle:=lerpf(roundf(fraction),fraction,smoothstep(.0,.48,strength))
+	var arc:=smoothstep(support-.24,support+.20,phase)*(1.-smoothstep(5.43-support,6.12-support,phase))
+	var travel:=lerpf(floorf(s)+idle,s-phase+6.*t,strength)
+	var edge:=travel*Steps.TREAD-.046
+	# Lift before a toe can meet the next riser, including the half
+	# steps on the first and last landings. Ease back to the flat floor.
+	var top:=Steps.RISE+.006
+	var height:=clampf((travel-.5)*Steps.STEP+.006,.003,top)
+	height+=.09*smoothstep(Steps.RUN-.261,Steps.RUN-.15,edge)
+	var clearance:=maxf(arc*strength,4.*strength*(1.-strength))
+	height+=.19*clearance
+	height=minf(height,top+clearance*.19)
+	return Vector2(edge,maxf(height,_tread_height(edge+.019)))
+
+func _place(index:int,frame:Transform3D)->void:
+	var joint:=_joints[index]
+	joint.transform=frame
+	_written[index]=frame
+
+func _on_steps()->void:
+	var inverse:=stairs.global_transform.affine_inverse()
+	var actor:=inverse*_figure.get_parent_node_3d().global_transform
+	var distance:=-actor.origin.z
+	# Keep the apron under the rotating stair walkable at ground level.
+	if actor.origin.y<.001 and (distance>.01 or absf(actor.origin.x)>1.78):return
+	var ramp:=smoothstep(-.81,-.15,distance)*(1.-smoothstep(Steps.RUN+.24,Steps.RUN+.92,distance))
+	var gather:=smoothstep(-.37,.32,distance)*(1.-smoothstep(Steps.RUN-.14,Steps.RUN+.59,distance))
+	if ramp<=0.:return
+	if not _active:
+		_active=true
+		for i in COUNT:
+			_source[i]=_joints[i].transform
+			_written[i]=_source[i]
+	var yaw:=actor.basis.get_euler().y+_figure.rotation.y
+	var axes:=Basis(Vector3.UP,yaw)
+	var uphill:=-axes.z.z
+	var along:=absf((axes*_velocity).z)
+	var stride:=smoothstep(.03,.93,along)*_weight
+	var chest:=_joints[CHEST]
+	var lifted:=chest.transform
+	lifted.origin+=chest.get_parent_node_3d().global_basis.inverse()*Vector3.UP*.096*gather
+	_place(CHEST,lifted)
+	# Gather the robe from its waist seam. The boots have independent
+	# world-space anchors, so raising the hem never shortens either leg.
+	var cloth:=_joints[SKIRT].transform
+	cloth.basis.y*=1.-gather*.185
+	_place(SKIRT,cloth)
+	var leg_frame:=inverse*_joints[SHIN_L].get_parent_node_3d().global_transform
+	var undo:=leg_frame.affine_inverse()
+	for i in 2:
+		var j:=SHIN_L+i
+		var loose:=leg_frame*_joints[j].transform
+		var side:=float(i*2-1)
+		var base:=actor.origin+axes.x*(side*.139*_scale/_ratio)
+		# Soles are longer than a tread. Overhang the downhill edge,
+		# leaving room for the toe uphill and the heel downhill.
+		var toe:=(maxf(.242*uphill,-.100*uphill)+absf(axes.x.z)*.088)*_scale
+		var point:=_tread(-base.z+toe,i,stride)
+		var plant:=Vector3(base.x,point.y,toe-point.x)
+		var lateral:=smoothstep(.05,1.,absf((axes*_velocity).x))*(1.-stride)
+		plant.x=lerpf(plant.x,(loose*SOLE).x,lateral)
+		plant.y+=lateral*.132*pow(maxf(0.,sin((_phase+i*.5)*TAU)),2.)
+		var knee:=loose.origin
+		knee.x=lerpf(knee.x,base.x,.6)
+		knee.z=lerpf(knee.z,base.z,.7)
+		var offset:=Vector2(knee.x-plant.x,knee.z-plant.z).limit_length(.39)
+		# The shaft and shoe share one primitive. A steep forward bend
+		# would shear the toe through the next riser.
+		offset.y=maxf(offset.y,-.079)
+		var shaft:=Vector3(offset.x,sqrt(pow(_scale*SOLE.y,2.)-offset.length_squared()),offset.y)
+		var boot:=axes.scaled_local(Vector3(_scale/_ratio,_scale,_scale))
+		boot.y=shaft/-SOLE.y
+		var pose:=undo*Transform3D(boot,plant+shaft)
+		if ramp<.99999:
+			var start:=_joints[j].transform
+			pose=Transform3D(Basis(start.basis.x.lerp(pose.basis.x,ramp),start.basis.y.lerp(pose.basis.y,ramp),start.basis.z.lerp(pose.basis.z,ramp)),start.origin.lerp(pose.origin,ramp))
+		_place(j,pose)

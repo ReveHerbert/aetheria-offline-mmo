@@ -1,10 +1,20 @@
-STILLWATER 7.0.11    /    LEVIATHAN RISING
+STILLWATER 7.0.13    /    LEVIATHAN RISING
 
-Close other versions before you start Stillwater-7.0.11.exe. Keep all the
+Close other versions before you start Stillwater-7.0.13.exe. Keep all the
 files in this folder together. This edition continues your Moonwake save.
 Running an older version on that profile can overwrite newer settings.
 
 LEVIATHAN RISING
+
+FOOTFALLS ON THE MERIDIAN
+
+Your wizard looks through a turn, sets their weight into a stop and
+lifts their hem to take the stairs. Movement speed and instant casts
+are unchanged. Companions share the new ground animation.
+
+Press P and choose Tideglass Hall. Use F on the compass rose, then
+F to board the steps inside the tower. Wait as they turn. Press F
+to climb to the named landing and F again at the top to enter.
 
 THE FOUR WATCHES
 

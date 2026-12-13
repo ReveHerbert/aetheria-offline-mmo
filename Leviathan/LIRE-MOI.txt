@@ -1,10 +1,21 @@
-STILLWATER 7.0.11    /    LEVIATHAN RISING
+STILLWATER 7.0.13    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.11.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.13.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
+
+LES PAS DU MÉRIDIEN
+
+Marche, prends un virage, puis relâche les touches. Le sorcier regarde
+dans le virage et amortit son arrêt. Les compagnons ont le même jeu
+d'appuis à pied. La vitesse de déplacement et les sorts restent les mêmes.
+
+Pour voir comment tes bottes suivent les marches, ouvre P et choisis
+Tideglass Hall. Appuie sur F sur la rose des vents, puis encore une fois
+dans la tour. Laisse l'escalier tourner. Appuie sur F pour monter vers
+le palier indiqué, puis sur F en haut pour entrer.
 
 LE GUET DES QUATRE GROUPES
 
