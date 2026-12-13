@@ -1,0 +1,97 @@
+<figure id="atlas">
+<style>
+#atlas{max-width:980px;margin:26px auto;background:#0d2028;border:1px solid #736849}
+#atlas [hidden]{display:none}
+#atlas .courses{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:end;padding:16px 20px 10px}
+#atlas label{min-width:0;font:16px/1.5 source,system-ui,sans-serif}
+#atlas label:first-child{color:#93e5d6}
+#atlas label:last-child{color:#ffdc98}
+#atlas select,#atlas button{background:#091920;color:#ece9d8;box-sizing:border-box;font:18px/1.25 source,system-ui,sans-serif;border:1px solid #4d6968;cursor:pointer;height:46px;padding:6px 12px}
+#atlas select{display:block;width:100%;margin-top:5px}
+#atlas button{color:#ebd19d;border-color:#857554}
+#atlas button:hover{background:#243736}
+#atlas :focus-visible{outline:2px solid #ffe4a3;outline-offset:3px}
+#atlas .sounding{display:flex;align-items:center;justify-content:center;letter-spacing:.5px;gap:15px;padding:6px 12px 12px;color:#ffe4ac;text-align:center}
+#atlas .sounding:before,#atlas .sounding:after{content:"";flex:1;max-width:110px;border-top:1px solid #746443}
+#atlas .soundmap{position:relative;background:#081521}
+#atlas .soundmap img{display:block;width:100%;height:auto;border:0;cursor:default}
+#atlas svg{position:absolute;inset:0;width:100%;height:100%}
+#atlas .landmark{cursor:pointer;fill:transparent}
+#atlas .landmark:hover{stroke:#f6dfa6;stroke-width:3}
+#atlas figcaption{font-size:16px;padding:12px 20px 16px}
+#atlas #delta-help{float:none;display:block;color:#e5c992}
+#atlas #delta-help[hidden]{display:none}
+#atlas figcaption a{white-space:nowrap}
+@media(max-width:680px){
+ #atlas .courses{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:12px}
+ #atlas label{grid-column:1/-1}
+ #atlas label:last-child{grid-row:2}
+ #atlas button{grid-row:3;grid-column:1/-1}
+ #atlas figcaption{padding:10px 12px}
+}
+</style>
+<div id="delta-tools" hidden>
+<div class="courses">
+<label>Départ · cercle<select id="delta-from"></select></label>
+<button type="button" id="delta-swap" aria-label="Inverser le départ et l’arrivée">⇄ &nbsp;Inverser</button>
+<label>Arrivée · losange<select id="delta-to"></select></label>
+</div>
+<output class="sounding" id="delta-course" aria-live="polite" for="delta-from delta-to"></output>
+</div>
+<div class="soundmap">
+<img alt="Le phare de jade à l’ouest et celui d’ambre à l’est sont reliés par trois voies. Deux passerelles relient les sources entre les voies." width="1280" height="800" src="Aube/delta.png">
+<svg aria-hidden="true" viewBox="0 0 1280 800" xmlns="http://www.w3.org/2000/svg" hidden>
+<defs><mask id="delta-trim"><rect width="1280" height="800" fill="white"/><circle r="44" id="delta-cut-a"/><circle r="49" id="delta-cut-b"/></mask></defs>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round" mask="url(#delta-trim)">
+<polyline stroke="#031013" stroke-width="14"/><polyline stroke="#fff4c9" stroke-width="7" stroke-dasharray="11 13"/>
+</g>
+<g id="delta-origin" fill="none"><circle r="44" stroke="#04191f" stroke-width="11"/><circle r="44" stroke="#94fff0" stroke-width="5"/></g>
+<g id="delta-destination" fill="none" stroke-linejoin="round"><path d="M0 -63L63 0 0 63 -63 0Z" stroke="#221904" stroke-width="12"/><path d="M0 -63L63 0 0 63 -63 0Z" stroke="#ffdc88" stroke-width="6"/></g>
+<g id="delta-marks"></g>
+</svg>
+</div>
+<figcaption><span id="delta-help" hidden>Choisis deux repères ou clique sur la carte pour déplacer l’arrivée. Le tracé suit les chemins du jeu, hors combat. </span>Les étoiles signalent les sources et les doubles liserés les tours de la côte. <a href="Aube/delta.png">Carte vierge en grand</a></figcaption>
+<script>
+(()=>{
+ const atlas=__ATLAS_JSON__;
+ const get=id=>document.getElementById("delta-"+id);
+ const names=["Phare de jade","Phare d’ambre","Source nord-ouest","Source sud-ouest","Source nord-est","Source sud-est"];
+ for(const side of ["Jade","Ambre"])
+   for(const rank of ["fleuve","côte"])
+     for(const lane of ["nord","centre","sud"]) names.push(side+" · Tour "+lane+" · "+rank);
+ const crossings=["Même rive","Pont nord","Passerelle nord","Pont central","Passerelle sud","Pont sud"];
+ const from=get("from"),to=get("to"),marks=get("marks"),svg=marks.ownerSVGElement;
+ let start=0,end=4;
+ function plot(a,z){
+   const [points,meters,bridge]=atlas.routes[a+"-"+z];
+   start=from.selectedIndex=a;
+   end=to.selectedIndex=z;
+   for(const line of svg.querySelectorAll("polyline"))line.setAttribute("points",points);
+   for(const [tag,index] of [["origin",a],["cut-a",a],["destination",z],["cut-b",z]])
+     get(tag).setAttribute("transform","translate("+atlas.pins[index].join(" ")+")");
+   const course=get("course");
+   course.textContent=crossings[bridge+1]+"   ·   "+meters+" m";
+   course.setAttribute("aria-label",names[a]+" vers "+names[z]+". "+course.textContent);
+ }
+ function arrive(z){plot(z===start?end:start,z)}
+ names.forEach((name,i)=>{
+   for(const list of [from,to]) list.add(new Option(name));
+   const pin=document.createElementNS(svg.namespaceURI,"circle");
+   const title=document.createElementNS(svg.namespaceURI,"title");
+   title.textContent=name;
+   pin.append(title);
+   pin.setAttribute("class","landmark");
+   pin.setAttribute("r","49");
+   pin.setAttribute("cx",atlas.pins[i][0]);
+   pin.setAttribute("cy",atlas.pins[i][1]);
+   pin.addEventListener("click",()=>arrive(i));
+   marks.append(pin);
+ });
+ from.addEventListener("change",()=>plot(from.selectedIndex,from.selectedIndex===end?start:end));
+ to.addEventListener("change",()=>arrive(to.selectedIndex));
+ get("swap").addEventListener("click",()=>plot(end,start));
+ plot(start,end);
+ for(const element of [get("tools"),svg,get("help")])element.removeAttribute("hidden");
+})();
+</script>
+</figure>

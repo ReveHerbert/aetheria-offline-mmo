@@ -8,6 +8,12 @@ Press I for instances, J for equipment and C for your wizard. The town journal n
 
 Your team earns 10 XP per enemy, plus completion awards. Open Six Moons from the equipment sheet to inspect 180 ranks and 54 permanent upgrades. The first XP gain starts a six-calendar-month period in UTC. Old chests and selections are preserved. In PvE, each party member gets one automatic revival per attempt.
 
+## The Tide Compass
+
+Open **Aube.html** and choose **Delta** to plan a Twin Lights crossing offline. Pick a starting point and a destination among the two lighthouses, four tidewells and twelve towers. The circle marks your start and the diamond marks your goal. Click any landmark to move the destination, or use **Inverser** to plan your return. The chart follows the game's paths and shows distance in metres. It cannot predict enemy positions.
+
+In the fight, press **V** or D-pad down to survey the map. A pearl star means the well is ready. The first captain there recovers up to 10% health and moves 35% faster for eight seconds. The gold dial fills over 42 seconds.
+
 ## Blackbriar
 
 In five-person dungeons and twenty-person raids, run or dash across the gold edge of the roots before the thorns close. Each miss increases the next party hit. One escape clears the accumulated damage bonus. Direct and Voyage share this mechanic in the boss room. Grand Raid retains the Drowned Toll.
