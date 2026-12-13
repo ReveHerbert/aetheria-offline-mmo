@@ -225,7 +225,8 @@ func _leg(s:float,fore:bool) -> void:
 	var z:=.498 if fore else -.614
 	var lead:=s*(.052 if fore else -.062)
 	var foot:=(.564 if fore else -.692)+lead
-	part(("leg_l" if s<0. else "leg_r")+("f" if fore else "b"),Vector3(x,1.045,z))
+	var limb:=("l" if s<0. else "r")+("f" if fore else "b")
+	part("leg_"+limb,Vector3(x,1.045,z))
 	# The stifle projects toward the ribs, the hock lies behind the hip.
 	# Keep the front carpus slightly ahead of the elbow at rest.
 	var upper:=[
@@ -241,9 +242,14 @@ func _leg(s:float,fore:bool) -> void:
 		Vector4(-.38,-.766+.76*lead,.034,.044)]
 	upper.append_array([Vector4(-.258,foot-.055,.03,.035),Vector4(-.182,foot-.052,.041,.054),
 		Vector4(-.141,foot-.028,.036,.045),Vector4(-.108,foot,.048,.053),Vector4(-.083,foot+.007,.036,.038)])
-	_loft(upper,[STORM,STORM,STORM,DUSK,STORM,STORM,MIST,STORM,DUSK,DUSK,STORM,DUSK,INK,INK],16,x,true)
-	# Raised tendons track down the cannon and above the dewclaws.
+	var coat:=[STORM,STORM,STORM,DUSK,STORM,STORM,MIST,STORM,DUSK,DUSK,STORM,DUSK,INK,INK]
 	var joint:Vector4=upper[7]
+	var knee:=Vector3(x,-joint.x,joint.y)
+	_loft(upper.slice(0,8),coat.slice(0,8),16,x,true)
+	part("shin_"+limb,knee)
+	ball(knee,Vector3(joint.z,.049,joint.w)*1.025,STORM,1,Vector3.ZERO,12)
+	_loft(upper.slice(7),coat.slice(7),16,x,true)
+	# Raised tendons track down the cannon and above the dewclaws.
 	var ankle:=Vector3(x,.183,foot-.054)
 	tube([Vector3(x+.027*s,-joint.x,joint.y-.025),Vector3(x+.025*s,.332,lerpf(joint.y,foot-.054,.53)-.02),
 		ankle+Vector3(.024*s,0,-.021)],[.012,.008,.01],MIST,1,7)
@@ -251,10 +257,6 @@ func _leg(s:float,fore:bool) -> void:
 		var p:=ankle+Vector3(0,.044+.026*j,-.001)
 		ring(p,Vector3.UP,.039,.006 if j==0 else .004,OLD_GOLD if j==0 else BRONZE)
 	for toe:float in [-1.,1.]:
-		var mid:=x+.028*toe
-		_loft([Vector4(-.115,foot,.019,.036),Vector4(-.093,foot+.006,.026,.057),
-			Vector4(-.062,foot+.026,.028,.08),Vector4(-.038,foot+.034,.027,.088),
-			Vector4(-.03,foot+.034,.024,.083)],[DUSK,INK,INK,DUSK,HORN],12,mid,true,8)
 		tube([ankle+Vector3(.02*toe,0,-.021),ankle+Vector3(.029*toe,-.028,-.047),
 			ankle+Vector3(.026*toe,-.06,-.045)],[.012,.015,.002],HORN,8,7)
 	var trace:=ankle+Vector3(.034*s,.048,0)
@@ -263,6 +265,66 @@ func _leg(s:float,fore:bool) -> void:
 		var p:=trace+Vector3(.01*s,-.027+.009*j,-.021)
 		var end:=p+Vector3(.012*s,-.053-.009*j,-.084+.031*cos(j*2.7))
 		_frond(p,p+Vector3(.025*s,.006,-.086),end,.011,Vector3.RIGHT*s,REED,6)
+
+	var heel:=Vector3(x,.108,foot)
+	part("hoof_"+limb,heel)
+	ball(heel,Vector3(.048,.038,.053),INK,8,Vector3.ZERO,12)
+	for toe:float in [-1.,1.]:
+		var mid:=x+.028*toe
+		_loft([Vector4(-.115,foot,.019,.036),Vector4(-.093,foot+.006,.026,.057),
+			Vector4(-.047,foot+.026,.028,.08),Vector4(-.012,foot+.034,.027,.088),
+			Vector4(0.,foot+.034,.024,.083)],[DUSK,INK,INK,DUSK,HORN],12,mid,true,8)
+
+# A diagonal pair bears the rider while the other folds and reaches forward.
+# Map each sculpted link onto its two sockets. In flight, blend the rotations
+# rather than the endpoints so the bones do not collapse into the belly.
+static func _link(rest:Vector3,aim:Vector3,fold:float,air:float)->Basis:
+	var scaled:=Vector3(rest.x,-sqrt(maxf(.001,aim.length_squared()-rest.x*rest.x-rest.z*rest.z)),rest.z)
+	var turn:=Basis(Quaternion(scaled.normalized(),aim.normalized()))
+	if air>0.:turn=turn.slerp(Basis(Vector3.RIGHT,fold),air)
+	return turn.scaled_local(Vector3(1.,lerpf(scaled.y/rest.y,1.,air),1.))
+
+static func stride(leg:Node3D,shin:Node3D,hoof:Node3D,level:Transform3D,fore:bool,wave:float,pace:float,air:float,tuck:float)->void:
+	var hip:Vector3=leg.get_meta("rest")
+	var knee:Vector3=shin.get_meta("rest")
+	var heel:Vector3=hoof.get_meta("rest")
+	if air==0. and pace==0. and level.is_equal_approx(Transform3D.IDENTITY):
+		leg.transform=Transform3D(Basis.IDENTITY,hip)
+		shin.transform=Transform3D(Basis.IDENTITY,knee)
+		hoof.transform=Transform3D(Basis.IDENTITY,heel)
+		return
+	var high_fold:=(-.84 if fore else 1.13)*tuck
+	var low_fold:=(1.57 if fore else .78)*tuck
+	if air==1.:
+		leg.transform=Transform3D(Basis(Vector3.RIGHT,high_fold),hip)
+		shin.transform=Transform3D(Basis(Vector3.RIGHT,low_fold),leg.transform*(knee-hip))
+		hoof.transform=Transform3D(Basis(Vector3.RIGHT,tuck+.23),shin.transform*(heel-knee))
+		return
+	var reach:=.365*pace*sin(wave)
+	var lift:=maxf(0.,cos(wave))
+	lift*=lift*pace
+	var goal:=level*(heel+Vector3(0.,.132*lift,reach))
+	# The shoulder rolls with the stride. The fore knee and hock flex in
+	# opposite directions, keeping the pastern clear of the return stroke.
+	var roll:=Vector3.BACK*reach*(.19 if fore else .12)
+	var axis:=goal-hip-roll
+	var rest:=heel-hip
+	var size:=rest.length()
+	var reach_error:=axis.length()-clampf(axis.length(),.947*size,1.05*size)
+	roll+=axis.normalized()*reach_error
+	axis=goal-hip-roll
+	# Keep the hock on its side of the hip-to-hoof line even under load.
+	var at:=(knee-hip).dot(rest)/rest.length_squared()
+	var bow:=(knee-hip-rest*at).length()
+	var offset:=bow+(.232 if fore else .136)*lift
+	var bend:=axis*lerpf(at,.66,lift)+Vector3.BACK.slide(axis.normalized()).normalized()*offset*(1. if fore else -1.)
+	var high:=_link(knee-hip,bend,high_fold,air)
+	var low:=_link(heel-knee,axis-bend,low_fold,air)
+	leg.transform=Transform3D(high,hip+roll*(1.-air))
+	shin.transform=Transform3D(low,leg.transform*(knee-hip))
+	var sole:=level.basis*Basis(Vector3.RIGHT,.46*lift)
+	if air>0.:sole=sole.slerp(Basis(Vector3.RIGHT,tuck+.23),air)
+	hoof.transform=Transform3D(sole,shin.transform*(heel-knee))
 
 # Fine longitudinal fluting fades into the polished ivory of each tine.
 func _beam(path:Array,radii:Array,sides:int=11) -> void:

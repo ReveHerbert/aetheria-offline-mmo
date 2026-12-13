@@ -1,9 +1,10 @@
 extends Node3D
+const Hart=preload("res://code/rimewood_hart.gd")
 const FINISH=preload("res://code/legend_finish.gdshader")
 const SADDLE=preload("res://code/legend_saddle.gd")
 const FAMILIES=[preload("res://code/legend_cats.gd"),preload("res://code/legend_wings.gd"),preload("res://code/legend_turtles.gd"),preload("res://code/legend_tides.gd"),preload("res://code/legend_relics.gd"),preload("res://code/legend_leviathan.gd"),
 	preload("res://code/legend_cathedral.gd"),preload("res://code/legend_fenwarden.gd"),
-	preload("res://code/solstice_ray.gd"),preload("res://code/rimewood_hart.gd")]
+	preload("res://code/solstice_ray.gd"),Hart]
 static var _cache:={}
 static var _paints:={}
 static var _sails:={}
@@ -117,12 +118,22 @@ func _process(dt:float) -> void:
 	var swim:=_id in [22,23,24,25,29,30,33,35]
 	var heavy:=_id in [9,10,11,19,20,21,26,34]
 	var great:=_id>=12 and _id<=16 and is_inside_tree() and global_basis.x.length()>4.
-	_beat=fmod(_beat+dt*(.42 if great else 1.)*(1.9+_speed*(7.2 if heavy else 10.1)),TAU)
+	var cadence:=(.42 if great else 1.)*(1.9+_speed*(7.2 if heavy else 10.1))
+	if _id==36:cadence=2.4+14.*_speed
+	_beat=fmod(_beat+dt*cadence,TAU)
 	var old:=_flight
 	_flight=lerpf(_flight,_air,1.-exp(-8.*dt))
 	if absf(_flight-_air)<.0001:_flight=_air
 	var wing:=_clock*(4.4 if swim else 7.1 if _id in [17,18,28,31] else 5.3)
 	if _controlled and _id in [12,13,14,15,16,17,18,28]:wing=_wing_phase
+	var level:=Transform3D.IDENTITY
+	if _id==36 and _controlled and _air<1.:
+		# Undo only the animated mount's bank, pitch and heave. The player's
+		# navigation pivot, including its altitude, stays outside this chain.
+		var chest:=get_parent_node_3d()
+		var base:=chest.get_parent_node_3d()
+		var rig:Transform3D=base.get_parent_node_3d().transform*base.transform*chest.transform*transform
+		level=rig.affine_inverse().scaled_local(Vector3.ONE*rig.basis.y.length())
 	for key:String in _joints:
 		if key.begins_with("sail_"):continue
 		var node:MeshInstance3D=_joints[key]
@@ -142,6 +153,11 @@ func _process(dt:float) -> void:
 			var stride:=(.36 if heavy else .52)*_speed
 			var tuck:=(.71 if fore else .89)+.068*sin(wing+side)
 			if _controlled and _id>=12 and _id<=16:tuck+=.29+.17*glide+.04*side*_bank
+			if _id==36:
+				var limb:=key.right(2)
+				Hart.stride(node,_joints["shin_"+limb],_joints["hoof_"+limb],
+					level,fore,wave,_speed,_air,tuck)
+				continue
 			if _id==29:
 				node.rotation=Vector3(.17*sin(_clock*1.61+node.position.z*5.),0,.15*cos(_clock*2.4+side))
 			else:
