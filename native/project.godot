@@ -2,8 +2,8 @@
 config_version=5
 
 [application]
-config/version="10.0.9"
-config/name="World of Wizardry Online 10.0.9"
+config/version="10.0.10"
+config/name="World of Wizardry Online 10.0.10"
 ; Continue the Moonwake 3.0 profile. The installed game and 2.0 stay separate.
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Stillwater Tidemarks 3 Study"
