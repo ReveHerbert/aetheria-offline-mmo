@@ -5,6 +5,7 @@ const NacreTable=preload("res://code/nacre_table.gd")
 # Everything here is measured on the same canvas, including camera projections
 # and hit testing. The surplus width of an ultrawide stays open to the scene.
 const Schools = preload("res://code/wizard_schools.gd")
+const Fieldbook=preload("res://code/arena_fieldbook.gd")
 const SpellArt=preload("res://code/spell_art.gd")
 const DESIGN := Vector2(1440,810)
 const INK := Color("#07121c")
@@ -47,6 +48,8 @@ var _boxes := {}
 var _plates := {}
 var _hover := ""
 var _town_hint := false
+var _menu_size:=Vector2.ZERO
+var _pad_hints:=false
 
 func setup(a) -> void:
 	arena = a
@@ -61,6 +64,7 @@ func _process(_delta: float) -> void:
 	# The arena clock stops at Stillwater College. Invalidate the hint when another HUD
 	# page opens or an expedition begins, without repainting every frame.
 	if arena == null: return
+	if arena.state=="lobby" and _pad_hints!=_controller():queue_redraw()
 	var show_hint: bool = arena.state == "" and not arena.choosing and arena.game.town and arena.game.hud.page == "" and arena.game.hud.visible
 	if arena.state=="" and not arena.choosing and arena.game.companions.size()>=19:queue_redraw()
 	if show_hint != _town_hint:
@@ -76,6 +80,7 @@ func _layout() -> void:
 	_page = "schools" if arena.choosing else arena.state
 	match _page:
 		"schools","lobby":
+			_menu_size=size
 			for i in Schools.NAMES.size():
 				_boxes["school%d" % i] = Rect2(61,204+36*i,166,34)
 			for i in range(1,Schools.ASPECTS.size()):
@@ -92,6 +97,7 @@ func _layout() -> void:
 				_boxes.beacons = Rect2(61,714,269,44)
 				_boxes.strait = Rect2(339,714,328,44)
 		"paused":
+			_boxes.attune=Rect2(547,300,346,45)
 			_boxes.resume = Rect2(547,353,346,45)
 			_boxes.lobby = Rect2(547,406,346,45)
 			_boxes.camera = Rect2(547,459,346,45)
@@ -110,7 +116,8 @@ func _logical(pos: Vector2) -> Vector2:
 
 func pick(pos: Vector2) -> String:
 	if arena == null: return ""
-	_layout()
+	var page:String="schools" if arena.choosing else arena.state
+	if page not in ["schools","lobby"] or page!=_page or size!=_menu_size:_layout()
 	return _at(_logical(pos))
 
 func _at(point: Vector2) -> String:
@@ -250,7 +257,8 @@ func _draw() -> void:
 	# A quick entry can happen before the first idle process. Track the
 	# actual draw, so the college hint never remains over party portraits.
 	_town_hint=_page=="" and arena.game.town and arena.game.hud.page=="" and arena.game.hud.visible
-	_hover = _at(_logical(get_viewport().get_mouse_position()))
+	_pad_hints=_controller()
+	_hover = "" if _pad_hints and _page in ["schools","lobby"] else _at(_logical(get_viewport().get_mouse_position()))
 	draw_set_transform(_origin,0.,Vector2.ONE*_zoom)
 	match _page:
 		"lobby","schools": _school_list()
@@ -289,8 +297,32 @@ func _action(action: String,binding: String,caption: String,primary := false) ->
 	if over or primary:
 		_fade(box,Color(tint,.16 if over else .095),Color(tint,.03))
 	_line(p.x,box.end.y,box.size.x,Color(tint,.8 if over else .44))
-	_text(p.x+13,p.y+28,49,binding,16,tint)
-	_text(p.x+62,p.y+29,box.size.x-70,caption,19,PAPER if primary or over else SILVER)
+	var inset:=maxf(62.,ceilf(_body.get_string_size(binding,LEFT,-1,16).x)+21.)
+	_text(p.x+13,p.y+28,inset-19.,binding,16,tint)
+	_text(p.x+inset,p.y+29,box.size.x-inset-8.,caption,19,PAPER if primary or over else SILVER)
+
+func _controller()->bool:
+	var pad=arena.game.get("harbor_pad")
+	return pad!=null and pad.using_pad
+
+func _keys()->Array:
+	return arena.game.harbor_pad.bindings() if _controller() else ["1","2","3","4","5","6"]
+
+func _tactic(page:Array,labels:Array,ink:Color)->void:
+	# Use the live spell bindings, including Mist Step for the Ninja.
+	var x:=248.
+	for slot in page[5]:
+		var legend:String=labels[slot-1]
+		var span:=maxf(23.,ceilf(_body.get_string_size(legend,LEFT,-1,15).x)+9.)
+		var cell:=Rect2(x,621,span,23)
+		draw_rect(cell,Color(ink,.11))
+		draw_rect(cell,Color(ink,.48),false,1.)
+		_text(x,638,span,legend,15,PAPER,MID)
+		x+=span+6.
+	var tip:String=page[6]
+	var px:=16
+	while px>13 and _body.get_string_size(tip,LEFT,-1,px).x>663.-x:px-=1
+	_text(x+4,638,663.-x,tip,px,ink)
 
 func _school_list() -> void:
 	var lobby := _page == "lobby"
@@ -301,11 +333,15 @@ func _school_list() -> void:
 	var path: int = arena.preview_path if arena.preview_path>=0 else arena.game.profile.healing_path
 	var tone: Color = PATH_INKS[path] if shown==Schools.HEALER else Schools.aspect_color(shown,aspect)
 	var spells: Array = arena.game.schools.book(shown,path,aspect)
+	var timed:bool=arena.state!=""
+	var page:=Fieldbook.page(shown,path,aspect,arena.game.profile.nacrewing) if timed else []
+	var pad:=_controller()
+	var labels:=_keys()
 	if not lobby: draw_rect(_canvas,Color("#030b158c"))
 	# The veil ends before the living wizard on the right.
 	draw_rect(Rect2(_canvas.position,Vector2(634.-_canvas.position.x,_canvas.size.y)),Color("#06111af1"))
 	_fade(Rect2(634,_canvas.position.y,247,_canvas.size.y),Color("#06111af1"),Color("#06111a00"))
-	_text(62,49,595,"Offline skirmish    /    90 second limit" if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
+	_text(62,49,595,"Local AI    ·    90 s    ·    Final spell opens after 7 s" if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
 	_text(60,109,400,"Arena" if lobby else "Schools",46,PAPER,LEFT,true)
 	if lobby:
 		for mode in FORMATS:
@@ -316,11 +352,14 @@ func _school_list() -> void:
 			if active or _hover==key:_fade(area,Color(ink,.14),Color(ink,.02),true)
 			_text(area.position.x,101,area.size.x,"2v2v2" if mode==222 else "%d v %d" % [mode,mode],23,ink,MID,true)
 			_line(area.position.x,area.end.y,area.size.x,ink if active or _hover == key else RULE)
-		_text(467,67,200,"Tab    Change format",15,MUTED,RIGHT)
+		_text(467,67,200,"Left / right    Format" if pad else "Tab    Change format",15,MUTED,RIGHT)
 	_line(61,137,606)
 	_text(69,181,160,"School & class",18,SILVER,LEFT,true)
-	_text(259,182,240,arena.game.schools.title(shown,path,aspect),23,tone,LEFT,true)
-	_text(429,181,238,"Flight and control" if shown==1 and aspect==0 and arena.game.profile.nacrewing else arena.CLASS_ROLE[aspect] if aspect else Schools.ROLES[shown],17,SILVER,RIGHT)
+	var title:String=arena.game.schools.title(shown,path,aspect)
+	var role:String="Flight and control" if shown==1 and aspect==0 and arena.game.profile.nacrewing else arena.CLASS_ROLE[aspect] if aspect else Schools.ROLES[shown]
+	var name_w:=ceilf(_heading.get_string_size(title,LEFT,-1,23).x)+3.
+	_text(249,182,name_w,title,23,tone,LEFT,true)
+	_text(261+name_w,181,406.-name_w,role,17,SILVER,RIGHT)
 	for i in Schools.NAMES.size():
 		var box: Rect2 = _boxes["school%d" % i]
 		var p := box.position
@@ -348,41 +387,43 @@ func _school_list() -> void:
 	for i in 5:
 		var spell: Dictionary = spells[i]
 		var y := 228.+i*65.
-		var crest:=Rect2(247,y-19,45,45)
+		var crest:=Rect2(249,y-20,48,48)
 		draw_texture_rect(_preview_icon(shown,path,i+1,aspect),crest,false)
-		draw_rect(crest,Color(tone,.64),false,1.)
-		_text(250,y+22,20,str(i+1),15,PAPER)
-		_text(304,y,245,spell.title,19,PAPER)
-		var timed:bool=arena.state!=""
+		SpellArt.bezel(self,crest.grow(2.),false,false)
+		var key:String=labels[i]
+		var label_w:=maxf(17.,ceilf(_body.get_string_size(key,LEFT,-1,14).x)+6.)
+		draw_rect(Rect2(crest.end.x-label_w,y+12,label_w,17),Color("#040909ed"))
+		_text(crest.end.x-label_w,y+25,label_w,key,14,PAPER,MID)
+		_text(307,y,253,spell.title,19,PAPER)
 		var timing:String="100% charge" if i==4 and not timed else _seconds(spell.cd)
-		_text(553,y,114,timing,16,MUTED,RIGHT)
-		var desc:String=spell.text
-		if timed and shown==1 and aspect==0 and arena.game.profile.nacrewing:
-			if i==0:desc="Breathe ice in a narrow fan, grazing two more foes."
-			if i==1:desc="Fly faster, gain reach for 4 s and chill a foe."
-		if timed and shown==3 and aspect==0 and i==0:desc="Strike a single rival with focused starlight."
-		if timed and shown==3 and aspect==0 and i==4:desc="Strike everyone in sight with dragonlight."
-		if _body.get_string_size(desc,LEFT,-1,16).x<=372.:
-			_text(304,y+23,372,desc,16,SILVER)
+		_text(562,y,105,timing,16,MUTED,RIGHT)
+		var desc:String=page[i] if timed else spell.text
+		if not timed and shown==Schools.HEALER and path==0:
+			if i==0:desc="Hold %s to mend your ally or the most wounded."%labels[0]
+			if i==1:desc="Cycle allies with up / down, then press %s."%labels[1] if pad else "Click an ally or portrait, then press 2 to heal."
+		if _body.get_string_size(desc,LEFT,-1,16).x<=360.:
+			_text(307,y+23,360,desc,16,SILVER)
 		else:
-			draw_multiline_string(_body,Vector2(304,y+16),desc,LEFT,372.,14,2,SILVER)
+			draw_multiline_string(_body,Vector2(307,y+16),desc,LEFT,360.,14,2,SILVER)
 		if i < 4: _line(304,y+37,363,Color("#809da82f"))
 	_line(256,550,411)
-	_text(259,578,408,"1–7   Schools       ·       8, 9, 0, F7, F8   Classes",17,SILVER)
+	var help:="Up / down   Class      %s / %s   Path      %s   Equip"%[labels[3],labels[4],labels[5]] if pad else "1–7   Schools       ·       8, 9, 0, F7, F8   Classes"
+	_text(249,578,418,help,17,SILVER)
 	_mark(Vector2(267,603),0,GOLD)
 	var equipped:String="Healer    ·    "+_path_name(arena.game.profile.healing_path) if chosen==Schools.HEALER else arena.game.schools.title(chosen)
 	_text(283,609,384,"Equipped    ·    "+equipped,16,GOLD)
+	if timed:_tactic(page,labels,tone)
 	if lobby:_leaderboard(chosen,shown,path)
 	else:_healing_paths(chosen,shown,path)
 	if lobby:
-		_action("start","Enter","Start match    ·    "+arena.format_label(),true)
-		_action("close","Esc","Return to College")
-		_action("beacons",arena.game.key_label(KEY_N),"Beacons 5v5")
-		_action("strait",arena.game.key_label(KEY_G)+" / R3","The Strait 10v10")
+		_action("start",labels[0] if pad else "Enter","Start "+arena.format_label()+"    ·    "+arena.game.schools.title(chosen),true)
+		_action("close",labels[1] if pad else "Esc","Return to College")
+		_action("beacons",labels[2] if pad else arena.game.key_label(KEY_N),"Beacons 5v5")
+		_action("strait","R3" if pad else arena.game.key_label(KEY_G),"The Strait 10v10")
 		if arena.notice.is_empty():
 			_text(62,784,605,"Local AI   ·   Unranked   ·   Hold circles to reach 95 points   ·   Respawn in 6 s",16,GOLD if _hover in ["beacons","strait"] else SILVER,MID)
 	else:
-		_action("close","Esc","Cancel")
+		_action("close",labels[1] if pad else "Esc","Cancel")
 	if not arena.notice.is_empty():
 		_text(62,784 if lobby else 746,606,arena.notice,17,SEA)
 
@@ -436,7 +477,8 @@ func _leaderboard(chosen:int,shown:int,path:int) -> void:
 	_text(1030,438,355,"Win +25     ·     Loss −15     ·     Draw 0",16,SILVER)
 	_text(1030,463,355,"+5 to the winning damage + healing leader",15,MUTED)
 	_text(1030,503,350,"Healer paths",23,PAPER,LEFT,true)
-	_text(1030,532,354,_fit_name(PATH_NOTES[path] if shown==Schools.HEALER else "Click a path or press F1–F6.",354,16),16,SILVER)
+	var controls:="Shoulder buttons to preview a path." if _controller() else "Click a path or press F1–F6."
+	_text(1030,532,354,_fit_name(PATH_NOTES[path] if shown==Schools.HEALER else controls,354,16),16,SILVER)
 	for i in PATH_NOTES.size():
 		var box:Rect2=_boxes["path%d"%i]
 		var p:=box.position
@@ -474,8 +516,8 @@ func _healing_paths(chosen:int,shown:int,path:int) -> void:
 		if worn:_mark(p+Vector2(331,22),0,GOLD)
 		if i<PATH_NOTES.size()-1:_line(p.x+91,box.end.y+1.,252,Color("#809da82f"))
 	_line(1039,619,340)
-	_text(1039,651,340,"Hover to preview the five spells.",16,MUTED)
-	_text(1039,677,340,"Click a path or press F1–F6.",16,SILVER)
+	_text(1039,651,340,"Use the shoulders to preview paths." if _controller() else "Hover to preview the five spells.",16,MUTED)
+	_text(1039,677,340,"Press %s to equip."%_keys()[0] if _controller() else "Click a path or press F1–F6.",16,SILVER)
 
 func _path_crest(at:Vector2,index:int,ink:Color) -> void:
 	draw_circle(at,18.,Color(ink,.07),true,-1.,true)
@@ -597,7 +639,7 @@ func _match_hud() -> void:
 		else:
 			_text(p.x+41,p.y+34,164,status,15,tone,MID)
 		var center:=p+Vector2(21 if strait else 19,21)
-		if index==0 and arena.game.profile.get("nacrewing",false):
+		if index==0 and unit.get("nacrewing",false):
 			var radius:=18. if strait else 21.
 			NacreTable.crest(self,center,radius,not live)
 			if selected or over:draw_arc(center,radius,0.,TAU,44,GOLD,1.4,true)
@@ -638,7 +680,7 @@ func _plate(index: int,unit: Dictionary,box: Rect2,selected: bool,over: bool,tin
 		draw_line(p+Vector2(99,18),p+Vector2(99,27),edge,2.)
 
 func _unit_school(unit:Dictionary)->String:
-	if arena.game.profile.nacrewing and not arena.units.is_empty() and is_same(unit,arena.units[0]):return "Nacrewing"
+	if unit.get("nacrewing",false):return "Nacrewing"
 	if unit.get("healing_path",0)==2:return "Holy"
 	if unit.get("healing_path",0)==5:return "Tidecaller"
 	if unit.get("aspect",0)>0:return arena.game.schools.title(unit.school,-1,unit.aspect)
@@ -658,20 +700,58 @@ func _preview_icon(shown:int,path:int,slot:int,aspect:int=0)->Texture2D:
 	return SpellArt.icon(shown,slot,path,aspect)
 
 func _ability_icon(player:Dictionary,slot:int)->Texture2D:
-	if arena.game.profile.nacrewing and slot in range(1,6):return preload("res://code/nacre_icons.gd").icon(slot)
+	if player.get("nacrewing",false) and slot in range(1,6):return preload("res://code/nacre_icons.gd").icon(slot)
 	var path:int=player.get("fallen_path",-1)
 	return SpellArt.icon(player.school,slot,arena.game.profile.healing_path if path<0 else path,player.get("aspect",0))
 
+# Only the direct heal stays locked to a healthy ally. Other cures
+# fall back to the weakest reachable ally, even with a portrait pinned.
+func _patient_note()->String:
+	var i:int=arena.heal_target
+	if i<0 or i>=arena.size_mode:return ""
+	var unit:Dictionary=arena.units[i]
+	if unit.hp<=0.:return ""
+	if unit.hp>=arena.VITALITY:return "Full health"
+	var origin:Vector3=arena.units[0].node.position
+	var dest:Vector3=unit.node.position
+	if origin.distance_to(dest)>arena.RANGE:return "Move closer"
+	if arena._blocked(origin,dest):return "Behind cover"
+	return ""
+
+func _combo_slot(player:Dictionary,aspect:int)->int:
+	if player.hp<=0. or player.school==Schools.HEALER or player.get("nacrewing",false):return 0
+	if not arena._enemy(0,arena.target):return 0
+	var foe:Dictionary=arena.units[arena.target]
+	if foe.immune>0. or foe.mark_time<=0. or foe.mark!=player.school:return 0
+	var slot:=3
+	if player.cd[3]>0.:
+		if aspect!=3 or player.cd[5]>0.:return 0
+		slot=5
+	var origin:Vector3=player.node.position
+	var dest:Vector3=foe.node.position
+	if origin.distance_to(dest)>arena.RANGE or arena._blocked(origin,dest):return 0
+	return slot
+
+func _field_tip(nameplate:String,description:String,cd:float)->String:
+	return "%s    ·    %s    ·    %s" % [nameplate,description,_seconds(cd)]
+
 func _spell_bar(player: Dictionary) -> void:
-	var pad=arena.game.get("harbor_pad")
-	var controller:bool=pad!=null and pad.using_pad
-	var labels:Array=pad.bindings() if controller else ["1","2","3","4","5","6"]
+	var controller:=_controller()
+	var labels:=_keys()
 	var tone: Color = Schools.COLORS[player.school]
 	Vesper.cornice(self,SPELL_BAR)
 	var path:int=player.get("fallen_path",-1)
 	var aspect:int=player.get("aspect",0)
-	var spells:Array=arena.game.schools.book(player.school,path,aspect)
-	_text(312,BAR_Y+28,192,arena.game.schools.title(player.school,path,aspect)+"    [%s]"%arena.game.key_label(KEY_T),16,GOLD,RIGHT,true)
+	var nacre:bool=player.get("nacrewing",false)
+	var spells:Array=arena.game.nacre_spells.BOOK if nacre else arena.game.schools.book(player.school,path,aspect)
+	var page:=Fieldbook.page(player.school,arena.game.profile.healing_path if path<0 else path,aspect,nacre)
+	var healer:bool=player.school==Schools.HEALER and player.hp>0.
+	var patient:=_patient_note() if healer else ""
+	var healthy:bool=healer and arena.units[arena._lowest(0)].hp>=arena.VITALITY
+	var combo:=_combo_slot(player,aspect)
+	var title:String="Nacrewing" if nacre else arena.game.schools.title(player.school,path,aspect)
+	var change:String=arena.game.harbor_pad.menu_keys()[4] if controller else arena.game.key_label(KEY_T)
+	_text(303,BAR_Y+28,215,title+"    [%s]"%change,16,GOLD,RIGHT,true)
 	if arena.auto:_text(937,BAR_Y+28,180,"Auto heal" if player.school==Schools.HEALER else "Auto attack",15,SEA,LEFT)
 	for index in 5:
 		var spell: Dictionary = spells[index]
@@ -679,12 +759,15 @@ func _spell_bar(player: Dictionary) -> void:
 		var key := "spell%d" % slot
 		var area: Rect2 = _boxes[key]
 		var over := _hover == key
-		_ability(area,labels[index],slot,player.cd[slot],tone,over,_ability_icon(player,slot),spell.cd)
-		if aspect==Schools.NINJA and slot in [3,5] and player.cd[slot]<=0. and arena.game.schools.echo_ready():
-			draw_rect(Rect2(area.position+Vector2(4,6),Vector2(46,46)),GOLD,false,2.)
+		var unavailable:bool=(healthy and slot!=4) or (slot==2 and not patient.is_empty())
+		var echo:bool=aspect==Schools.NINJA and slot in [3,5] and player.cd[slot]<=0. and arena.game.schools.echo_ready()
+		_ability(area,labels[index],slot,player.cd[slot],tone,over,_ability_icon(player,slot),spell.cd,unavailable,combo==slot or echo)
 		if over:
 			draw_rect(Rect2(404,657,632,37),Color("#06111aed"))
-			var tip:="%s    ·    %s    ·    %s" % [spell.title,spell.text,_seconds(spell.cd)]
+			var detail:String=page[index]
+			if unavailable and player.cd[slot]<=0.:
+				detail="Target at full health. Click again for Auto." if slot==2 and patient=="Full health" else patient if slot==2 and patient!="" else "No wounded ally in reach and sight."
+			var tip:=_field_tip(spell.title,detail,spell.cd)
 			var px:=17
 			while px>13 and _body.get_string_size(tip,LEFT,-1,px).x>615.:px-=1
 			_text(413,681,615,tip,px,PAPER,MID)
@@ -701,17 +784,19 @@ func _spell_bar(player: Dictionary) -> void:
 		if controller:
 			move=labels[5]+(" to jump" if arena.dash_cd>0. else " to dash")
 			move+="    ·    Up / down then "+labels[1]+" to heal" if player.school==Schools.HEALER else "    ·    Left / right to target"
-		elif player.school==Schools.HEALER and arena.heal_target>=0:move="Healing   ·   "+arena.units[arena.heal_target].tag
+		if healer and arena.heal_target>=0:
+			var status:String=patient if patient!="" else "[%s] Heal"%labels[1]
+			move=_fit_name(arena.units[arena.heal_target].tag,124.,16)+"   ·   "+status+("   ·   Up / down" if controller else "   ·   Click again for Auto")
 		_text(462,BAR_Y-10,419,move,16,SILVER,MID)
 
-func _ability(box: Rect2,key: String,slot: int,left: float,_tint: Color,over: bool,icon:Texture2D,period:float) -> void:
+func _ability(box: Rect2,key: String,slot: int,left: float,_tint: Color,over: bool,icon:Texture2D,period:float,unavailable:=false,primed:=false) -> void:
 	var crest:=box.grow(-3.)
 	crest.size.y=crest.size.x
 	var depth:=SpellArt.press_depth(arena.game.magic.press_age(slot))
-	draw_texture_rect(icon,SpellArt.pressed_face(crest,depth),false,Color.WHITE if left<=0. else Color("#768393"))
+	draw_texture_rect(icon,SpellArt.pressed_face(crest,depth),false,Color.WHITE if left<=0. and not unavailable else Color("#768393"))
 	if left>0.:SpellArt.recharge(self,crest,left/maxf(.01,period))
 	SpellArt.pearl(self,crest,depth)
-	SpellArt.bezel(self,crest.grow(2.),over,left>0.)
+	SpellArt.bezel(self,crest.grow(2.),over,left>0. or unavailable,primed)
 	if left>0.:_text(crest.position.x,crest.position.y+32,crest.size.x,"%.1f"%(ceilf(left*10.)/10.),17,PAPER,MID)
 	var font_size:=14 if key.length()>2 else 16
 	var w:=maxf(17.,_body.get_string_size(key,LEFT,-1,font_size).x+5.)
@@ -725,13 +810,16 @@ func _sheet(box: Rect2) -> void:
 	_line(box.position.x,box.end.y,box.size.x,Color("#94adb55c"))
 
 func _pause() -> void:
-	_sheet(Rect2(500,225,440,384))
-	_text(526,281,388,arena.map_name(),25,PAPER,MID,true)
-	_text(540,315,360,"Match paused",18,SILVER,MID)
-	_action("resume","Esc","Resume",true)
-	_action("lobby",arena.game.key_label(KEY_K),"Arena lobby")
-	_action("camera","","Camera View    "+("MMO" if arena.game.world.mmo else "ARPG"))
-	_action("close","","Return to College")
+	var pad:=_controller()
+	var labels:=_keys()
+	_sheet(Rect2(500,195,440,402))
+	_text(526,245,388,arena.map_name(),25,PAPER,MID,true)
+	_text(540,276,360,"Match paused",18,SILVER,MID)
+	_action("attune",labels[5] if pad else arena.game.key_label(KEY_T),"School & class")
+	_action("resume",labels[0] if pad else "Esc","Resume",true)
+	_action("lobby","Back" if pad else arena.game.key_label(KEY_K),"Arena lobby")
+	_action("camera",labels[2] if pad else "","Camera View    "+("MMO" if arena.game.world.mmo else "ARPG"))
+	_action("close",labels[1] if pad else "","Return to College")
 
 func _result() -> void:
 	var trio:bool=arena.team_count==3

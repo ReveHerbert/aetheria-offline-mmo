@@ -171,7 +171,7 @@ func handle(g,event:InputEvent)->bool:
 		if button==JOY_BUTTON_BACK:_end_revive()
 		if button==JOY_BUTTON_X:g.leap.release(not active(g) and not fighting(g))
 		return true
-	if not _focused or g.ending_session or g.arena.choosing:return false
+	if not _focused or g.ending_session:return false
 	if event.device!=_device:
 		var dead:float=g.profile.stick_zone*.01
 		if not _held.is_empty() or (_triggers!=Vector2.ZERO and not _block_flight) or _left.length()>dead or _right.length()>dead:
@@ -180,7 +180,7 @@ func handle(g,event:InputEvent)->bool:
 		_use_device(event.device)
 	if _held.has(button):return true
 	using_pad=true
-	if g.arena.state!="":
+	if g.arena.choosing or g.arena.state!="":
 		_held[button]=true
 		g.arena.pad_button(button)
 		return true

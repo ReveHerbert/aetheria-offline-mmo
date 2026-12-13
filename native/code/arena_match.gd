@@ -49,6 +49,7 @@ var view
 var state := ""
 var choosing := false
 var preview := Schools.ARCANE
+var _mouse_preview:=""
 var preview_path := -1
 var preview_aspect := 0
 const CLASS_SCHOOL := Schools.ASPECT_SCHOOLS
@@ -208,6 +209,7 @@ func respec(id:int):
 	elif not units.is_empty():
 		units[0].school=id
 		units[0].aspect=game.schools.aspect_for(id)
+		units[0].nacrewing=game.profile.nacrewing
 		units[0].erase("sapling")
 		units[0].erase("oak")
 		# The support slot can change hands without refreshing any resources.
@@ -277,6 +279,9 @@ func start():
 			"bloom":0.,"choice":-1,"rethink":0.,"pause":.32+.14*(offset if team_count==3 or size_mode>=5 else i),
 			"barrier":0.,"cast":0.,"lane":pos.z},true)
 		if i>0:_train(u)
+		# The current round keeps its form while the fallen player browses
+		# a different loadout. Respawn and rematch apply the new selection.
+		else:u.nacrewing=game.profile.nacrewing
 		units.append(u)
 		Schools.Regalia.dress(u.node,school)
 		game.face(u.node,HEADINGS[team] if team_count==3 else Vector3.LEFT*side)
@@ -358,6 +363,7 @@ func _choose(on:bool):
 	view.queue_redraw()
 
 func _preview(hit:="")->void:
+	_mouse_preview=hit
 	preview=game.profile.school
 	preview_aspect=game.schools.aspect_for(preview)
 	preview_path=-1
@@ -396,11 +402,40 @@ func _pause():
 func zoom_pad(amount:float)->void:
 	_zoom=clampf(_zoom+amount,15.,24.)
 
+# Browsing never changes a loadout, spends a save or restarts a spell.
+# Up/down visits the twelve left-hand entries. The shoulders browse paths.
+func _browse_book(key:int)->bool:
+	_mouse_preview=""
+	if key in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
+		var schools:=Schools.NAMES.size()
+		var count:=schools+Schools.ASPECTS.size()-1
+		var index:=schools-1+preview_aspect if preview_aspect else preview
+		index=posmod(index+(1 if key==JOY_BUTTON_DPAD_DOWN else -1),count)
+		preview_path=-1
+		preview_aspect=maxi(0,index-schools+1)
+		preview=CLASS_SCHOOL[preview_aspect] if preview_aspect else index
+	elif key in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
+		var path:int=preview_path if preview_path>=0 else game.profile.healing_path
+		var direction:=1 if key==JOY_BUTTON_RIGHT_SHOULDER else -1
+		preview_path=posmod(path+direction,game.schools.paths.TITLES.size())
+		preview=Schools.HEALER
+		preview_aspect=0
+	elif key==JOY_BUTTON_X or (choosing and key==JOY_BUTTON_A):
+		if preview_path>=0:_apply_path(preview_path)
+		else:_apply(preview,preview_aspect)
+	elif choosing and key==JOY_BUTTON_B:_choose(false)
+	else:return false
+	return true
+
 func pad_button(key:int)->void:
 	var pad=game.harbor_pad
+	if choosing or state=="lobby":
+		view.queue_redraw()
+		if _browse_book(key) or choosing:return
 	match state:
 		"lobby":
 			if key==JOY_BUTTON_A:start()
+			elif key==JOY_BUTTON_Y:battleground()
 			elif key==JOY_BUTTON_RIGHT_STICK:battleground(true)
 			elif key==JOY_BUTTON_B:leave()
 			elif key in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT]:
@@ -413,7 +448,8 @@ func pad_button(key:int)->void:
 			elif key==JOY_BUTTON_BACK:open()
 			return
 		"paused":
-			if key in [JOY_BUTTON_START,JOY_BUTTON_A]:_pause()
+			if key==JOY_BUTTON_X:_choose(true)
+			elif key in [JOY_BUTTON_START,JOY_BUTTON_A]:_pause()
 			elif key==JOY_BUTTON_Y:game.set_camera_view(not game.world.mmo)
 			elif key==JOY_BUTTON_B:leave()
 			elif key==JOY_BUTTON_BACK:open()
@@ -474,12 +510,16 @@ func handle(event:InputEvent) -> bool:
 	if event is InputEventMouse:
 		if event is InputEventMouseMotion and (choosing or state=="lobby"):
 			hit=view.pick(event.position)
-			_preview(hit)
-			view.queue_redraw()
+			if game.harbor_pad.using_pad and event.relative.is_zero_approx():return true
+			if hit!=_mouse_preview or game.harbor_pad.using_pad:
+				game.harbor_pad.using_pad=false
+				_preview(hit)
+				view.queue_redraw()
 		elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 			hit=view.pick(event.position)
 			if event.button_index==MOUSE_BUTTON_LEFT:click=hit
 	if choosing or state=="lobby":
+		if down or not click.is_empty():view.queue_redraw()
 		if (down and key==KEY_ESCAPE) or click=="close" or (choosing and down and key==KEY_T):
 			if choosing:_choose(false)
 			else:leave()
@@ -509,7 +549,7 @@ func handle(event:InputEvent) -> bool:
 			if click in ["mode2","mode3","mode5","mode222"]:set_format(click.trim_prefix("mode").to_int())
 			if (down and key in [KEY_ENTER,KEY_KP_ENTER]) or click=="start":start()
 		return true
-	if down and key==KEY_T:
+	if (down and key==KEY_T) or (state=="paused" and click=="attune"):
 		_choose(true)
 		return true
 	if state in ["result","paused"]:
@@ -831,7 +871,10 @@ func _cast(i:int,slot:int,j:int) -> bool:
 				if chosen.hp>0. and chosen.hp<VITALITY and origin.distance_to(spot)<=RANGE and not _blocked(origin,spot):
 					j=heal_target
 		elif slot!=2 or j<0 or j>=units.size() or units[j].team!=u.team:j=_lowest(i)
-		if units[j].hp<=0. or units[j].hp>=VITALITY:return false
+		if units[j].hp<=0. or units[j].hp>=VITALITY:
+			if i==0 and slot==2:
+				_say("Target at full health" if heal_target>=0 else "No wounded ally in reach and sight")
+			return false
 	elif self_cast:j=i
 	elif not _enemy(i,j):
 		j=_best_enemy(i)
@@ -1150,7 +1193,9 @@ func _resolve(dt:float):
 	game.sound("chime",true)
 
 func tick(dt:float):
-	view.queue_redraw()
+	# The selection panes redraw on input. Keep the 3D spell preview
+	# animating independently while a leaderboard is open.
+	if state!="lobby":view.queue_redraw()
 	if choosing or state in ["paused","result"]:return
 	game.clock+=dt
 	game.magic.advance(dt)
