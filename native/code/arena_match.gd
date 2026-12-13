@@ -798,18 +798,30 @@ func _best_enemy(id:int) -> int:
 	var best:=-1
 	var available:=-1
 	var open_score:=INF
-	for j in units.size():
-		if not _enemy(id,j):continue
+	var origin:Vector3=u.node.position
+	# In a two-sided field the opposing company is contiguous. The third
+	# team still needs the entire roster for its pressure estimate.
+	var start:=size_mode if team_count==2 and u.team==0 else 0
+	var end:=size_mode if team_count==2 and u.team==1 else units.size()
+	for j in range(start,end):
 		var candidate:=units[j]
-		var dist:float=u.node.position.distance_to(candidate.node.position)
-		var weight:float=dist+3.*candidate.hp/VITALITY
-		var covered:=_blocked(u.node.position,candidate.node.position)
-		if covered:weight+=4.
-		if candidate.school==6:weight-=.8
-		if elimination and id!=0 and not covered and dist<=RANGE:
-			# Commit to a finish across a lane when a vulnerable opponent
-			# is exposed. Respect line of sight even during a retreat.
+		if candidate.hp<=0. or candidate.team==u.team:continue
+		var point:Vector3=candidate.node.position
+		var dist:=origin.distance_to(point)
+		var base:float=dist+3.*candidate.hp/VITALITY
+		var priority:=.8 if candidate.school==6 else 0.
+		var weight:=base-priority
+		if elimination and id!=0 and dist<=RANGE:
 			weight-=4.2*(1.-smoothstep(.15,.55,candidate.hp/VITALITY))
+		# This is the lowest possible cost. Cover and pressure can only
+		# increase it. Once a legal shot exists, pursuit is a fallback
+		# we cannot use, even if its raw score is lower.
+		var ready:bool=id!=0 and dist<=RANGE and candidate.immune<=0.
+		if available>=0:
+			if not ready or weight>=open_score:continue
+		elif not ready and weight>=score:continue
+		var covered:=_blocked(origin,point)
+		if covered:weight=base+4.-priority
 		# Estimate pressure from the visible third duo, without consulting
 		# another wizard's private target or the player's selection.
 		if team_count==3 and id!=0:
@@ -823,7 +835,7 @@ func _best_enemy(id:int) -> int:
 			best=j
 		# Bots can engage now instead of chasing a low-health opponent
 		# behind stone. Keep the usual pursuit if no legal shot exists.
-		if id!=0 and not covered and dist<=RANGE and candidate.immune<=0. and weight<open_score:
+		if ready and not covered and weight<open_score:
 			open_score=weight
 			available=j
 	return available if available>=0 else best

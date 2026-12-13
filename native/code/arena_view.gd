@@ -188,6 +188,10 @@ func _position_units() -> void:
 		occupied[3]=Rect2(1190,0,226,148+MOON_OFFSET)
 	if arena.notice!="":occupied.append(STRAIT_NOTICE if arena.size_mode>=10 or arena.elimination else Rect2(538,614,364,42))
 	var faces: Dictionary = {}
+	# One projection frame for the whole roster, including the sixteen
+	# corners of the two animated fittings on each visible wizard.
+	var to_ui:=get_global_transform_with_canvas().affine_inverse()
+	var to_eye:=camera.global_transform.affine_inverse() if is_instance_valid(camera) else Transform3D.IDENTITY
 	for index in arena.units.size():
 		var unit: Dictionary = arena.units[index]
 		var side: int = unit.team
@@ -198,8 +202,8 @@ func _position_units() -> void:
 		rows[side] += 1
 		if unit.hp <= 0. or not is_instance_valid(unit.node) or not is_instance_valid(camera): continue
 		var point: Vector3 = unit.node.global_position + Vector3.UP*1.94
-		if camera.to_local(point).z>=-camera.near:continue
-		var pos := _logical(camera.unproject_position(point))
+		if (to_eye*point).z>=-camera.near:continue
+		var pos := (to_ui*camera.unproject_position(point)-_origin)/_zoom
 		if arena.size_mode==20 and not _canvas.grow(65.).has_point(pos):continue
 		var face := Rect2(pos-Vector2(29,22),Vector2(58,44))
 		# Protect the actual animated fittings. The shoulder piece changes with the school.
@@ -207,10 +211,11 @@ func _position_units() -> void:
 			var part := unit.figure.get_node_or_null(path) as MeshInstance3D
 			if not is_instance_valid(part) or not part.visible: continue
 			var box:=part.get_aabb()
+			var world:=part.global_transform
 			for i in 8:
-				var corner:=part.to_global(box.get_endpoint(i))
-				if camera.to_local(corner).z>=-camera.near:continue
-				face=face.expand(_logical(camera.unproject_position(corner)))
+				var corner:=world*box.get_endpoint(i)
+				if (to_eye*corner).z>=-camera.near:continue
+				face=face.expand((to_ui*camera.unproject_position(corner)-_origin)/_zoom)
 		occupied.append(face.grow(3.))
 		if _canvas.has_point(pos): faces[index]=Vector2(pos.x,minf(face.position.y,pos.y-31.))
 	# Reserve the first free space above a cluster for the active rival.
