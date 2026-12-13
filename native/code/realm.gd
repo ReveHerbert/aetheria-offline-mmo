@@ -1370,7 +1370,15 @@ func _world_action(event):
 		if key==KEY_F10 and hud.page in ["","settings","pause"]:
 			hud.open("layout")
 			return
-		if key==KEY_J and hud.page=="result":
+		if key in [KEY_I,KEY_J] and hud.page in ["finder","equipment"] and not (event.ctrl_pressed or event.meta_pressed or event.alt_pressed):
+			var selected:="finder" if key==KEY_I else "equipment"
+			if hud.page==selected:
+				if not town:hud.close_journal()
+				else:hud.close()
+			elif town:hud.open(selected)
+			get_viewport().set_input_as_handled()
+			return
+		if key==KEY_I and hud.page=="result":
 			if not endless.active:hud.open_result_journal()
 			return
 		if key==KEY_N and hud.page=="result":
@@ -1391,8 +1399,8 @@ func _world_action(event):
 		if key==KEY_F11:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		elif key==KEY_G:toggle_rally()
 		elif key==KEY_V:toggle_focus_order()
-		elif key==KEY_J and town:hud.open("finder")
-		elif key==KEY_I and town:hud.open("equipment")
+		elif key==KEY_I and town:hud.open("finder")
+		elif key==KEY_J and town:hud.open("equipment")
 		elif key==KEY_C and town:hud.open("wizard")
 		elif key==KEY_B and town:hud.open("stable")
 		elif key==KEY_M and town:toggle_mount()

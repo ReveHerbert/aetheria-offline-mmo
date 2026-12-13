@@ -61,9 +61,9 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var x := 0.0
 	for spec in [
-		["Instances",game.key_label(KEY_J),"finder",164.,"Choose a destination and difficulty."],
+		["Instances",game.key_label(KEY_I),"finder",164.,"Choose a destination and difficulty."],
 		["Wizard",game.key_label(KEY_C),"wizard",136.,"Choose your Wizard's name and appearance."],
-		["Equipment",game.key_label(KEY_I),"equipment",168.,"Open season chests and equip your gear."],
+		["Equipment",game.key_label(KEY_J),"equipment",168.,"Open season chests and equip your gear."],
 		["Stables",game.key_label(KEY_B),"stable",144.,"Choose a mount and ride through Lysmer."],
 	]:
 		var item = DockAction.new()

@@ -6,6 +6,9 @@ Running an older version on that profile can overwrite newer settings.
 
 This edition runs locally with AI companions and opponents.
 
+In town press I for instances, J for equipment or C for your wizard.
+Press I or J again to close that page.
+
 BLACKBRIAR   /   7.0.30
 
 All thirteen dungeon bosses and eight twenty-person raid bosses now
@@ -20,7 +23,7 @@ are unchanged.
 
 THE DROWNED TOLL   /   7.0.29
 
-Press J in town, open Raids, choose Grand 40 (B), then Enter Grand Raid.
+Press I in town, open Raids, choose Grand 40 (B), then Enter Grand Raid.
 Face any raid boss and its guards with 39 local allies in eight groups.
 High Tide adds crossing waves. R retries and N continues after a win.
 Direct and Voyage still field twenty wizards.
@@ -83,7 +86,7 @@ THE LITANIES   /   7.0.23
 
 At the college, press T and choose Astralist with 0. Call down a comet
 with 3 and a supernova with 5. Try Storm's Skyfall and Fire's Blue Sun
-in the same spot. For Holy, open the journal with J and choose Healer,
+in the same spot. For Holy, open the journal with I and choose Healer,
 then F3. Cast 4 for Golden Vault. When your allies need healing, cast
 5 to unfurl the wings of Ascension.
 
@@ -191,7 +194,7 @@ Click Waves 5 or Waves 20 beside Arena, or press Y or Shift+Y directly.
 There is no final wave. Survive an elite every third wave and help up
 fallen allies when you can.
 
-Open J and scroll to the end of Dungeons. Win on either route to unlock
+Open I and scroll to the end of Dungeons. Win on either route to unlock
 the matching mount, or reach its seasonal XP threshold. XP stays yours.
 
 The Pearl Engine       Pearlcoil           450 XP   Step off the teeth.
@@ -205,7 +208,7 @@ Try Free Flight.cmd to ride all 33 mounts without touching your save.
 
 EXPEDITIONS
 
-Open the journal with J. Choose Direct (D) to face the boss and guards
+Open the journal with I. Choose Direct (D) to face the boss and guards
 in one room or Voyage (V) for both bridge crossings. All thirteen dungeons
 and eight raids support both routes. Direct is the initial setting.
 Quick entry remembers your choice. Each route keeps its own best times.
@@ -300,7 +303,7 @@ Kill a summoned foe to interrupt its attack. Killing the boss dismisses
 its summons. The original guards still have to fall. Endless Tide keeps
 its own wave rules.
 
-J opens the journal. As a healer, click a party member in the world or on their portrait, then press 2. Click the same ally again for automatic selection. Right click starts automatic healing.
+I opens the journal. As a healer, click a party member in the world or on their portrait, then press 2. Click the same ally again for automatic selection. Right click starts automatic healing.
 Earlier record times were set under different conditions.
 
 B opens Stables. Choose a size for each mount with the Size button.
@@ -312,7 +315,7 @@ room. The north door of the hall leads to the Time Cathedral.
 ENDLESS TIDE
 
 Press Y at college for five wizards or Shift+Y for twenty. You can also
-press J, choose a role and select either Endless Tide button.
+press I, choose a role and select either Endless Tide button.
 The party faces a new formation each wave. Look for the pale circles
 during combat. Gold marks the next elite, which comes every third wave.
 
@@ -341,7 +344,7 @@ rating change. Press K there to see the updated leaderboard.
 
 LEGENDARIES
 
-Press I at college. Open an earned chest, select the slot and choose
+Press J at college. Open an earned chest, select the slot and choose
 Legendaries. Choose one of eight powers and press Equip legendary.
 You can change it freely or restore the base item. Your nine choices
 follow your school or healer path when you switch. They work in
@@ -353,7 +356,7 @@ on every fourth basic spell. The Crown of Yesterday refreshes spells
 
 SEASONAL XP
 
-Press I and choose Ways to earn XP for your live discovery checklist.
+Press J and choose Ways to earn XP for your live discovery checklist.
 Seasonal XP unlocks equipment, mounts and arcane foci. You keep all
 your XP when you open chests or ride. Earlier stable bonds carry over.
 Each full 500 of the old unspent balance converts to 150 XP once.
@@ -376,12 +379,12 @@ return a familiar gift for another 30.
 
 THE MOONWAKE COLLECTION
 
-Start with I and select Try full set. Drag your wizard to see the back.
+Start with J and select Try full set. Drag your wizard to see the back.
 Press K for 2v2, Shift+K for 3v3 or Shift+O for 2v2v2. Matches use local AI.
 R replays the same arena. Return to college and enter again to visit
 the next of six arenas.
 
-Back at college, press I. Select a chest, choose Open chest, then Equip.
+Back at college, press J. Select a chest, choose Open chest, then Equip.
 Your gear strengthens you in dungeons and raids. Arena stats stay equal.
 Arcane Foci leads to your recovered expedition treasures.
 
@@ -401,7 +404,7 @@ Your staff casts spells while the sheathed sword empowers them.
 
 PLAY A HEALER
 
-Press J and choose Healer. Pick Classic, Nature, Holy, Mistweaver,
+Press I and choose Healer. Pick Classic, Nature, Holy, Mistweaver,
 Lifebloom or Water with the mouse or F1 through F6. Double-click a
 dungeon or select it and press Enter. In a dungeon of five, you are
 the only healer. In a raid of twenty, three other healers join you.
@@ -445,7 +448,7 @@ its library. In the six outer worlds, use F to reach three seals in
 order. Collect all three for a relic. The relic dial equips one at a time.
 
 Right-click to attack or auto-heal. Tab changes targets. Use 1 to 5 for spells,
-6 for Mist Step and H for a tonic. J opens Instances. Q and E start
+6 for Mist Step and H for a tonic. I opens Instances. Q and E start
 a dungeon or raid in ARPG. In MMO use Shift+Q and Shift+E. Follow the
 shortcut labels on your keyboard layout. C opens the wizard atelier.
 F11 switches window mode.

@@ -103,18 +103,12 @@ func setup(hud, initial_high_tide := false) -> void:
 	var top := _horizontal(self, 14)
 	var title := _text(top,"Instances",32,true)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var purse := _text(top,"%d seasonal XP" % _game.season.xp,18,false,SILVER)
-	purse.name = "SeasonXP"
 	if _game.town:
-		for size_mode in [2,3,222]:
-			var arena := Button.new()
-			var key: String = ("" if size_mode==2 else "Shift+")+_game.key_label(KEY_O if size_mode==222 else KEY_K)
-			var label := ("2v2v2" if size_mode==222 else "%dv%d" % [size_mode,size_mode])+"   "+key
-			var link_name:="OpenArena" if size_mode==2 else "OpenArena3" if size_mode==3 else "OpenTriad"
-			_button(arena,link_name,label,_game.quick_arena.bind(size_mode))
-			arena.tooltip_text = ("Last duo standing wins. " if size_mode==222 else "Fight with AI teammates and opponents. ")+"Win 150 seasonal XP or earn 30 for a completed loss or draw."
-			top.add_child(arena)
-			_arena_buttons.append(arena)
+		var arena:=Button.new()
+		_button(arena,"OpenArena","PvP    "+_game.key_label(KEY_O),_game.arena_lobby)
+		arena.tooltip_text="Arena lobby   ·   Choose a format, view ratings or enter a battleground."
+		top.add_child(arena)
+		_arena_buttons.append(arena)
 	_button(_close,"CloseJournal","Close   Esc",_close_journal)
 	top.add_child(_close)
 	_rule(self)
@@ -397,6 +391,7 @@ func _sync_role() -> void:
 	var path: int = _game.profile.healing_path
 	_damage.set_pressed_no_signal(not healing)
 	_healer.set_pressed_no_signal(healing)
+	_path_heading.get_parent().visible=healing
 	_healer.tooltip_text = "Heal the party with %s spells. Select any path to switch." % _paths[path].text
 	for id in _paths.size():
 		_paths[id].set_pressed_no_signal(healing and path == id)
@@ -416,6 +411,7 @@ func _choose_role(healing: bool, path := -1) -> void:
 	if not healing and aspect>0:_game.schools.choose_class(aspect)
 	else:_game.schools.choose(_game.schools.HEALER if healing else _damage_school)
 	_sync_role()
+	_show_destination(selected_id)
 	_list.grab_focus()
 
 func _setup_hero(parent: Control) -> void:
@@ -655,7 +651,7 @@ func _show_destination(id: int) -> void:
 	stops.append(_close)
 	stops.append(_damage)
 	stops.append(_healer)
-	stops.append_array(_paths)
+	if _healer.button_pressed:stops.append_array(_paths)
 	for i in stops.size():
 		stops[i].focus_next = stops[i].get_path_to(stops[(i+1)%stops.size()])
 		stops[i].focus_previous = stops[i].get_path_to(stops[posmod(i-1,stops.size())])
@@ -751,7 +747,7 @@ func _pad_step(current: Control, key: int) -> void:
 		return
 	# Traverse by section, independent of scroll position and monitor aspect.
 	# Top links and Endless Tide only exist when opened from town.
-	var rows: Array = [_arena_buttons + [_close], [_damage,_healer] + _paths]
+	var rows: Array = [_arena_buttons + [_close], [_damage,_healer] + (_paths if _healer.button_pressed else [])]
 	if not _endless_buttons.is_empty(): rows.append(_endless_buttons)
 	rows.append_array([[_dungeons,_raids],[_list],[_direct,_voyage,_forty] if _forty.visible else [_direct,_voyage],[_boss_detail],[_tide_toggle],[_enter]])
 	for i in rows.size():

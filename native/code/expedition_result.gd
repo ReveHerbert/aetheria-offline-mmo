@@ -249,7 +249,7 @@ func _build_actions(game, victory: bool) -> void:
 		again.add_theme_stylebox_override("normal",_hud.style(Color("#173a43"),Color("#7dbeb4")))
 		_connect_actions([leave,again])
 		return
-	var journal := _action(actions,"ResultJournal","Instances    J",_hud.open_result_journal)
+	var journal := _action(actions,"ResultJournal","Instances    "+game.key_label(KEY_I),_hud.open_result_journal)
 	journal.tooltip_text = "Choose a dungeon or raid. Press Esc to return to this result."
 	var caption := "Play again" if victory else "Retry"
 	var retry := _action(actions,"RetryExpedition",caption+"    R",game.join.bind(game.site,game.high_tide,game.toll!=null))

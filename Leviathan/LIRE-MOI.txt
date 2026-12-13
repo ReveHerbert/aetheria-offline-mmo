@@ -6,6 +6,9 @@ Garde tout le dossier ensemble. Le profil de Stillwater est conservé.
 
 Cette version fonctionne en local avec des compagnons et des adversaires IA.
 
+En ville, I ouvre les instances, J l’équipement et C le personnage.
+Appuie de nouveau sur la même touche pour fermer les instances ou l’équipement.
+
 LA RONCE NOIRE   /   7.0.30
 
 Sur les treize boss de donjon et les huit boss de raid à vingt, des
@@ -23,7 +26,7 @@ et les vagues d’Endless Tide restent à l’abri des ronces.
 
 LE GLAS DES PROFONDEURS   /   7.0.29
 
-Appuie sur J en ville, ouvre Raids et choisis Grand 40 (B), puis
+Appuie sur I en ville, ouvre Raids et choisis Grand 40 (B), puis
 Enter Grand Raid. Tu affrontes le boss et ses gardes avec 39 alliés
 locaux, répartis avec toi en huit groupes de cinq. En High Tide, les
 vagues continuent pendant le Glas. R relance et N enchaîne après une
@@ -97,7 +100,7 @@ Au collège, appuie sur T et choisis Astralist avec 0. Lance 3 pour
 faire tomber une comète et 5 pour embraser le ciel. Essaie ensuite
 le sort 3 de Storm et le 5 de Fire au même endroit.
 
-Pour jouer Holy, ouvre le journal avec J, choisis Healer puis F3.
+Pour jouer Holy, ouvre le journal avec I, choisis Healer puis F3.
 Le sort 4 élève une voûte sur le groupe. Quand tes alliés sont
 blessés, le 5 déploie les ailes d'Ascension.
 
@@ -217,7 +220,7 @@ Clique sur Waves 5 ou Waves 20 à côté d'Arena, ou utilise
 Y ou Maj+Y. Il n'y a pas de dernière vague. Un élite apparaît toutes
 les trois vagues. Guette les renforts pendant le combat.
 
-Ouvre le journal avec J et descends en bas de la liste des donjons.
+Ouvre le journal avec I et descends en bas de la liste des donjons.
 Gagne sur l'un des deux itinéraires ou atteins le seuil d'XP pour
 débloquer la monture associée. Tu conserves toute ton XP.
 
@@ -233,7 +236,7 @@ les 33 montures sans toucher à ta sauvegarde.
 
 EXPÉDITIONS
 
-J ouvre le journal. Choisis Direct avec D pour entrer dans la salle du
+I ouvre le journal. Choisis Direct avec D pour entrer dans la salle du
 boss et de ses gardes, ou Voyage avec V pour traverser les deux ponts.
 Les treize donjons et les huit raids disposent des deux itinéraires.
 Direct est le choix initial. Le jeu garde ton dernier choix pour les
@@ -339,7 +342,7 @@ son attaque. À la mort du boss, les invocations se dissipent. Les gardes
 présents au début du combat restent à vaincre. Les vagues de Y conservent
 leurs propres règles.
 
-J ouvre le journal. En soigneur, clique sur un allié en jeu ou sur son portrait, puis appuie sur 2. Un deuxième clic sur la même cible rétablit le choix automatique. En soigneur, le clic droit active le soin automatique.
+I ouvre le journal. En soigneur, clique sur un allié en jeu ou sur son portrait, puis appuie sur 2. Un deuxième clic sur la même cible rétablit le choix automatique. En soigneur, le clic droit active le soin automatique.
 Les anciens chronos ont été réalisés dans des conditions différentes.
 
 B ouvre les écuries. Clique sur Size pour choisir Classic, Grand ou Titan
@@ -353,13 +356,13 @@ chemin du retour puis ouvre la porte sud. La cathédrale se trouve au nord.
 
 Échap ouvre le réglage de caméra. Le clic gauche déplace le sorcier en
 vue ARPG. En MMO, maintiens le clic et déplace la souris pour regarder.
-J ouvre le journal des donjons et raids.
+I ouvre le journal des donjons et raids.
 Free Flight.cmd permet de tout essayer sans sauvegarder ta progression.
 
 SURVIVRE AUX VAGUES
 
 Depuis le collège, utilise Y pour jouer à 5 ou Maj+Y pour jouer à 20.
-Avec J, choisis ton rôle puis l'un des deux boutons Endless Tide.
+Avec I, choisis ton rôle puis l'un des deux boutons Endless Tide.
 Les cercles indiquent où les ennemis vont surgir. L'or annonce un élite.
 
 Au début, les dégâts augmentent de 16 % par vague. Après la vague 3,
@@ -384,7 +387,7 @@ groupe. Essaie les six voies avec F1 à F6 en expédition.
 
 CHOISIR UN POUVOIR LÉGENDAIRE
 
-Au collège, appuie sur I. Ouvre un coffre gagné, choisis l'emplacement
+Au collège, appuie sur J. Ouvre un coffre gagné, choisis l'emplacement
 puis Legendaries. Sélectionne un pouvoir et valide avec Equip legendary.
 Les huit choix de chaque emplacement suivent ta classe et ta voie de
 soin. Tu peux changer de pouvoir sans perdre d'XP. Restore base rétablit

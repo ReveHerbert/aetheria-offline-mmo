@@ -66,7 +66,7 @@ Open `native/project.godot` with Godot 4.7.2 and press F5. For a Windows build, 
 ./native/Build-Windows.ps1 -Godot "C:/path/to/Godot_v4.7.2-stable_win64_console.exe"
 ```
 
-Launch `Leviathan/Stillwater-7.0.30.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
+Launch `Leviathan/World-of-Wizardry-Online-10.0.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
 
 [English controls](Leviathan/PLAY.txt) · [Guide en français](Leviathan/LIRE-MOI.txt)
 
@@ -84,7 +84,7 @@ Launch `Leviathan/Stillwater-7.0.30.exe` with the matching PCK beside it. Free F
 
 ## First encounter
 
-* Open the journal with **J**. Choose **Direct** for a single room with the boss and guards, or **Voyage** to cross two bridges first. The thirteen dungeons and eight raids keep separate best times for both routes.
+* Open the journal with **I**. Choose **Direct** for a single room with the boss and guards, or **Voyage** to cross two bridges first. The thirteen dungeons and eight raids keep separate best times for both routes.
 * Party members choose targets, heal and advance on their own. Watch an ally if you fall. Nearby companions can attempt one rescue per room.
 * **O** opens the arena lobby. Use **Shift+O** to enter a fight between three teams of two. **Y** and **Shift+Y** start Endless Tide for five or twenty.
 * **Esc** opens camera and soundtrack controls. There are 43 original location themes, with crossfades, and 75 spell cues. All Ogg files are included. To regenerate them, install Python 3.12 with numpy, scipy and soundfile and run the two scripts in `soundtrack/` from the repository root.
@@ -95,7 +95,7 @@ Launch `Leviathan/Stillwater-7.0.30.exe` with the matching PCK beside it. Free F
 ## Earlier releases and development notes
 
 
-World of Wizard Gang is an offline Windows action RPG. You begin in Lysmer as a level 80 Wizard. The harbor is home to twelve AI travelers and their mounts. Enter an expedition and four AI Wizards join you. Ten dungeons and eight raids are open from the start. In *The Last Constellation*, the party faces Vaelora alone through three phases.
+World of Wizardry Online is a local Windows action RPG. You begin in Lysmer as a level 80 Wizard. The harbor is home to twelve AI travelers and their mounts. Enter an expedition and four AI Wizards join you. Ten dungeons and eight raids are open from the start. In *The Last Constellation*, the party faces Vaelora alone through three phases.
 
 ## Winterglass preview for Windows
 
@@ -129,7 +129,7 @@ Mark a group with **Frostbind (2)**. The engraving on **Falling Star (3)** shows
 
 ### The Pearl Beneath the Claw
 
-At the end of The Pearl Ossuary, a black pearl sits in the fossil skull. Stand beside it until the Mourner locks Breaking Shell onto the stone, then leave the circle. The fracture deals 120 damage and staggers the boss for 2.4 seconds. The pearl can break once per attempt. Read the boss frame for the moment to move. In Lysmer, press **J**, choose **The Pearl Ossuary** and expand **Mourner in Pearl** to study its opening.
+At the end of The Pearl Ossuary, a black pearl sits in the fossil skull. Stand beside it until the Mourner locks Breaking Shell onto the stone, then leave the circle. The fracture deals 120 damage and staggers the boss for 2.4 seconds. The pearl can break once per attempt. Read the boss frame for the moment to move. In Lysmer, press **I**, choose **The Pearl Ossuary** and expand **Mourner in Pearl** to study its opening.
 
 ![The painted Mourner entry and opening attack in the game's Expedition Journal](Previews/Native-Mourner-Journal.png)
 
@@ -137,7 +137,7 @@ At the end of The Pearl Ossuary, a black pearl sits in the fossil skull. Stand b
 
 ### The Leviathan Pavement
 
-Open the Expedition Journal with **J**. Choose any of the 18 destinations and click a boss’s name to read its opening attack before you enter. All 28 journal entries matched the opening attacks of their bosses in the native game. Choose **The Pearl Ossuary** to visit the procession road. An ancient leviathan lies beneath the processional road. Follow its ribs across the wet slate and listen for the hollow note of calcite underfoot. If a Reef Warden draws back its claw, use Mist Step to clear the strike.
+Open the Expedition Journal with **I**. Choose any of the 18 destinations and click a boss’s name to read its opening attack before you enter. All 28 journal entries matched the opening attacks of their bosses in the native game. Choose **The Pearl Ossuary** to visit the procession road. An ancient leviathan lies beneath the processional road. Follow its ribs across the wet slate and listen for the hollow note of calcite underfoot. If a Reef Warden draws back its claw, use Mist Step to clear the strike.
 
 [Watch the expedition with game audio](https://github.com/ReveHerbert/aetheria-offline-mmo/raw/refs/heads/preview/winterglass/Previews/Native-Leviathan-Pavement.mp4) · [The expedition painting](Previews/Native-Fossil-Journal.png) · [The party on the procession road](Previews/Native-Fossil-Procession.png) · [The exposed skeleton](Previews/Native-Fossil-Slate.png) · [Breaking Shell](Previews/Native-Fossil-Windup.png)
 
@@ -185,8 +185,8 @@ In the boss frame, warm bronze marks danger and pale blue marks safety. The word
 | Click a wounded party member’s portrait or your own | Request Silver Current. Click the same portrait again to withdraw a queued request. |
 | Hold F | Revive a nearby fallen companion |
 | Mouse wheel | Zoom the follow camera |
-| J | Open the Expedition Journal in Lysmer or after a run. |
-| I | Open Equipment in Lysmer. |
+| I | Open the Expedition Journal in Lysmer or after a run. |
+| J | Open Equipment in Lysmer. |
 | C / B / M | Wizard appearance / Stables / Mount |
 | F10 | Arrange the combat interface |
 | Esc / F11 | Pause / Toggle fullscreen |
@@ -291,7 +291,7 @@ During the cast, an eye appears beside the health of each companion still inside
 
 ### The Drowned Belfry
 
-Press **J** in Lysmer and enter **The Drowned Belfry**. Beyond the flooded approaches, a deepwater crab carries a salvaged bell into the old sounding court. Up close, the first warning circles its shell. At range, the warning forms where your Wizard stands. Leave that circle before the first note strikes, then return inside the silver edge before the second. The reflected toll hits the Bell Diver for 460 damage. Your four companions read the same warning and move with you.
+Press **I** in Lysmer and enter **The Drowned Belfry**. Beyond the flooded approaches, a deepwater crab carries a salvaged bell into the old sounding court. Up close, the first warning circles its shell. At range, the warning forms where your Wizard stands. Leave that circle before the first note strikes, then return inside the silver edge before the second. The reflected toll hits the Bell Diver for 460 damage. Your four companions read the same warning and move with you.
 
 Escaping both blows from inside the first fracture exposes the Bell Diver's shell for 2.4 seconds. Cast **2** to apply Frostbind, then **3** so Falling Star lands before the shell closes. The shatter deals 50% more damage during that opening.
 
@@ -305,7 +305,7 @@ The Expedition Journal lists the encounters, clears and first-clear rewards for 
 
 The debrief shows how long your party spent in each chamber. On a return visit, the times beside yours all come from your fastest victory at that destination on the same difficulty. A defeat shows where you fell and which chambers you reached. Your fastest victory stays on the record.
 
-Press **J** from the debrief to choose another dungeon or raid. **Esc** in the journal brings you back to the same results. Enter a destination to begin with four AI Wizards, or use the retry button to replay the same difficulty.
+Press **I** from the debrief to choose another dungeon or raid. **Esc** in the journal brings you back to the same results. Enter a destination to begin with four AI Wizards, or use the retry button to replay the same difficulty.
 
 ![A chamber-by-chamber comparison after returning to the Drowned Belfry](Previews/Native-Passage-Clear.png)
 
@@ -313,7 +313,7 @@ Press **J** from the debrief to choose another dungeon or raid. **Esc** in the j
 
 Clear an expedition on Standard to unlock **High Tide** for that destination. Select it in the journal to replay the same encounters while a wall of seawater crosses the arena. When you hear the water draw back, look for the two silver seams on the floor. Step between them to let the crest pass on either side. The next wave comes from the opposite direction. Your companions also seek the opening.
 
-Your first High Tide victory awards the **Tideglass Prism**. Press **I** in Lysmer to compare it with your current focus and equip it. When you wear the Prism, a Frostbind hit recharges Mist Step, letting you dodge, cast **2**, and dodge again. The journal tracks your fastest clear separately for each expedition. Your existing victories unlock the corresponding High Tide runs.
+Your first High Tide victory awards the **Tideglass Prism**. Press **J** in Lysmer to compare it with your current focus and equip it. When you wear the Prism, a Frostbind hit recharges Mist Step, letting you dodge, cast **2**, and dodge again. The journal tracks your fastest clear separately for each expedition. Your existing victories unlock the corresponding High Tide runs.
 
 ![A wave crossing the arena during a High Tide expedition](Previews/Native-High-Tide-Crossing.png)
 

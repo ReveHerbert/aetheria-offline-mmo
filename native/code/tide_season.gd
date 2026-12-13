@@ -139,7 +139,7 @@ func award(amount:int=VICTORY_XP)->void:
 		if old<target(id) and unlocked(id):last_chest=id
 	_commit()
 	notice="+%d seasonal XP    ·    %d total"%[last_gain,xp] if old<MAX_XP else "Seasonal XP at maximum"
-	if last_chest>=0:notice+="    ·    New chest!  Open with I at college"
+	if last_chest>=0:notice+="    ·    New chest!  Open with %s at college"%game.key_label(KEY_J)
 	if game.free_flight:notice+="    ·    Session only"
 	elif not saved:notice+="    ·    Save failed"
 

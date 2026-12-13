@@ -388,7 +388,7 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 	_keys=grid
 	var controls := [["","Move"],["RMB","Interact" if game.town else "Auto-heal" if game.profile.school==Schools.HEALER else "Auto-attack"]]
 	if game.town:
-		controls.append_array([[game.key_label(KEY_J),"Instances"],[game.key_label(KEY_T),"Change school"],[game.key_label(KEY_U),"Class orders"],[game.key_label(KEY_N),"Beacons 5v5"],
+		controls.append_array([[game.key_label(KEY_I),"Instances"],[game.key_label(KEY_J),"Equipment"],[game.key_label(KEY_T),"Change school"],[game.key_label(KEY_U),"Class orders"],[game.key_label(KEY_N),"Beacons 5v5"],
 			[game.key_label(KEY_Q),"Quick dungeon",KEY_Q],[game.key_label(KEY_E),"Quick raid",KEY_E],
 			[game.key_label(KEY_K),"Arena 2v2"],["Shift+"+game.key_label(KEY_K),"Arena 3v3"],
 			[game.key_label(KEY_O),"Arena lobby"],["Shift+"+game.key_label(KEY_O),"Arena 2v2v2"],
