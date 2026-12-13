@@ -1,10 +1,25 @@
-STILLWATER 7.0.24    /    LEVIATHAN RISING
+STILLWATER 7.0.27    /    LEVIATHAN RISING
 
-Close other versions before you start Stillwater-7.0.24.exe. Keep all the
+Close other versions before you start Stillwater-7.0.27.exe. Keep all the
 files in this folder together. This edition continues your Moonwake save.
 Running an older version on that profile can overwrite newer settings.
 
 LEVIATHAN RISING
+
+THE THREE RELIQUARIES   /   7.0.27
+
+Press N in town to join Crown of Beacons. Each pool has a 3.24 m radius.
+Stand inside the leaves. Watch the border fill with your team colour.
+Equal forces inside one pool halt its income.
+
+As a healer, hold 1 to mend without attacking. Select an ally by clicking
+their model or portrait. When they are healthy, the most wounded ally
+takes priority. Spell 2 remains a direct heal. Right-clicking an enemy
+also starts automatic healing. In arenas you stay put and stone blocks
+healing.
+
+All seven dragons have stronger legs, folding wrists and a flexible tail
+that follows through a bank.
 
 THE TIDE GARDEN   /   7.0.24
 
@@ -249,7 +264,7 @@ Kill a summoned foe to interrupt its attack. Killing the boss dismisses
 its summons. The original guards still have to fall. Endless Tide keeps
 its own wave rules.
 
-J opens the journal. As a healer, click a party member in the world or on their portrait, then press 2. Click the same ally again for automatic selection. Right click still targets enemies.
+J opens the journal. As a healer, click a party member in the world or on their portrait, then press 2. Click the same ally again for automatic selection. Right click starts automatic healing.
 Earlier record times were set under different conditions.
 
 B opens Stables. Choose a size for each mount with the Size button.
@@ -393,7 +408,7 @@ F enters Tideglass Hall. Use the far door for the Time Cathedral and
 its library. In the six outer worlds, use F to reach three seals in
 order. Collect all three for a relic. The relic dial equips one at a time.
 
-Right-click to attack, Tab to change targets. Use 1 to 5 for spells,
+Right-click to attack or auto-heal. Tab changes targets. Use 1 to 5 for spells,
 6 for Mist Step and H for a tonic. J opens Instances. Q and E start
 a dungeon or raid in ARPG. In MMO use Shift+Q and Shift+E. Follow the
 shortcut labels on your keyboard layout. C opens the wizard atelier.

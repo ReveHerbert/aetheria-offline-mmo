@@ -1,10 +1,26 @@
-STILLWATER 7.0.24    /    LEVIATHAN RISING
+STILLWATER 7.0.27    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.24.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.27.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
+
+LES TROIS RELIQUAIRES   /   7.0.27
+
+N en ville lance la bataille des balises à cinq contre cinq. Chaque
+bassin atteint 3,24 m de rayon. Place-toi à l'intérieur du feuillage.
+La bordure se colore à mesure que le camp gagne du terrain.
+À égalité de présence dans la zone, le score de la balise s'arrête.
+
+Soigneur, maintiens 1 pour soigner sans attaquer. Clique sur un allié
+ou son portrait pour le privilégier. S'il va bien, le soin cherche le
+blessé le plus atteint. Le sort 2 reste un soin direct sur ta sélection.
+Un clic droit sur un ennemi active aussi ce soin répété. En arène,
+tu gardes ta position et les piliers bloquent le soin.
+
+Les sept dragons ont des épaules et des pattes plus massives. Au
+décollage, les poignets se replient et la queue accompagne le virage.
 
 LE JARDIN DES MARÉES   /   7.0.24
 
@@ -280,7 +296,7 @@ son attaque. À la mort du boss, les invocations se dissipent. Les gardes
 présents au début du combat restent à vaincre. Les vagues de Y conservent
 leurs propres règles.
 
-J ouvre le journal. En soigneur, clique sur un allié en jeu ou sur son portrait, puis appuie sur 2. Un deuxième clic sur la même cible rétablit le choix automatique. Le clic droit garde sa fonction offensive.
+J ouvre le journal. En soigneur, clique sur un allié en jeu ou sur son portrait, puis appuie sur 2. Un deuxième clic sur la même cible rétablit le choix automatique. En soigneur, le clic droit active le soin automatique.
 Les anciens chronos ont été réalisés dans des conditions différentes.
 
 B ouvre les écuries. Clique sur Size pour choisir Classic, Grand ou Titan

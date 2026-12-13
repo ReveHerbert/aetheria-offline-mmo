@@ -1,6 +1,12 @@
-# Stillwater 7.0.24 · Leviathan Rising
+# Stillwater 7.0.27 · Leviathan Rising
 
 World of Wizard Gang is an offline Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
+
+## The Three Reliquaries
+
+Press **N** in town to fight for three enlarged, independent pools in Crown of Beacons. The inlaid leaves trace the capture line. Hold **1** as a healer to mend the selected wounded ally or the weakest available patient. Right-click a foe to repeat the heal. Use **2** to keep a direct heal on your selection.
+
+The seven riding dragons plant broader feet, fold their limbs in flight and trail a three-section spine through a turn.
 
 ## The two veils
 
@@ -48,7 +54,7 @@ Open `native/project.godot` with Godot 4.7.2 and press F5. For a Windows build, 
 ./native/Build-Windows.ps1 -Godot "C:/path/to/Godot_v4.7.2-stable_win64_console.exe"
 ```
 
-Launch `Leviathan/Stillwater-7.0.24.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
+Launch `Leviathan/Stillwater-7.0.27.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
 
 [English controls](Leviathan/PLAY.txt) · [Guide en français](Leviathan/LIRE-MOI.txt)
 

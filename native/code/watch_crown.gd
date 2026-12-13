@@ -2,8 +2,10 @@ extends RefCounted
 
 # A separate non-rated battle on the Oathstones. Ownership persists after
 # leaving the circle. Equally matched forces contest and stop its income.
-const POSTS:=[Vector3(0,0,-4.04),Vector3.ZERO,Vector3(0,0,4.04)]
-const RADIUS:=1.7
+const POSTS:=[Vector3(0,0,-6.84),Vector3.ZERO,Vector3(0,0,6.84)]
+const RADIUS:=3.24
+const STRETCH:=1.69
+const PILLARS:=[Vector3(-4.42,0,-2.14),Vector3(4.42,0,2.14)]
 const HUES:=["66ffde","ffab60","bcb199"]
 const NAMES:=["North","Heart","South"]
 const LIMIT:=95
@@ -30,32 +32,16 @@ func begin(a)->void:
 		u.origin=u.node.position
 		u.revive=RETURN
 	if not lamps.is_empty() and is_instance_valid(lamps[0]) and lamps[0].get_parent()==a._isle:
-		for node in lamps:node.material_override.albedo_color=Color(HUES[2])
+		for i in lamps.size():_paint(i,true)
 		return
 	lamps.clear()
-	var seal:=SurfaceTool.new()
-	seal.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 144:
-		var theta:=TAU*i/144.
-		var ray:=Vector3(cos(theta),0.,sin(theta))
-		var tangent:=Vector3(-ray.z,0.,ray.x)
-		var p:=ray*RADIUS+Vector3.UP*.052
-		var deep:=.22 if i%12==0 else .094 if i%3==0 else .036
-		for v in [p-ray*deep,p+tangent*.039,p+ray*.035,p+ray*.035,p-tangent*.039,p-ray*deep]:
-			seal.add_vertex(v)
-	# Four open ribs cradle a suspended, faceted beacon.
-	for i in 4:
-		var arm:=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/4.)
-		var side:=arm.cross(Vector3.UP)
-		for j in 17:
-			for u in [0,1,2,2,1,3]:
-				var f:float=(j+int(u/2))/17.
-				var p:=Vector3.UP*(.12+f*1.29)+arm*(.09+.23*sin(PI*f))
-				seal.add_vertex(p+side*(float(u%2)-.5)*.032)
-		var north:=arm*.14+Vector3.UP*.92
-		var east:=side*.14+Vector3.UP*.92
-		for v in [north,east,Vector3.UP*1.34,north,east,Vector3.UP*.46]:seal.add_vertex(v)
-	var mesh:=seal.commit()
+	var maker:=preload("res://code/abbey_beacon.gd").new()
+	var brass:=maker.carve(RADIUS)
+	var mesh:=maker.glass()
+	var metal:=ShaderMaterial.new()
+	metal.shader=preload("res://code/abbey_bronze.gdshader")
+	metal.set_shader_parameter("casting",preload("res://art/etching.webp"))
+	metal.set_shader_parameter("salt",preload("res://art/slate.webp"))
 	for i in 3:
 		var lamp:=MeshInstance3D.new()
 		lamp.name="Watch"+NAMES[i]
@@ -63,13 +49,30 @@ func begin(a)->void:
 		lamp.mesh=mesh
 		lamp.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var mat:=StandardMaterial3D.new()
-		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.emission_enabled=true
+		mat.emission_energy_multiplier=.86
+		mat.roughness=.19
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		mat.albedo_color=Color(HUES[2])
 		lamp.material_override=mat
 		a._isle.add_child(lamp)
 		lamps.append(lamp)
+		maker.raise_lamp(lamp,brass,metal.duplicate(),RADIUS,HUES)
+		_paint(i,true)
 	a._say("Hold the circles   ·   First to 95 wins")
+
+func _paint(i:int,changed:bool)->void:
+	var glass:=lamps[i] as MeshInstance3D
+	var field:=glass.get_node("Tidepool").material_override as ShaderMaterial
+	field.set_shader_parameter("state",Vector2(pull[i],1. if contested[i] else 0.))
+	if not changed:return
+	var colour:=Color(HUES[owners[i] if owners[i]>=0 else 2])
+	var gem:=glass.material_override as StandardMaterial3D
+	gem.albedo_color=colour
+	gem.emission=colour
+	var casing:=glass.get_node("Reliquary").material_override as ShaderMaterial
+	casing.set_shader_parameter("core",colour)
+	field.set_shader_parameter("enamel",colour)
 
 func advance(a,dt:float)->bool:
 	for i in a.units.size():
@@ -97,6 +100,7 @@ func advance(a,dt:float)->bool:
 	var beat:=clock>=1.-.00001
 	if beat:clock-=1.
 	for i in 3:
+		var previous:int=owners[i]
 		var count:=[0,0]
 		for u in a.units:
 			if u.hp>0. and u.node.position.distance_squared_to(POSTS[i])<=RADIUS*RADIUS:count[u.team]+=1
@@ -111,9 +115,8 @@ func advance(a,dt:float)->bool:
 			if old!=owners[i]:
 				flips+=1
 				var tint:=Color(HUES[owners[i] if owners[i]>=0 else 2])
-				lamps[i].material_override.albedo_color=tint
 				a.game.magic.ring(POSTS[i],RADIUS,tint,.5)
-		lamps[i].rotation.y+=dt*(1.9 if contested[i] else .46)
+		_paint(i,previous!=owners[i])
 		if beat and owners[i]>=0 and not contested[i]:points[owners[i]]+=1
 	return points.max()>=LIMIT or a.time_left<=0.
 
@@ -146,7 +149,7 @@ func steer(a,i:int,usual:Vector3)->Vector3:
 					unit.post=j
 			unit.next_post=a.game.clock+3.1+.21*role
 		post=unit.get("post",1)
-	var goal:Vector3=POSTS[post]+Vector3(-.69 if side==0 else .69,0.,.59*sin(i*2.7+a.time_left*.6))
+	var goal:Vector3=POSTS[post]+Vector3((-1. if side==0 else 1.)*(1.85 if role==2 else 1.21),0.,1.34*sin(i*2.7+a.time_left*.36))
 	var dist:float=goal.distance_to(unit.node.position)
 	if dist>1.:return a._path(unit.node.position,goal)
 	return (unit.node.position.direction_to(goal)*minf(.68,dist*1.7)+usual*.27).limit_length(1.)

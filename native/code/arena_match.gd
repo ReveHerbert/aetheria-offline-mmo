@@ -18,7 +18,7 @@ func battleground()->void:
 	map_id=0
 	PILLARS=Courts.LAYOUTS[0]
 	ROCK=Courts.RADII[0]
-	open()
+	open(true)
 	_next_map=next
 	set_format(5)
 	crown.active=true
@@ -95,7 +95,7 @@ func setup(g):
 func map_name() -> String:
 	return Courts.NAMES[map_id]
 
-func open():
+func open(wide:=false):
 	crown.active=false
 	set_format(format_id())
 	if not game.town and state=="":return
@@ -106,6 +106,9 @@ func open():
 		_next_map=(_next_map+1)%Courts.LAYOUTS.size()
 		PILLARS=Courts.LAYOUTS[map_id]
 		ROCK=Courts.RADII[map_id]
+	# Rebuild the island when leaving a battleground for an ordinary lobby.
+	if wide:PILLARS=crown.PILLARS
+	elif map_id==0:PILLARS=Courts.LAYOUTS[0]
 	release_keys()
 	units.clear()
 	spectator=0
@@ -128,7 +131,7 @@ func open():
 	game.world.stage.get_node("Joint0").hide()
 	_isle=Isle.new()
 	game.world.stage.add_child(_isle)
-	_isle.build(game,PILLARS,ROCK,map_id)
+	_isle.build(game,PILLARS,ROCK,map_id,crown.STRETCH if wide else 1.)
 	game.player.position=Vector3(0,0,2.1 if map_id==0 else 4.55)
 	game.player.rotation.y=-.28
 	var point:Vector3=game.player.position
@@ -271,7 +274,10 @@ func _camera(dt:=0.):
 	var aim:=Vector3(0,.45,.2)
 	if not units.is_empty():aim+=subject.position*clampf((22.-_zoom)*.062,.04,.48)
 	var camera:Camera3D=game.world.camera
-	camera.global_position=aim+Vector3(.06,.68,.73).normalized()*_zoom
+	if crown.active:
+		aim.z=subject.position.z*clampf(.62+(21.3-_zoom)*.043,.53,.9)
+		camera.global_position=aim+Vector3(.06,.811,.626).normalized()*(_zoom+1.6)
+	else:camera.global_position=aim+Vector3(.06,.68,.73).normalized()*_zoom
 	camera.look_at(aim,Vector3.UP)
 	game.world.sky_light.global_position=subject.position+Vector3(-1.,2.8,.85)
 
@@ -554,7 +560,7 @@ func _enemy(i:int,j:int) -> bool:
 
 func _floor(point:Vector3) -> Vector3:
 	point.y=0.
-	var edge:=Vector2(point.x/11.,point.z/6.3).length()
+	var edge:=Vector2(point.x/11.,point.z/(6.3*crown.STRETCH if crown.active else 6.3)).length()
 	if edge>1.:point/=edge
 	for p in PILLARS:
 		var offset:Vector3=point-p

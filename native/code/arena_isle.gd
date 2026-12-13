@@ -18,7 +18,7 @@ var _wizard: Node3D
 var _columns: Array[MeshInstance3D] = []
 var _radius := .91
 
-func build(game, pillars: Array, radius: float, map_id:=0) -> void:
+func build(game, pillars: Array, radius: float, map_id:=0, stretch:=1.) -> void:
 	_camera=game.world.camera
 	_wizard=game.player
 	_radius=radius
@@ -36,13 +36,14 @@ func build(game, pillars: Array, radius: float, map_id:=0) -> void:
 		_margin()
 		_reefs=_finish()
 		_drift=_wind()
-	_place("Shore",_shelf)
-	_place("DrownedRibs",_reefs)
+	_place("Shore",_shelf).scale.z=stretch
+	_place("DrownedRibs",_reefs).scale.z=stretch
 	# Only the fixed shoreline should retract the camera. The outcrops
 	# already fade at eye level, leaving their collision footprint in view.
 	game.world.frame_stage(self)
 	if map_id>0:preload("res://code/arena_horizon.gd").build(self,map_id)
 	var air:=_place("Spindrift",_drift)
+	air.scale.z=stretch
 	air.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	air.extra_cull_margin=.32
 	for i in pillars.size():
@@ -57,7 +58,7 @@ func build(game, pillars: Array, radius: float, map_id:=0) -> void:
 	# Pools of glacial light are kept outside the traversable area.
 	for pt in [Vector3(-6.,.12,-7.8),Vector3(8.7,.3,-6.8),Vector3(-10.,.15,4.2)]:
 		var lamp:=OmniLight3D.new()
-		lamp.position=pt
+		lamp.position=pt*Vector3(1.,1.,stretch)
 		lamp.light_color=Color("#67cdbc")
 		lamp.light_energy=2.18
 		lamp.omni_range=5.1
