@@ -121,7 +121,9 @@ void fragment(){
 	float wind=clamp(.5+(wash-.51)*1.71+(grain-.48)*.78+.73*(salt-.38),0.,1.);
 	float east=smoothstep(-10.,10.,p.x+wind*3.-1.5);
 	vec3 enamel=mix(vec3(.05,.49,.39),vec3(.71,.34,.06),east);
-	vec3 bronze=vec3(.48,.31,.095)*(.46+grain);
+	// Salt and weather break through the bronze, mostly at exposed edges.
+	float tarnish=smoothstep(.22,.62,.44*wash+.33*grain+.23*salt);
+	vec3 bronze=mix(vec3(.019,.069,.061),vec3(.32,.168,.042),tarnish)*(.29+.94*grain);
 	float way=min(a.y,seg(a,vec2(0.,68.),vec2(61.,68.)));
 	way=min(way,seg(a,vec2(61.,68.),vec2(79.,52.)));
 	way=min(way,seg(a,vec2(79.,52.),vec2(87.,28.)));
@@ -146,31 +148,45 @@ void fragment(){
 	float edge=min(quays,max(a.x-5.,-brg));
 	float path=min(way,min(length(a-vec2(104.,0.))-3.2,span+2.2));
 	float pavement=1.-smoothstep(2.85,4.7,path+1.65*(wind-.51));
-	vec3 grass=mix(mix(vec3(.018,.056,.034),vec3(.143,.218,.048),wind),
-		mix(vec3(.071,.044,.023),vec3(.265,.145,.034),wind),east);
-	vec3 loam=mix(vec3(.168,.126,.069),vec3(.228,.134,.066),east);
+	// The two banks read as sea holly and copper sedge in moonlight.
+	vec3 grass=mix(mix(vec3(.004,.012,.017),vec3(.019,.060,.036),wind),
+		mix(vec3(.009,.013,.019),vec3(.089,.043,.017),wind),east);
+	vec3 loam=mix(vec3(.038,.037,.029),vec3(.058,.034,.023),east);
 	grass=mix(grass,loam,gravel*.79);
-	grass*=.58+.46*grain+.62*blade;
-	grass+=vec3(.052,.049,.008)*smoothstep(.56,.82,blade+.15*grain);
+	grass*=.25+.64*grain+.74*blade;
+	grass+=mix(vec3(.022,.038,.007),vec3(.068,.036,.009),east)*smoothstep(.65,.94,blade+.12*grain);
 	// Offset courses, chipped corners and a pale edge on the raised stone.
 	// Rotate courses under a fixed brass threshold. Interpolating the
 	// two UV fields used to squeeze hundreds of joints into a few pixels.
-	vec2 c=mix(p*vec2(.79,1.48),p.yx*vec2(.89,1.61),step(span,0.));
-	c+=.09*chip+.033*(grain-.5);
-	c.x+=.5*mod(floor(c.y),2.);
+	vec2 c=mix(p*vec2(.68,1.16),p.yx*vec2(.79,1.36),step(span,0.));
+	c+=.16*chip+.065*(grain-.5)+.043*(blade-.5);
+	float course=fract(floor(c.y)*.61803);
+	c.x=c.x*(.83+.34*course)+course*2.7;
 	vec2 cell=abs(fract(c)-.5);
-	float seam=max(cell.x,cell.y)+.08*max(0.,cell.x+cell.y-.69);
+	float seam=max(cell.x,cell.y)+.23*max(0.,cell.x+cell.y-.78);
 	float edge_aa=max(.013,.42*fwidth(seam));
 	float joint=1.-smoothstep(.462-edge_aa,.462+edge_aa,seam);
 	float fleck=fract(sin(dot(mod(floor(c),vec2(61.)),vec2(12.73,37.11)))*127.95);
-	vec3 stone=mix(vec3(.157,.176,.153),vec3(.204,.15,.113),east);
-	stone*=.58+.29*fleck+.54*grain+.26*blade;
-	stone*=.52+.48*joint+.22*line(seam-.405,.028);
+	vec3 stone=mix(vec3(.012,.029,.035),vec3(.034,.031,.028),east);
+	stone*=.27+.54*fleck+.71*grain+.52*blade;
+	stone*=.26+.74*joint+.42*line(seam-.405,.033);
+	// Tide marks collect a seam of verdigris in low, worn paving.
+	float wet=smoothstep(.26,.64,salt*.41+wash*.38+grain*.21);
+	stone=mix(stone,vec3(.009,.046,.039),.56*wet*(1.-joint));
 	vec3 soil=mix(grass,stone,pavement);
-	float border=max(line(way-2.95,.046),line(way-3.18,.025))*(.36+.5*wash);
+	float border=max(line(way-2.95,.046),line(way-3.18,.025))*(.21+.53*wash);
 	float rim=line(edge-.24,.075);
 	float threshold=line(span,.083);
-	float inset=max(max(border,line(brg+.43,.08)*arch),threshold);
+	// A shell of seven ribs, flanked by the rising and falling tide.
+	// Its inlay fades in the chart view and never pulses like a spell.
+	float close=1.-smoothstep(.07,.22,fwidth(p.x)+fwidth(p.y));
+	float crest=max(line(brg+.43,.057),line(brg+1.06,.029));
+	vec2 shell=vec2(fract(p.x*.5)*2.-1.,(brg+.75)*2.1);
+	float archway=length(vec2(shell.x*.74,shell.y-.19));
+	float ribs=line(sin(7.*atan(shell.x,.55-shell.y)),.17)*(1.-smoothstep(.54,.65,archway));
+	float lace=max(line(archway-.64,.057),ribs)*smoothstep(.17,.33,archway);
+	float knot=arch*max(crest,lace*.76*close);
+	float inset=max(max(border*(1.-arch),knot),threshold);
 	soil=mix(soil,bronze,max(inset,rim));
 	soil*=mix(.45,1.,smoothstep(.08,1.8,edge))*mix(.39,1.,shade);
 	// Tide stations on the two causeways and a gilt compass under each keep.
@@ -194,9 +210,9 @@ void fragment(){
 	float marked=line(abs(p.y-signal_z)-2.69,.06)*(1.-smoothstep(59.,62.,a.x));
 	float band=max(line(brg+.22,.026)*arch,marked);
 	ALBEDO=soil;
-	NORMAL_MAP=normalize(vec3(chip.x,-chip.y,1.25))*.5+.5;
+	NORMAL_MAP=normalize(vec3(chip.x,-chip.y,.68))*.5+.5;
 	EMISSION=soil*.038+enamel*(.55*compass+.58*band);
-	ROUGHNESS=.88-.18*grain-.14*pavement;
+	ROUGHNESS=.94-.14*grain-pavement*(.17+.28*wet);
 	METALLIC=.53*max(metal,inset);
 	SPECULAR=.21;
 }
