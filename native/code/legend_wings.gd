@@ -940,7 +940,7 @@ func _dragon_leg(s:float,front:bool)->void:
 	var palm:=Vector3(s*(x+.132),.136,z+(.184 if _biped else .082))
 	var mid:=hip.lerp(knee,.456)+out*.023
 	var calf:=knee.lerp(heel,.307)+out*.024
-	var width:=(.214 if front else .263)*(1.09 if _breed in [14,15,16] else 1.)
+	var width:=(.235 if front else .283)*(1.09 if _breed in [14,15,16] else 1.)
 	var horn:=_edge.lerp(_BONE,.384)
 	if _bone:
 		# The marrow is visible through the split ulna and radius.

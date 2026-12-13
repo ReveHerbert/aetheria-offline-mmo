@@ -78,7 +78,8 @@ static func dress(figure: Node3D,style:=0) -> void:
 		var length:=1.154 if fore else 1.108
 		if not shoulder.joints.has(upper):
 			shoulder.joints.append(upper)
-			shoulder.sockets.append(Vector3(signf(upper.position.x)*.364,.906*length+.012,(.791 if fore else -.763)+reach*((GIRDLE.SPAN if fore else GIRDLE.PELVIS)-.418)))
+			# Carpus supplies the full fore/aft girdle displacement below.
+			shoulder.sockets.append(Vector3(signf(upper.position.x)*.364,.906*length+.012,.791 if fore else -.763))
 		arm.scale=Vector3(1.135,length,1.09)
 		arm.rotation.x=-reach*.182
 		arm.material_override=dyes[style]
@@ -158,6 +159,7 @@ func carve() -> ArrayMesh:
 		_crown(s)
 		_mask(s)
 		_mantle(s)
+		_lamellae(s)
 		_bridle(s)
 	axial=true
 	for i in 9:
@@ -615,6 +617,35 @@ func _reef_frill(s:float)->void:
 				var fork:=root.bezier_interpolate(keel,ridge,tip,.48)
 				var crack:=out.cross(along)*(.047*s)
 				_quill([fork,fork+crack*.62,tip.lerp(ridge,.84)+crack,tip.lerp(ridge,.44)],.007,.001,BLUE,Finish.PEARL,6,5)
+
+# Corrugated nacre grows in overlapping courses over the shoulder and
+# the haunch. Work in the final saddle frame, clear of the rider's knees.
+func _lamellae(s:float)->void:
+	seat_pass=true
+	var side:=Vector3.RIGHT*s
+	for front in [true,false]:
+		for i in 7:
+			var t:=i/6.
+			var ridge:=sin(PI*t)
+			var z:float=(1.87 if front else -.57)-.124*i
+			var crown:float=(1.308 if front else 1.214)+.064*ridge
+			for layer in 2:
+				var tip_height:float=(.35 if front else .24)-.215*layer+.185*ridge-.047*t
+				var jut:=.095*sin(1.71*i+layer*.83)
+				var a:=Vector3(s*(.226+.102*layer),crown-.173*layer,z)
+				var b:=a+Vector3(s*.142,.106-.027*layer,-.107)
+				var c:=a+Vector3(s*(.205+.135*layer),tip_height*.95,-.47+jut)
+				var tip:=a+Vector3(s*(.24+.166*layer),tip_height,-.652+jut)
+				var normal:=(side+Vector3.UP*(.88-.37*layer)).normalized()
+				var ink:=Color("15293b").lerp(Color("386b70"),.21+.53*ridge-.15*layer)
+				_keel(a,b,c,tip,normal,.144-.025*layer,.069-.014*layer,ink,13)
+				var lip:=b+normal*.072
+				var spine:=c+normal*.036
+				var salt:=Color("7e9f9e").lerp(Color("d2ac70"),.28+.26*sin(i*2.7))
+				_quill([a,lip,spine,tip],.019,.001,salt,Finish.PEARL,12,6)
+				if i%2==layer:
+					_quill([a,lip-side*.046,spine-side*.025,tip],.008,.001,FROST,Finish.PEARL,10,5)
+	seat_pass=false
 
 func _bridle(s:float)->void:
 	# Two worn gunmetal strips retain the cut of the padded breast

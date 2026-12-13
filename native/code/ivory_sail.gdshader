@@ -12,6 +12,7 @@ void vertex() {
 	rest_point = VERTEX;
 	// The spar seams and the root share vertices with the rigid silhouette.
 	if(legend==0)VERTEX=current(VERTEX,TIME);
+	if(limb>.5 && limb<1.5) caudal(VERTEX,NORMAL,2.32,4.12,.86);
 	float flex = sin(UV.x*PI)*UV.y;
 	if (UV.x>3.5) {
 		float wave=UV.y;

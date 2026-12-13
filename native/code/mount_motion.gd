@@ -1,5 +1,7 @@
 extends RefCounted
 
+const DRAGONS=preload("res://code/mount_stature.gd").DRAGONS
+var rudder:=preload("res://code/drake_flight.gd").new()
 const Airspace := preload("res://code/college_airspace.gd")
 
 # In Realm.MOUNTS order. Speeds are in m/s, acceleration and braking in m/s².
@@ -81,6 +83,7 @@ func reset(keep_motion:=false) -> void:
 	# A new rig has a different saddle. Preserve an uninterrupted climb,
 	# bank, wing cycle and horizontal speed during a mid-flight swap.
 	_seat = Vector3.ZERO
+	rudder.reset()
 	if keep_motion:return
 	release_controls()
 	landing=false
@@ -103,6 +106,7 @@ func stop_at_bank(game) -> void:
 		rider.basis=Basis.IDENTITY
 		game.mounted.position=Vector3.ZERO
 		game.mounted.rotation=Vector3.ZERO
+		if game.profile.mount in DRAGONS:rudder.advance(game.mounted,game.profile.mount,0.,0.,0.,0.,0.,0.)
 		var wake=game.mounted.get_node_or_null("Spindrift")
 		if wake:wake.stop()
 		rider.get_node("RiderPose").motion(0.,0.)
@@ -250,6 +254,7 @@ func _pose(game, species: int, gait: Dictionary, yaw_rate: float, acceleration: 
 	lift=lerpf(lift,heave*(1.-.74*glide),flight_fraction)
 	beast.rotation = Vector3(_pitch, 0., _bank)
 	beast.position.y = lift
+	if id in DRAGONS:rudder.advance(beast,id,flight_fraction,_stroke,clampf(yaw_rate/gait.turn,-1.,1.),pace,glide,dt)
 	if game.profile.mount>=5:
 		var legend:=beast.get_node_or_null("Joint0/Joint1/Legend")
 		if legend and legend.has_method("motion"):

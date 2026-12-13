@@ -11,11 +11,13 @@ uniform sampler2D slate : source_color, filter_linear_mipmap_anisotropic, repeat
 instance uniform float species = 0.;
 uniform int livery = 0;
 instance uniform float aloft = 0.;
+#include "res://code/caudal.gdshaderinc"
 varying vec3 bind_pos;
 varying vec4 attention;
 
 void vertex(){
 	bind_pos=VERTEX;
+	caudal(VERTEX,NORMAL,0.,3.55,0.);
 	attention=vec4(0.);
 	if(species==25. && VERTEX.z<-.62){
 		float free_tip=smoothstep(.62,2.38,-VERTEX.z);

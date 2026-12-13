@@ -4,6 +4,7 @@ instance uniform vec2 surge = vec2(0.);
 instance uniform vec4 vigil = vec4(0.,0.,0.,.19);
 instance uniform vec4 temper = vec4(0.);
 instance uniform float limb = 0.;
+#include "res://code/caudal.gdshaderinc"
 
 vec3 neck_pose(vec3 p) {
 	float wind=surge.x;
@@ -33,7 +34,7 @@ vec3 current(vec3 p,float time) {
 		p.z-=reach*.115*surge.x;
 		return p;
 	}
-	float tail = smoothstep(1.04,4.24,-p.z);
+	float tail = smoothstep(1.04,4.24,-p.z)*(1.-.84*rudder.w);
 	float wave = sin(1.83*time+1.57*p.z);
 	p.x += tail*(.245*wave+.75*surge.y-.367*surge.x);
 	p.y += tail*(.113*cos(1.61*time+1.19*p.z)+.094*surge.x);

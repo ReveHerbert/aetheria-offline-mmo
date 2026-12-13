@@ -6,6 +6,7 @@ uniform sampler2D fracture : hint_normal, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D graving : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform int style = 0;
 instance uniform vec2 surge = vec2(.0);
+#include "res://code/caudal.gdshaderinc"
 varying vec3 rest;
 varying vec3 surface_normal;
 varying float blink;
@@ -35,6 +36,7 @@ void vertex() {
 	float chest = smoothstep(.16,.71,rest.z)*(1.-smoothstep(.91,1.37,rest.z))*(1.-smoothstep(1.19,1.57,rest.y));
 	VERTEX.x += .038*rest.x*chest*breath;
 	float tail = max(smoothstep(.84,2.18,-rest.z),smoothstep(.66,1.28,-rest.x)*smoothstep(.57,.91,-rest.z));
+	tail*=1.-.8*rudder.w;
 	float drag = 1.73*TIME+rest.z*2.7+rest.x*1.61;
 	VERTEX.x += tail*(.111*sin(drag)+.061*turn-.135*pace);
 	VERTEX.y += tail*(.052+.046*cos(drag*1.07)+.055*pace+.307*max(.0,-turn));
@@ -51,6 +53,7 @@ void vertex() {
 	} else if (UV2.x>8.5 && UV2.x<9.5) {
 		VERTEX.y-=smoothstep(2.04,2.76,rest.z)*(.007+.009*breath);
 	}
+	caudal(VERTEX,NORMAL,2.32,3.26,.86);
 }
 
 // Surface gradient in metres. The clamps limit glints along a thin

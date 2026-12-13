@@ -43,7 +43,12 @@ func _build(id:int) -> void:
 		mesh.name=key
 		mesh.mesh=pair[0]
 		mesh.position=pair[1]
-		mesh.set_meta("rest",pair[1])
+		if key.begins_with("leg_") and id in [12,13,14,15,16]:
+			# Raise the socket by exactly the increase in segment length.
+			# Broad load-bearing knuckles retain their full spread in a dive.
+			mesh.scale=Vector3(1.55,1.14,1.48)
+			mesh.position.y*=mesh.scale.y
+		mesh.set_meta("rest",mesh.position)
 		mesh.extra_cull_margin=.2
 		if key.begins_with("sail_"):
 			# The flexible skin and the rigid spars have the same bind origin.
@@ -124,6 +129,7 @@ func _process(dt:float) -> void:
 			if key.ends_with("m"):wave+=PI
 			var stride:=(.36 if heavy else .52)*_speed
 			var tuck:=(.71 if fore else .89)+.068*sin(wing+side)
+			if _controlled and _id>=12 and _id<=16:tuck+=.29+.17*glide+.04*side*_bank
 			if _id==29:
 				node.rotation=Vector3(.17*sin(_clock*1.61+node.position.z*5.),0,.15*cos(_clock*2.4+side))
 			else:
@@ -144,7 +150,7 @@ func _process(dt:float) -> void:
 				node.position.y=_cache_pivot(key).y+lift*(1.-_flight)
 				if _id in [12,13,14,15,16]:
 					# The fold eases out a few frames later than the landing.
-					var claw:=.492 if _id==15 else .388
+					var claw:=(.492 if _id==15 else .388)*node.scale.z
 					node.position.y=maxf(node.position.y,_cache_pivot(key).y*cos(node.rotation.x)+claw*sin(node.rotation.x)-.001)
 		elif key.begins_with("wing_"):
 			var flap:=sin(wing)+.21*sin(2.*wing+.4)
@@ -152,6 +158,7 @@ func _process(dt:float) -> void:
 			node.rotation=Vector3(.072*cos(wing)*_flight,side*(.091*_flight*cos(wing)+.21*glide),side*(.04*sin(1.7*_clock)+spread*flap*(1.-.82*glide)*maxf(.42 if swim else .0,_flight))-.34*_bank)
 		elif key=="tail":
 			node.rotation=Vector3(.057*cos(_clock*2.65)+.086*_flight,.11*sin(_clock*1.82)+.168*_speed*sin(_beat*.5)-_bank,.033*sin(_clock*1.7))
+			if _controlled and _id>=12 and _id<=16:node.rotation*=1.-.78*_flight
 		elif key=="halo":
 			node.rotation.y=.42*_clock
 		elif key=="body":

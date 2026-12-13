@@ -64,6 +64,7 @@ void vertex() {
 		VERTEX.x+=.0043*cut*nick.z;
 	}
 	VERTEX=current(VERTEX,TIME);
+	if(limb>.5 && limb<1.5) caudal(VERTEX,NORMAL,2.32,4.12,.86);
 	float whisker=UV2.x>5.5?0.:UV2.y*UV2.y;
 	VERTEX.y+=whisker*.076*sin(1.7*TIME-4.1*UV2.y+VERTEX.z);
 	VERTEX.x+=whisker*.059*cos(1.2*TIME-4.7*UV2.y+VERTEX.x);

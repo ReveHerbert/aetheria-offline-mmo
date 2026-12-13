@@ -5,6 +5,7 @@ const GIRDLE=preload("res://code/dragon_girdle.gd")
 # talons unfold as the weight comes forward and curl under on the return.
 # The same clip drives an idle mount, a turning rider and the stable view.
 const LEGS := [^"Joint3/Joint4", ^"Joint5/Joint6", ^"Joint10/Joint11", ^"Joint12/Joint13"]
+const MASS:=Vector3(1.38,1.14,1.42)
 const JOINT := Vector3(.451,-.718,.014)
 const FRONT_REACH := Vector3(.012,-.30,.339)
 const BACK_REACH := Vector3(-.052,-.38,-.173)
@@ -34,7 +35,16 @@ class Carpus extends MeshInstance3D:
 	var attachment:Vector3
 	var girdle:Vector3
 	var footprint:PackedVector3Array
+	var fold:=.0
+	var curl:=.0
+	var rest_basis:Basis
+	var folded:=false
 	func flex()->void:
+		# Mixer callbacks and the flight update may run in either order.
+		# Always solve contact in the unbent forearm's rest frame.
+		if folded:
+			radius.basis=rest_basis
+			folded=false
 		var forward:Vector3=(humerus.basis*radius.basis).z.normalized()
 		var pitch:=atan2(-forward.y,forward.z)
 		# Ease the palm into the load, avoid overextending a lifted toe.
@@ -44,7 +54,7 @@ class Carpus extends MeshInstance3D:
 		var shoulder:=frame.transform*root_bone.transform*back.transform*humerus.transform
 		# A longer forearm amplifies every degree of shoulder rotation.
 		# Let the scapula carry the extra reach along the horizontal plane.
-		var excess:=(shoulder.basis*radius.basis*(socket-neutral)).y
+		var excess:=(shoulder.basis*radius.basis*(socket-neutral/MASS)).y
 		radius.position=attachment+humerus.basis.inverse()*girdle-shoulder.basis.inverse().y*excess
 		var chain:=shoulder*radius.transform
 		var pad:=chain*Transform3D(basis,socket)
@@ -53,6 +63,14 @@ class Carpus extends MeshInstance3D:
 		var clearance:=.021*chain.basis.y.length()*(1.-smoothstep(.19,.32,absf(pitch)))
 		for p in footprint:clearance=minf(clearance,(pad*p).y-.0036)
 		position=socket+Vector3.UP*minf(.076,-clearance/maxf(.75,chain.basis.y.y))
+		if fold>0.:
+			var fore:=humerus.position.z>0.
+			var relaxed:=attachment+humerus.basis.inverse()*girdle+Vector3.UP*(.30 if fore else .38)
+			radius.position=radius.position.lerp(relaxed,fold)
+			radius.basis=Basis(Vector3.RIGHT,((1.44 if fore else .69)+curl)*fold)*rest_basis
+			position=position.lerp(socket,fold)
+			rotation.x=lerpf(rotation.x,(.89 if fore else 1.16)+curl,fold)
+			folded=true
 
 static func fit(body:Node3D)->void:
 	var animator:=body.get_node_or_null("../../Animator") as AnimationPlayer
@@ -91,6 +109,13 @@ static func fit(body:Node3D)->void:
 			paw.footprint=sets[path][2]
 			leg.add_child(paw)
 			if animator:animator.mixer_applied.connect(paw.flex)
+		# The entire carpus inherits the same thickening as the radius.
+		# Carry the added length at the shoulder so the sole keeps its datum.
+		if not paw.folded:
+			if not leg.has_meta("unladen"):leg.set_meta("unladen",leg.scale)
+			var original:Vector3=leg.get_meta("unladen")
+			leg.scale=original*MASS
+			paw.rest_basis=leg.basis
 		paw.mesh=sets[path][1]
 		paw.material_override=leg.material_override
 		paw.flex()
@@ -218,9 +243,9 @@ func _leg()->void:
 	# more mass, with a forward stifle and long raised rear hock. The
 	# foreleg bends behind the breast then runs forward into the wrist.
 	var bend:=-1. if fore else 1.
-	var width:=1.06 if fore else 1.27
+	var width:=1.22 if fore else 1.41
 	var hock:=-.021 if fore else -.136
-	var high:=.248 if fore else .305
+	var high:=.298 if fore else .349
 	_mass([
 		[-.124,high+.022,-.026,.018,.018],
 		[-.079,high-.009,-.018,.113,.139*width],
