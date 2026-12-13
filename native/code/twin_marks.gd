@@ -401,6 +401,10 @@ func _map(b:Match)->void:
 	draw_rect(mapbox.grow(1.),Color(GOLD,.66),false,1.,true)
 	label(legend,Vector2(mid.x,mapbox.end.y+17.),14,SILVER)
 
+func _current_label(b:Match)->String:
+	if b.player.hp<=0. or b.player.current_until<=b.elapsed:return ""
+	return "Tidewell   ·   +35%% speed   ·   %d s"%ceili(b.player.current_until-b.elapsed)
+
 func _battle(b:Match)->void:
 	# Controls take precedence over the world, even during the first frame of a wave.
 	var c:=canvas*.5
@@ -477,7 +481,7 @@ func _battle(b:Match)->void:
 		Vesper.inscription(self,panel)
 		_legend(b,tip,Vector2(c.x,bottom-211),true)
 	elif b.player.current_until>b.elapsed and b.player.hp>0.:
-		label("Tidewell   ·   +35% speed   ·   %ds"%ceili(b.player.current_until-b.elapsed),Vector2(c.x,bottom-149.),18,FOAM)
+		label(_current_label(b),Vector2(c.x,bottom-149.),18,FOAM)
 	elif b.elapsed<5.:
 		label("Stick to move     ·     A to attack     ·     D-pad up to target" if host.using_pad else "Left click to move     ·     Right click to attack     ·     Tab to target",Vector2(c.x,bottom-149.),19)
 	button("zoom",Rect2(canvas.x-181,bottom-72.,149,42),("Follow" if host.ocean.wide else "Overview")+("   ↓" if host.using_pad else "   V"))

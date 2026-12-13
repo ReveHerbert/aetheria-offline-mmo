@@ -167,13 +167,34 @@ func _start():
 			expect(not seal.visible and not b.locked(second),"open inner tower")
 			expect(t.toast.contains(b.ROAD[lane+1]),"name of the open lane")
 		expect(t.earned==0 and t.xp()==0,"no XP for structures")
+		# A well must leave the entire action bar usable while the bonus
+		# counts down. Exercise drawing, including the literal percent sign.
+		t.pointer=Vector2(-1,-1)
+		b.player.p=b.WELLS[fighter]
+		b.advance()
+		t._collect()
+		expect(b.player.current_until>b.elapsed,"active tidewell")
+		# The transient toast can be busy with a previous targeting hint.
+		# The persistent action-bar text must count down independently.
+		for ticks in [0,225,16]:
+			for tick in ticks:b.advance()
+			m.queue_redraw()
+			await process_frame
+			await process_frame
+			expect(m.zones.has("zoom") and m.zones.has("chart_frame"),"complete draw during tidewell")
+			var remaining:int=8 if ticks==0 else 1 if ticks==225 else 0
+			var caption:String=m._current_label(b)
+			expect((caption.contains("+35% speed") and caption.ends_with(str(remaining)+" s")) if remaining else caption=="","legible tidewell duration")
+		expect(b.player.current_until<=b.elapsed,"tidewell expired")
 		t._pause()
 		await process_frame
 		expect(t.page=="pause","pause")
 		t._pause()
 	t.exit_mode()
-	await process_frame
-	await process_frame
+	# The dummy mixer closes the final tower's playback on its audio tick.
+	for i in 15:
+		OS.delay_msec(10)
+		await process_frame
 	expect(not paused and not is_instance_valid(t),"release host")
 	print("SURVEY checks=",checks," errors=",failures)
 	quit(0 if failures==0 else 1)
