@@ -200,6 +200,7 @@ func _ready():
 	Input.joy_connection_changed.connect(harbor_pad.connection.bind(leap))
 	profile.music_level=1
 	profile.soothing=true
+	profile.three_quarter=true
 	profile.tidemarks={}
 	profile.season={}
 	profile.endless_best=0
@@ -295,6 +296,7 @@ func load_profile():
 		profile.tonic_button=TonicBinding.sanitize(file.get_value("wizard","tonic_button",TonicBinding.DEFAULT))
 		if not profile.moonleaf is bool:profile.moonleaf=true
 		if not profile.soothing is bool:profile.soothing=true
+		if not profile.three_quarter is bool:profile.three_quarter=true
 		var saved_school=file.get_value("wizard","school",Schools.ARCANE)
 		profile.school=saved_school if saved_school is int and saved_school>=0 and saved_school<Schools.NAMES.size() else Schools.ARCANE
 		if not profile.healing_path is int or profile.healing_path not in range(6):profile.healing_path=0

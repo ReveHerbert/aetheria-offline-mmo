@@ -20,6 +20,9 @@ var tracing: Button
 var trace_detail: Label
 var boost: Label
 var soothing: Button
+var angle: OptionButton
+var angle_detail: Label
+var angle_failed:=false
 var comfort_detail: Label
 var comfort_failed := false
 var presets: Array[Button] = []
@@ -134,6 +137,13 @@ func setup(owner_hud) -> void:
 	boost = hud.label("",17,false,PEWTER)
 	latency.add_child(boost)
 	rule()
+	var lens := row("ARPG camera")
+	angle=picker("FieldAngle",["Three-quarter","Classic"])
+	angle.item_selected.connect(change_angle)
+	angle.tooltip_text="Changes the angle of the overhead camera. Leave the MMO view in Pause to see it."
+	lens.add_child(angle)
+	angle_detail=hud.label("",16,false,PEWTER)
+	lens.add_child(angle_detail)
 	var comfort := row("Soothing mode")
 	soothing = hud.button("",toggle_soothing)
 	soothing.name = "SoothingMode"
@@ -182,6 +192,17 @@ func choose(mode: String) -> void:
 	game.graphics.select(mode)
 	refresh()
 
+func change_angle(index:int)->void:
+	var old:bool=game.profile.three_quarter
+	game.profile.three_quarter=index==0
+	angle_failed=game.save()!=OK
+	if angle_failed:game.profile.three_quarter=old
+	elif not game.world.mmo:
+		game.world.perspective(false)
+		if game.arena.state!="":game.arena._camera(0.)
+		elif is_instance_valid(game.player):game.world.follow(game.player.position,0.,game.town)
+	refresh()
+
 func toggle_soothing() -> void:
 	game.profile.soothing = not game.profile.soothing
 	comfort_failed = game.save() != OK
@@ -205,6 +226,9 @@ func change_display(index: int) -> void:
 	refresh()
 
 func refresh() -> void:
+	angle.select(0 if game.profile.three_quarter else 1)
+	angle_detail.text="MMO view stays unchanged" if game.world.mmo else "Movement follows the screen" if game.profile.three_quarter else "Original angle and movement"
+	if angle_failed:angle_detail.text="Couldn’t save. Select again to retry."
 	soothing.text = "On" if game.profile.soothing else "Off"
 	comfort_detail.text = "Gentler camera, spell light and sound"
 	if comfort_failed: comfort_detail.text = "Couldn’t save. Select again to retry."

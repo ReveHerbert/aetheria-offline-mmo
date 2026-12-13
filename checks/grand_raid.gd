@@ -44,9 +44,13 @@ func _start():
 	g.profile.aspect=0
 	g.profile.hero_name="Aster"
 	g.direct_mode=false
-	key(KEY_J)
+	key(KEY_I)
 	await process_frame
 	var journal=g.hud.modal.find_child("ExpeditionJournal",true,false)
+	if not journal:
+		expect(false,"I opens Instances")
+		g.end_session(1)
+		return
 	journal.select_destination(0)
 	key(KEY_B)
 	expect(not journal._forty.visible and not journal._grand,"no dungeon")

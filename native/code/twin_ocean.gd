@@ -14,6 +14,8 @@ var last_cast:={}
 var pool:={}
 var zoom:=1.
 var wide:=false
+const Lens=preload("res://code/meridian_lens.gd")
+var diagonal:=true
 var focus:=Vector2.ZERO
 var board:Match
 var effects
@@ -134,6 +136,9 @@ func restart(b:Match)->void:
 func _aim()->Vector2:
 	if wide:return Vector2.ZERO
 	var p:=board.player.p
+	if diagonal:
+		var lead:=1.52*(1.-smoothstep(11.,20.,p.x))*minf(zoom,1.)
+		return Vector2(clampf(p.x+lead,-20.,20.),p.y*.96)
 	var look_ahead:=3.6 if p.x<12. else .95
 	return Vector2(clampf(p.x+look_ahead,-15.8,16.3),p.y*.71+.82)
 
@@ -149,8 +154,17 @@ func _follow(dt:float)->void:
 	var ratio:=vp.x/maxf(1.,vp.y)
 	var height:=maxf(36.,72./maxf(1.,ratio)) if wide else 17.4*zoom
 	var eye:=Vector3(0.,height,height*(.34 if wide else .688))
+	camera.fov=Lens.FOV if diagonal and not wide else 42.
+	if diagonal and not wide:
+		eye=Lens.FIELD.normalized()*23.3*zoom
+		aim.y=.53
 	camera.position=aim+eye
 	camera.look_at(aim)
+
+func screen_move(v:Vector2)->Vector2:
+	if not diagonal or wide or v.is_zero_approx():return v
+	var dir:=Lens.steering(Vector3(v.x,0.,v.y),camera)
+	return Vector2(dir.x,dir.z)
 
 func _new_body(u:Match.Unit)->Node3D:
 	if u.structure:return chart.tower(u.team,u.kind=="core")

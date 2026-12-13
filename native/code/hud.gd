@@ -275,6 +275,8 @@ func layout_button():
 func paragraph(parent,text,size=18):
 	var l=label(text,size);l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;parent.add_child(l);return l
 func open(which:String):
+	# A paused recenter should never drift after both sticks are locked.
+	if which=="pause":game.world.view.release()
 	if game.get("harbor_pad")!=null:game.harbor_pad.suspend()
 	game.leap.release(true)
 	game.meter.hide()
@@ -351,8 +353,8 @@ func open(which:String):
 			character_menu(content,which)
 			return
 		"settings":
-			modal.offset_top=-312.
-			modal.offset_bottom=312.
+			modal.offset_top=-334.
+			modal.offset_bottom=334.
 			var graphics_menu = load("res://code/graphics_menu.gd").new()
 			content.add_child(graphics_menu)
 			graphics_menu.setup(self)

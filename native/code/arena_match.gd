@@ -303,7 +303,19 @@ func _camera(dt:=0.):
 	var aim:=Vector3(0,.45,.2)
 	if not units.is_empty():aim+=subject.position*clampf((22.-_zoom)*.062,.04,.48)
 	var camera:Camera3D=game.world.camera
-	if crown.active:
+	if game.world.diagonal:
+		var ratio:float=game.get_viewport().get_visible_rect().size.aspect()
+		var tight:=clampf((1.78-ratio)*1.5,0.,.66)
+		var dist:=_zoom+1.6+tight*2.7
+		if crown.active:
+			aim=subject.position*Vector3(.87,0.,.86)+Vector3(0.,.86,0.)
+		else:
+			# The spectator can be on either side. Keep the hero on the
+			# near half of the field even at the shortest zoom.
+			var drift:float=clampf((24.-_zoom)*.051+tight*.31,.22,.69)
+			aim=subject.position*drift+Vector3(0.,.84,0.)
+		camera.global_position=aim+game.world.Lens.FIELD.normalized()*dist
+	elif crown.active:
 		aim.z=subject.position.z*clampf(.62+(21.3-_zoom)*.043,.53,.9)
 		if size_mode==10:
 			aim.x=subject.position.x*.83

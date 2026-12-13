@@ -147,6 +147,7 @@ func _launch()->void:
 	frame.show()
 	if not ocean:
 		ocean=Ocean.new()
+		ocean.diagonal=not game or game.profile.get("three_quarter",true)
 		screen.add_child(ocean)
 		ocean.build(board,not game or game.profile.get("graphics_mode","auto")!="low")
 	else:ocean.restart(board)
@@ -216,7 +217,7 @@ func _process(dt:float)->void:
 		toast_time=maxf(0.,toast_time-dt)
 		var heading:=Vector2(float(_held.has(KEY_D) or _held.has(KEY_RIGHT))-float(_held.has(KEY_A) or _held.has(KEY_LEFT)),
 				float(_held.has(KEY_S) or _held.has(KEY_DOWN))-float(_held.has(KEY_W) or _held.has(KEY_UP)))
-		board.moving=heading if not heading.is_zero_approx() else _stick
+		board.moving=ocean.screen_move(heading if not heading.is_zero_approx() else _stick)
 		board.pointer=ocean.ground(_view_point())
 		var area:=marks.zone(pointer)
 		ocean.hovered=int(area.substr(3)) if area.begins_with("foe") else ocean.enemy(_view_point()) if area.is_empty() else -1
@@ -240,7 +241,9 @@ func _action(id:String)->void:
 			page="choose"
 			_halt_audio()
 		"pause","resume":_pause()
-		"zoom":ocean.wide=not ocean.wide
+		"zoom":
+			ocean.wide=not ocean.wide
+			ocean._follow(0.)
 		"heart","siege":board.promote(int(id=="heart"))
 		"map":board.move_to(marks.chart_point(pointer))
 		_:

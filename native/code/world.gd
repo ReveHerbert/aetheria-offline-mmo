@@ -254,6 +254,9 @@ func window_light(origin:Vector3, target:Vector3, tint:Color, energy:float):
 	shaft.light_volumetric_fog_energy=2.1
 	shaft.shadow_enabled=true
 
+const Lens=preload("res://code/meridian_lens.gd")
+var lens:=Lens.new()
+var diagonal:=true
 var view:=preload("res://code/shoulder_view.gd").new()
 
 var _look_point:=Vector3.ZERO
@@ -274,21 +277,32 @@ func _top_follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO
 	var close := 1. - smoothstep(5.,14.,distance) if town else 0.
 	var framing := Vector3(0,.58,-1.47).lerp(Vector3(0,1.35,0),close)
 	if town and get_parent().riding: framing.y += .57*close
-	var target=position3+focus_offset+(framing if town else Vector3(0,.56,-1.02))
-	var r=distance*(1. if town else 1.045)
+	var target:Vector3=position3+focus_offset+(framing if town else Vector3(0,.56,-1.02))
+	var r:float=distance*(1. if town else 1.045)
 	if town and get_parent().riding: r = maxf(r,ride_clearance())
 	var axis := Vector3(.105,.61,.785).lerp(Vector3(.23,.18,.96),close) if town else Vector3(.11,.655,.748)
+	if diagonal:
+		axis=Lens.FIELD.lerp(Vector3(-.34,.31,.89),close) if town else Lens.FIELD
+		if town:
+			target=position3+focus_offset+Vector3(.34,.72,-.83).lerp(Vector3(0,framing.y,0),close)
+		else:
+			var local:Vector3=position3-Vector3.RIGHT*get_parent().voyage.center()
+			target=position3+lens.framing(get_parent(),local,focus_offset+Vector3(.28,.91,-.44),r,get_viewport().get_visible_rect().size.aspect())
 	if town and position3.x>12.:
 		var approach:=smoothstep(12.,18.,position3.x)*(1.-smoothstep(21.,31.,position3.x))
 		var court:=smoothstep(24.,32.,position3.x)
 		axis=axis.lerp(Vector3(-.72,.38,.69),approach*.77)
-		axis.y-=court*.133*(1.-close)
+		axis.y-=court*(.15 if diagonal else .133)*(1.-close)
+		if diagonal and not get_parent().riding:
+			target+=Vector3(.51,.21,-1.47)*court*(1.-close)
 		target.y+=(approach*.10+court*.10) if get_parent().riding else approach*(.79+.58*close)+court*.39
 		target.x+=approach*(.12 if get_parent().riding else 1.14)
 	if town and "gates" in get_parent() and get_parent().gates.away():
 		var vault:bool=get_parent().gates.timeless()
 		var rise:=smoothstep(1.,11.,position3.y)
 		axis=Vector3(.09,lerpf(.29 if vault else .39,.69,rise),.93)
+		if diagonal and not vault and get_parent().gates.current!=get_parent().gates.HALL:
+			axis=Lens.FIELD.lerp(Vector3(-.19,.82,.54),rise)
 		target=position3+Vector3(0,1.45 if get_parent().riding else 1.25,-.54)
 		if vault:r=minf(r,16.)
 		if get_parent().gates.current==get_parent().gates.HALL:axis.x=0.
@@ -297,9 +311,10 @@ func _top_follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO
 			target.y=position3.y+.82
 			r=clampf(r,8.,17.)
 	if town and get_parent().riding:
+		if diagonal:r*=1.10
 		target.y+=preload("res://code/mount_stature.gd").shoulder(get_parent())*.84
 		if r>40.:
-			axis=Vector3(.09,.81,.59)
+			axis=Vector3(-.28,.81,.53) if diagonal else Vector3(.09,.81,.59)
 			target.y+=2.6
 			r*=1.09
 	# Swing about the focus, keeping the rider on the same sight line as
@@ -339,7 +354,8 @@ func perspective(over_shoulder:bool)->void:
 	mmo=over_shoulder
 	_recall_zoom()
 	camera.near=.075 if mmo else .2
-	camera.fov=56. if mmo else 36.
+	diagonal=get_parent().profile.get("three_quarter",true)
+	camera.fov=56. if mmo else (Lens.FOV if diagonal else 36.)
 
 func ride_clearance()->float:
 	if not mmo:return _top_clearance()
@@ -354,7 +370,8 @@ func frame_stage(area:Node3D)->void:
 	initialized=false
 
 func view_direction(direction:Vector3)->Vector3:
-	return view.direction(direction) if mmo else direction
+	if mmo:return view.direction(direction)
+	return Lens.steering(direction,camera) if diagonal else direction
 
 # Height in excess of the ordinary combat frame, measured after fitting
 # the armor. Neither social spaces nor arena rounds borrow this framing.
@@ -373,7 +390,7 @@ func follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO):
 	if mmo:
 		view.follow(self,position3,dt,town,focus_offset)
 	else:
-		if not town:
+		if not town and not diagonal:
 			var local:=position3
 			if get_parent().voyage.active:local.x-=get_parent().voyage.center()
 			focus_offset=preload("res://code/instant_instances.gd").arrival_offset(local,distance,get_viewport().get_visible_rect().size,focus_offset)
