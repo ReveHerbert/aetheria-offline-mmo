@@ -4,6 +4,7 @@ const Balance=preload("res://code/battle_scale.gd")
 const Regalia=preload("res://code/school_regalia.gd")
 
 const NAMES := ["Nature","Frost","Storm","Arcane","Water","Fire","Healer"]
+const FROST := 1
 const COLORS := [Color("#99d3a2"),Color("#bdedff"),Color("#afbbff"),Color("#c5bfe6"),Color("#69d7cb"),Color("#facd8f"),Color("#e4eccb")]
 const ROLES := ["Roots and thorns","Freeze and shatter","Lightning and thunder","Starlight and echoes","Currents and wards","Blue flame and ignition","Healing and protection"]
 const BOOK := [[
