@@ -585,20 +585,19 @@ func draw_belt():
 	var center = belt.position + Vector2(BELT_SIZE.x*.5,BELT_SIZE.y)
 	draw_set_transform(center)
 	# The central rail follows the edited belt position, below barrier callouts.
-	Enamel.plate(self,Rect2(-223,-79,446,72),Enamel.PETROL,Enamel.INK,BRASS,11.)
-	Enamel.plate(self,Rect2(-156,-91,312,84),Color("#153539"),Enamel.NIGHT,Enamel.ETCH,7.)
-	Enamel.gem(self,Vector2(0,-91),4.6)
+	# A single ink wash joins the spells, armour and mana. Keep the
+	# geometry of the seven existing hit regions and layout editor.
+	var edge:=Color("#06130f00")
+	var core:=Color("#051510eb")
 	for side:float in [-1.,1.]:
-		var orb:=Vector2(270.*side,-68.)
-		draw_arc(orb,61.,0.,TAU,88,Color("#846d47"),1.3,true)
-		draw_arc(orb,62.,-2.27,-.87,22,Enamel.LIGHT,1.,true)
-		var pin:=Vector2(180.*side,-78.)
-		draw_polyline(PackedVector2Array([pin+Vector2(-20,-1),pin+Vector2(0,-6),pin+Vector2(20,-1)]),BRASS,1.,true)
-		draw_circle(pin,7.,SHADE,true,-1,true)
-		Enamel.gem(self,pin,5.,Enamel.LIGHT)
-		for j in 2:
-			var at:=Vector2((30.5+61.*j)*side,-19.)
-			Enamel.gem(self,at,2.4,BRASS)
+		var inner:=205.*side
+		var outer:=354.*side
+		draw_polygon(PackedVector2Array([Vector2(inner,-91),Vector2(outer,-91),Vector2(outer,0),Vector2(inner,0)]),PackedColorArray([core,edge,edge,core]))
+		draw_line(Vector2(188.*side,-91),Vector2(319.*side,-91),Color(BRASS,.68),1.)
+		Enamel.gem(self,Vector2(side*319.,-91),2.7,Enamel.LIGHT)
+	draw_rect(Rect2(-205,-91,410,91),core)
+	draw_line(Vector2(-152,-91),Vector2(152,-91),Color(BRASS,.78),1.)
+	Enamel.gem(self,Vector2(0,-91),3.7)
 	draw_set_transform(Vector2.ZERO)
 
 func draw_location():

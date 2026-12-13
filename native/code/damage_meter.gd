@@ -4,7 +4,7 @@ extends Control
 # the target node, so it remains visible when the final blow hides the mesh.
 const LIFE:=.92
 const LIMIT:=28
-const BASE=preload("res://art/sourcesans3.ttf")
+const BASE=preload("res://art/cinzel.ttf")
 const PanelArt=preload("res://code/damage_panel.gd")
 const INK:=Color("#110f25")
 const GOLD:=Color("#ffd878")
@@ -15,6 +15,7 @@ var actors:Array=[]
 var rows:Array=[]
 var bursts:Array=[]
 var elapsed:=0.
+var restored:=0.
 var _font:=FontVariation.new()
 var _serial:=0
 var _dirty:=false
@@ -26,7 +27,7 @@ func setup(g)->void:
 	focus_mode=FOCUS_NONE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_font.base_font=BASE
-	_font.variation_opentype={0x77676874:820}
+	_font.variation_opentype={0x77676874:580}
 	hide()
 
 func reset()->void:
@@ -35,6 +36,7 @@ func reset()->void:
 	rows.clear()
 	bursts.clear()
 	_serial=0
+	restored=0.
 	elapsed=0.
 	_dirty=false
 
@@ -74,7 +76,7 @@ func record(index:int,target:Dictionary,amount:float)->void:
 	_serial+=1
 	var strong:=amount>=950.
 	var text:="%.1f"%amount if amount<1. else str(roundi(amount))
-	var px:=43 if strong else 34
+	var px:=31 if strong else 23
 	var w:=_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1.,px).x
 	if bursts.size()>=LIMIT:bursts.pop_front()
 	bursts.append({"text":text,"width":w,"point":point,"size":px,"start":elapsed,"strong":strong,"side":1. if _serial%2 else -1.,"lane":0})
@@ -95,7 +97,10 @@ func _draw()->void:
 		var mark:=placement(b,occupied)
 		if not mark.is_empty():_digits(b,mark)
 	draw_set_transform(Vector2.ZERO)
-	PanelArt.paint(self,game,rows,elapsed,box)
+	var arena:bool=game.arena.state=="battle"
+	var healer:bool=(game.arena.units[0].school if arena else game.profile.school)==game.Schools.HEALER
+	var healed:float=game.arena.units[0].healing if arena else restored
+	PanelArt.paint(self,game,rows,elapsed,box,healed if healer else -1.)
 
 func placement(b:Dictionary,occupied:Array[Rect2])->Dictionary:
 	var lens:Camera3D=game.world.camera
@@ -105,8 +110,7 @@ func placement(b:Dictionary,occupied:Array[Rect2])->Dictionary:
 	if not safe.grow(65.).has_point(center):return {}
 	var t:=clampf((elapsed-b.start)/LIFE,0.,1.)
 	var alpha:=1.-smoothstep(.68,1.,t)
-	var kick:=1.+.21*exp(-t*14.)*sin(t*22.)
-	var scale:=kick*clampf(size.x/1370.,.85,1.12)
+	var scale:=clampf(size.x/1370.,.85,1.12)
 	var half:=Vector2((b.width+16.)*.5,b.size*.47+5.)*scale
 	center+=Vector2(b.side*(25.+32.*sin(t*1.72)),-8.-81.*(1.-pow(1.-t,1.85)))
 	center=center.clamp(safe.position+half,safe.end-half)
@@ -135,16 +139,10 @@ func _digits(b:Dictionary,pose:Dictionary)->void:
 	var a:float=pose.alpha
 	var bright:Color=GOLD if b.strong else PEARL
 	var tint:Color=IVORY.lerp(bright,smoothstep(.04,.31,pose.age))
-	# Sheared serif-free figures, dark keyline and warm catching edge.
-	draw_set_transform_matrix(Transform2D(Vector2(s,0),Vector2(-s*.158,s),pose.center))
+	# Upright cut numerals with a quiet shadow.
+	draw_set_transform_matrix(Transform2D(Vector2(s,0),Vector2(0,s),pose.center))
 	var pen:=Vector2(-b.width*.5-1.,px*.31)
 	draw_string_outline(_font,pen+Vector2(0,2),b.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,px,7,Color(INK,a*.8))
 	draw_string_outline(_font,pen,b.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,px,4,Color(INK,a))
 	draw_string(_font,pen+Vector2(0,1.7),b.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,px,Color(bright.darkened(.44),a))
 	draw_string(_font,pen,b.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,px,Color(tint,a))
-	if b.strong and pose.age<.42:
-		var tip:=Vector2(b.width*.5+5.,-.26*px)
-		var ray:=10.*(1.-smoothstep(.09,.42,pose.age))
-		for axis in [Vector2.UP,Vector2.RIGHT*.62]:
-			draw_line(tip-axis*ray,tip+axis*ray,Color(bright,a),2.,true)
-

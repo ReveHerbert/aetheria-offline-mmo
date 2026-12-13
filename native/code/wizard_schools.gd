@@ -259,6 +259,7 @@ func restore(id:int, points:float, flash:=true, personal:=true) -> float:
 		ally.hp+=amount
 	# Cap against the missing health before converting to the original
 	# charge units. A tiny wound still gives credit for the full wound.
+	if personal and amount>0.:game.meter.restored+=amount
 	if _count_credit:_restore_credit+=minf(amount,points/Balance.HEALING_POWER)
 	if flash:game.magic.mend_land(game.mending.recipient(game,id))
 	return amount

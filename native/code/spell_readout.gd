@@ -175,11 +175,16 @@ func _burst(hud,window:Vector2,aspect:int):
 
 func _draw():
 	if not words:return
-	Enamel.plate(self,Rect2(Vector2.ZERO,size),Color("#14282cf7"),Color("#0b1115fc"),Color("#94805b"),8.)
+	var ink:=Color("#031411ed")
+	var shade:=Color(ink,.03)
+	draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(43,0),Vector2(43,30),Vector2(0,30)]),PackedColorArray([shade,ink,ink,shade]))
+	draw_rect(Rect2(43,0,320,30),ink)
+	draw_polygon(PackedVector2Array([Vector2(363,0),Vector2(402,0),Vector2(402,30),Vector2(363,30)]),PackedColorArray([ink,shade,shade,ink]))
+	draw_line(Vector2(24,29),Vector2(378,29),Color("#aa925b91"),1.)
 	var pen:=tint.lerp(PAPER,.17)
 	if binding.is_empty():Enamel.rose(self,Vector2(26.,15.),10.)
 	else:
-		Enamel.plate(self,Rect2(8,4,39,22),tint.darkened(.68),Color("#0c1a21"),pen,4.)
+		draw_line(Vector2(46,8),Vector2(46,22),Color(GOLD,.62),1.)
 		draw_string(words,Vector2(8,20),binding,HORIZONTAL_ALIGNMENT_CENTER,39.,15,PAPER)
 	draw_string(words,Vector2(54,20),caption,HORIZONTAL_ALIGNMENT_LEFT,available(),type_size,PAPER)
 	if not duration.is_empty():

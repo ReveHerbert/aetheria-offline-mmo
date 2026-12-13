@@ -463,7 +463,7 @@ func draw_raid_cell(slot: int,title: String,health: float,maximum: float,healer:
 	var low:=not down and percent<=50
 	var revive:bool=down and slot>=0 and _candidate.get("slot",-1)==slot
 	var edge:=AID if revive else URGENT if danger else FALLEN if low else IVORY if slot==-1 else SILVER
-	var fill:=Color("#102d32f5") if hit.selected_for_heal or revive else Color("#101317ee") if down else Color("#472b1cf7") if danger else Color("#2c2721ef") if low else Color("#0a181fee")
+	var fill:=Color("#164236d9") if hit.selected_for_heal or revive else Color("#101317ee") if down else Color("#351e11dd") if danger else Color("#231c14d8") if low else Color("#03120fc9")
 	draw_rect(Rect2(Vector2.ZERO,RAID_CELL),fill)
 	if low or slot==-1 or revive:
 		draw_line(Vector2(1,1),Vector2(60,1),edge,2. if danger else 1.)
@@ -519,7 +519,7 @@ func draw_companion(ally: Dictionary):
 	var selected: bool = _candidate.get("slot",-1) == ally.slot
 	var rim := AID if selected else FALLEN if fallen or critical else METAL
 	# Keep the edge quiet until it carries a rescue or low-health warning.
-	var ink := Color("#12282bea") if selected else Color("#222326e8") if critical else Color("#08141ecd")
+	var ink := Color("#12282bea") if selected else Color("#222326e8") if critical else Color("#061914d0")
 	var end := Color(ink, .5)
 	var plate := PackedVector2Array([Vector2(22,1),Vector2(210,1),Vector2(210,40),Vector2(22,40)])
 	draw_polygon(plate,PackedColorArray([ink,end,end,ink]))
@@ -566,7 +566,7 @@ func draw_role_mark(slot: int, center: Vector2, tint: Color) -> void:
 func draw_order_footer() -> void:
 	var width := ORDER_SIZE.x*2.+ORDER_GAP
 	var height := ORDER_SIZE.y+ORDER_LINE*_order_lines
-	draw_rect(Rect2(0,0,width,height),Color("#0b151ecc"))
+	draw_rect(Rect2(0,0,width,height),Color("#04140fb6"))
 	draw_line(Vector2(4,1),Vector2(width-4.,1),Color("#89979b50"),1.)
 	draw_line(Vector2(ORDER_SIZE.x+1.,4),Vector2(ORDER_SIZE.x+1.,ORDER_SIZE.y-4.),Color("#465457"),1.)
 	if _order_lines == 0: return
@@ -751,7 +751,7 @@ class MendPortrait extends BaseButton:
 			# Keep the edge and its small crest inside the frame, including
 			# the two-pixel gutters in a twenty-person raid.
 			var edge := Rect2(Vector2(1.5,1.5),size-Vector2(3,3))
-			var tint := Color("#73f7d6")
+			var tint := Color("#c6ae76")
 			draw_rect(edge,Color("#051a20"),false,3.)
 			draw_rect(edge,tint,false,1.8,true)
 			if size.x<100.:return

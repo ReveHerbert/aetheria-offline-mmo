@@ -44,6 +44,9 @@ static func _avoid(g)->Array[Rect2]:
 			var z:float=view._zoom
 			var origin:Vector2=view._origin
 			var reserved:=[Rect2(24,0,226,194),Rect2(1190,0,226,194),Rect2(298,610,848,190),Rect2(568,0,304,87)]
+			if arena.get("size_mode")==5:
+				reserved[0].size.y=286.
+				reserved[1].size.y=286.
 			if arena.get("team_count")==3:
 				reserved[0].size.y=148.
 				reserved[1].size.y=148.+view.MOON_OFFSET
@@ -87,7 +90,7 @@ static func _box(view:Vector2,count:int,blocked:Array[Rect2])->Rect2:
 			y=next_y
 	return Rect2()
 
-static func paint(canvas: Control, g, rows: Array, elapsed: float, box:Rect2) -> void:
+static func paint(canvas: Control, g, rows: Array, elapsed: float, box:Rect2, healing:float=-1.) -> void:
 	if rows.is_empty():return
 	var words:Font=g.hud.words
 	var letters:Font=g.hud.letters
@@ -96,35 +99,35 @@ static func paint(canvas: Control, g, rows: Array, elapsed: float, box:Rect2) ->
 	var shown:Array=ranking.shown
 	if not box.has_area():return
 	var p:=box.position
-	var peak:=maxf(1.,rows[0].damage)
 	var personal:float=maxf(0.,rows[ranking.me].damage) if ranking.me>=0 else 0.
 	var dps:=personal/elapsed if elapsed>0. else 0.
-	canvas.draw_rect(box.grow(1.),Color("#020910a6"))
-	canvas.draw_rect(box,Color("#081620eb"))
-	canvas.draw_rect(box,Color("#51717399"),false,1.)
-	canvas.draw_line(p,p+Vector2(W,0),Color("#c8ab76"),1.)
-	# A small brass compass rose matches the college's tide instruments.
-	var center:=p+Vector2(17,17)
-	canvas.draw_arc(center,5.,0.,TAU,20,Color("#9c946e"),1.,true)
-	canvas.draw_colored_polygon(PackedVector2Array([center+Vector2.UP*9.,center+Vector2(2,0),center+Vector2.DOWN*9.,center-Vector2(2,0)]),GOLD)
-	canvas.draw_line(center-Vector2(8,0),center+Vector2(8,0),GOLD,1.)
-	canvas.draw_string(letters,p+Vector2(32,23),"Team damage",LEFT,127.,17,PEARL)
-	canvas.draw_string(words,p+Vector2(160,23),_amount(ranking.total),RIGHT,72.,16,PEARL)
-	canvas.draw_string(words,p+Vector2(12,46),"Your DPS",LEFT,121.,16,GOLD)
-	canvas.draw_string(words,p+Vector2(137,46),_amount(dps),RIGHT,95.,18,GOLD)
-	canvas.draw_line(p+Vector2(11,54),p+Vector2(W-11,54),Color("#567477"),1.)
-	for i in shown.size():
+	# Letterpress on a feathered shadow. A healer gets one quiet couplet
+	# of effective healing, with damage and group totals underneath.
+	var care:=healing>=0.
+	var count:=0 if care else shown.size()
+	var h:=86. if care else 59.+STEP*count
+	p.y=box.end.y-minf(box.size.y,h)
+	var a:=Color("#03100d00")
+	var b:=Color("#03100ddb")
+	var end:=p+Vector2(W,h)
+	canvas.draw_polygon(PackedVector2Array([p,Vector2(end.x,p.y),end,Vector2(p.x,end.y)]),PackedColorArray([Color(a,.45),b,b,Color(a,.45)]))
+	var key:=Color("#aa935d")
+	canvas.draw_line(p+Vector2(8,3),p+Vector2(W-9,3),Color(key,.58),1.)
+	canvas.draw_string(letters,p+Vector2(12,25),"Healing" if care else "Party damage",LEFT,154.,17,PEARL)
+	canvas.draw_string(letters,p+Vector2(166,25),_amount(healing if care else ranking.total),RIGHT,68.,17,SEA if care else GOLD)
+	var second:=healing/maxf(.1,elapsed) if care else dps
+	canvas.draw_string(words,p+Vector2(12,45),"Health per second" if care else "Your damage per second",LEFT,166.,15,SILVER)
+	canvas.draw_string(words,p+Vector2(170,45),_amount(second),RIGHT,64.,16,PEARL)
+	canvas.draw_line(p+Vector2(9,53),p+Vector2(W-10,53),Color(key,.42),1.)
+	if care:
+		canvas.draw_string(words,p+Vector2(12,73),"Party damage",LEFT,128.,15,SILVER)
+		canvas.draw_string(words,p+Vector2(155,73),_amount(ranking.total),RIGHT,79.,16,PEARL)
+		return
+	for i in count:
 		var rank:int=shown[i]
 		var row:Dictionary=rows[rank]
-		var at:=p+Vector2(0,57.+i*STEP)
+		var at:=p+Vector2(0,72.+i*STEP)
 		var tone:=GOLD if row.player else SILVER
-		var damage:=maxf(0.,row.damage)
-		var fill:=roundf((W-20.)*damage/peak)
-		if row.player:
-			canvas.draw_rect(Rect2(at+Vector2(2,0),Vector2(W-4.,22)),Color("#c2974620"))
-			canvas.draw_rect(Rect2(at+Vector2(1,1),Vector2(3,20)),GOLD)
-		if fill>0.:
-			canvas.draw_rect(Rect2(at+Vector2(10,20),Vector2(fill,1.5)),GOLD if row.player else Color(SEA,.64))
-		canvas.draw_string(words,at+Vector2(7,16),str(rank+1),RIGHT,20.,14,tone)
-		canvas.draw_string(words,at+Vector2(34,16),_name(words,str(row.name)),LEFT,124.,15,GOLD if row.player else PEARL)
-		canvas.draw_string(words,at+Vector2(161,16),_amount(damage),RIGHT,71.,15,tone)
+		canvas.draw_string(words,at+Vector2(7,0),str(rank+1),RIGHT,20.,14,tone)
+		canvas.draw_string(words,at+Vector2(34,0),_name(words,str(row.name)),LEFT,124.,15,GOLD if row.player else PEARL)
+		canvas.draw_string(words,at+Vector2(161,0),_amount(maxf(0.,row.damage)),RIGHT,71.,15,tone)
