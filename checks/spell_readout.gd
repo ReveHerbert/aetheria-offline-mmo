@@ -114,6 +114,32 @@ func _start():
 				g.cast(5,true)
 				expect(not sc.echo_ready() and sc.burst_count()==count,"echo consumed")
 	prime(3)
+	for scheme in [1,2,0]:
+		g.harbor_pad.using_pad=scheme!=0
+		g.harbor_pad._sony=scheme==2
+		g.hud.refresh(.1)
+		var keys:Array=hud.active_bindings
+		expect("Hold "+keys[0]+" " in hud.spell_detail(0).description,"basic repeat "+keys[0])
+		expect(("cursor" in hud.spell_detail(4).description)==(scheme==0),"aim "+keys[4])
+		var dash:String=hud.spell_detail(5).description
+		expect(keys[5] in dash and ("Space" in dash)==(scheme==0),"dash "+keys[5])
+		boss.shell_open_until=g.clock+2.
+		boss.mark=0.
+		expect(hud.bell_cue().hint.begins_with("["+keys[1]+"]"),"mark "+keys[1])
+		boss.mark=2.
+		expect(hud.bell_cue().hint.begins_with("["+keys[2]+"]"),"shatter "+keys[2])
+		expect(hud.pearl_followup(2.).begins_with("["+keys[2]+"]"),"iris "+keys[2])
+		boss.shell_open_until=0.
+		boss.mark=.1
+		g.hud.refresh(.1)
+		var star:Dictionary=hud.spell_detail(2).starfall
+		expect(star.state=="late" and star.get("mark_key")==keys[1],"reapply "+keys[1])
+		boss.mark=0.
+		boss.vaelora=true
+		boss.rime_open_until=g.clock+2.
+		expect(hud.rime_cue().hint.begins_with("["+keys[3]+"]"),"rime "+keys[3])
+		boss.erase("vaelora")
+		boss.erase("rime_open_until")
 	g.mark_for_shatter(boss)
 	boss.mark=.15
 	check("fade","")

@@ -18,6 +18,7 @@ var _card:=Card.new()
 var _pinned:=-1
 var _hover:=-1
 var _pad_keys:=false
+var _pages:Array[Dictionary]=[]
 var _school:=""
 
 func setup(hud,destinations:Control,hint:Label)->void:
@@ -78,12 +79,13 @@ func refresh()->void:
 	var g=_fight.game
 	_school=g.schools.title(g.profile.school)
 	if g.profile.school==g.schools.HEALER and g.profile.healing_path>0:_school+=" healer"
+	var keys:Array=_pad.bindings() if _pad_keys else _fight.BINDINGS
+	_pages.clear()
 	for i in 5:
-		var spell=_fight.spells[i]
-		var b:=_cells[i]
-		b.accessibility_name=spell.accessibility_name
-		b.accessibility_description=spell.accessibility_description
-		b.queue_redraw()
+		var page:Dictionary=_fight.journal_spell(i,keys)
+		_pages.append(page)
+		_fight.describe_spell(_cells[i],page)
+		_cells[i].queue_redraw()
 	_show()
 
 func _crest(i:int)->void:
@@ -91,17 +93,17 @@ func _crest(i:int)->void:
 	var frame:=Rect2(Vector2.ZERO,b.size)
 	b.draw_texture_rect(_fight.spells[i].art,frame.grow(-2.),false)
 	Art.bezel(b,frame,i==_hover or i==_pinned,false)
-	var key:=str(i+1) if not _pad_keys else str(_pad.bindings()[i])
+	var key:String=_pages[i].binding
 	var w:=maxf(14.,ceilf(_words.get_string_size(key,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x)+5.)
 	b.draw_rect(Rect2(1,EDGE-16,w,15),Color("#040c13ef"))
 	b.draw_string(_words,Vector2(1,EDGE-4),key,HORIZONTAL_ALIGNMENT_CENTER,w,12,Color("#ffe5aa"))
 	if i==_pinned:b.draw_line(Vector2(4,EDGE+2),Vector2(EDGE-4,EDGE+2),Color("#aaf0da"),2.)
 
 func scheme(pad:bool)->void:
-	if pad==_pad_keys and not pad:return
+	if pad==_pad_keys and (not pad or (not _pages.is_empty() and _pages[0].binding==_pad.bindings()[0])):return
 	_pad_keys=pad
-	for cell in _cells:cell.queue_redraw()
-	_show()
+	if _pad_keys:_hover=-1
+	refresh()
 
 func clear()->void:
 	if _pinned<0 and _hover<0:return
@@ -162,15 +164,14 @@ func _show()->void:
 	if i<0:
 		_card.hide()
 		return
-	var facts:Dictionary=_fight.spell_facts[i].duplicate()
+	var facts:Dictionary=_pages[i].duplicate()
 	facts.ready=true
 	facts.state=_school+"   ·   PvE"
-	if _pad_keys:facts.binding=_pad.bindings()[i]
 	var live=_fight.spells[i]
 	_card.display(facts,live.art,live.region)
 	# A pinned page sits over the list, below the role tabs. In particular
 	# all six healer paths and their function keys stay usable for comparison.
-	_card.accessibility_name=facts.title
+	_card.accessibility_name=_cells[i].accessibility_name
 	_card.accessibility_description=_cells[i].accessibility_description
 	_card.show()
 	_place()

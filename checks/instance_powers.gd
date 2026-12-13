@@ -62,7 +62,23 @@ func inspect(i:int,controller:=false):
 	if not card.is_visible_in_tree():return
 	expect(card.details.title==skill.title and card.details.title==label,"title "+label)
 	expect(card.icon_texture==cell.art,"icon "+label)
-	expect(card.details.description==ctx.description and card.details.focus==ctx.focus and card.details.effects==ctx.effects,"facts "+label)
+	expect(card.details.focus==ctx.focus and card.details.effects==ctx.effects,"facts "+label)
+	var prose:String=card.details.description
+	var reader=strip._cells[i]
+	expect(reader.accessibility_name==label+"  ["+card.details.binding+"]","announced key "+label)
+	expect(prose in reader.accessibility_description and reader.accessibility_description==card.accessibility_description,"announced action "+label)
+	if not controller:
+		expect(prose==ctx.description,"keyboard facts "+label)
+	else:
+		var bindings:Array=g.harbor_pad.bindings()
+		match label:
+			"Starbolt","Dawn Ray":expect("Hold "+bindings[0]+" " in prose,"repeat "+label)
+			"Dragonsong":expect("cursor" not in prose and "nearest" in prose,"aim "+label)
+			"Thornfall","Icebreaker","Combustion":
+				expect(bindings[1]+" or "+bindings[3] in prose,"primer "+label)
+				if label=="Combustion":expect(bindings[0]+", " in prose,"kindle")
+			"Night Parade":expect(bindings[2]+" or "+bindings[4] in prose,"empower")
+			"Silver Current":expect("D-pad" in prose and "Auto" in prose,"cycle allies")
 	expect(card.details.cost==ctx.cost and card.details.recharge==ctx.recharge,"cost "+label)
 	expect(card.details.binding==(g.harbor_pad.bindings()[i] if controller else str(i+1)),"key "+label)
 	expect(strip._cells[i].accessibility_name.contains(skill.title),"reader "+label)
@@ -110,6 +126,14 @@ func validate(width:int):
 	inspect(4,true)
 	tap(JOY_BUTTON_X)
 	inspect(0,true)
+	# Rebind the same open page, including its body and reader, without casting.
+	for sony in [true,false]:
+		g.harbor_pad._sony=sony
+		book._powers.scheme(true)
+		inspect(0,true)
+		for j in 5:
+			book._powers.step(1)
+			inspect((j+1)%5,true)
 	var change:=InputEventMouseMotion.new()
 	change.position=cell.get_global_rect().get_center()
 	change.relative=Vector2(12.,3.)
@@ -140,6 +164,18 @@ func _start():
 			key(KEY_I)
 			await wait_layout()
 			book=g.hud.modal.find_child("ExpeditionJournal",true,false)
+			if n==0:
+				book.select_destination(6)
+				book._boss_detail.button_pressed=true
+				await wait_layout()
+				var answer:Label=book._claw_brief
+				if is_instance_valid(answer):
+					for family in [1,2,0]:
+						g.harbor_pad._sony=family==2
+						book._show_controls(family!=0)
+						var expected:String=g.harbor_pad.bindings()[5] if family!=0 else "6"
+						expect("Mist Step ("+expected+")" in answer.text and book._boss_detail.button_pressed,"claw escape "+expected)
+				else:expect(false,"missing Mourner response")
 			book.select_destination(17 if n%2==0 else 0)
 			if n%2==0:book._choose_grand()
 			book._set_high_tide(true)

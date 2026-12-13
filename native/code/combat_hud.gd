@@ -17,11 +17,11 @@ const BELT_SIZE = Vector2(666,131)
 const BINDINGS = ["1", "2", "3", "4", "5", "6", "H"]
 const FOCUS_SLOTS = [0, 3, 2, 1]
 const DESCRIPTIONS = [
-	"Hit one enemy for %s damage and recover %d mana on impact. Hold 1 to keep casting.",
+	"Hit one enemy for %s damage and recover %d mana on impact. Hold %s to keep casting.",
 	"Hit enemies around your target for %s damage. Freeze them briefly and mark them for 3.5 s.",
 	"Call down a star for %s area damage. It consumes Frostbind marks to deal %s damage on impact.",
 	"Strike your target for %s damage. Lightning then jumps to the nearest unstruck enemy, hitting up to %d targets. Each jump deals 15%% less damage.",
-	"Aurel sweeps a line of frost through your selected enemy, dealing %s damage to each enemy in its path once. With no target, press 5 to aim at the cursor or click this spell to aim at the nearest enemy. Party damage rebuilds charge.",
+	"Aurel sweeps a line of frost through your selected enemy, dealing %s damage to each enemy in its path once. %s Party damage rebuilds charge.",
 	"Space or 6 dashes with 0.52 s of immunity. Press Space again during cooldown to jump.",
 	"Drink a tonic to restore up to 1600 health. You start each expedition with two tonics.",
 ]
@@ -237,6 +237,50 @@ func _bindings()->Array:
 	var pad=game.get("harbor_pad")
 	return pad.bindings() if pad and pad.using_pad and not game.town and not layout_preview else BINDINGS
 
+# The journal previews expedition controls while the real combat belt is
+# inactive. Resolve instructions for its input device without changing the belt.
+func _instructions(i:int,keys:Array)->String:
+	var controller:bool=keys[0]!=BINDINGS[0]
+	var aspect:int=game.schools.aspect_for(tooltip_school)
+	if i<5 and (tooltip_school!=Schools.ARCANE or aspect):
+		if tooltip_school==Schools.HEALER and game.profile.healing_path==0:
+			if i==0:return "Hold %s to mend your ally or the most wounded."%keys[0]
+			if i==1:return "Use the D-pad up or down to cycle allies and Auto." if controller else "Select an ally or portrait to pin them. Select again for Auto."
+		if i==2 and not game.profile.nacrewing and Schools.RESONANCE.has(tooltip_school) and aspect==0:
+			var marks:String=("%s, "%keys[0] if tooltip_school==5 else "")+"%s or %s"%[keys[1],keys[3]]
+			return "Use %s to mark foes for %.1f s. Consume marks for %s damage."%[marks,Schools.RESONANCE_TIME,game.schools.burst_label()]
+		if aspect==Schools.NINJA and i==4:
+			return "Strike all foes. Dash to empower %s or %s once for 3 s."%[keys[2],keys[4]]
+		return game.schools.book(tooltip_school)[i].text
+	var attuned:bool=i==FOCUS_SLOTS[tooltip_focus]
+	var text:String=DESCRIPTIONS[i]
+	match i:
+		0:return text%[_value(_damage(31.)),5 if attuned else 3,keys[0]]
+		1:return text%_value(_damage(47.))
+		2:return text%[_value(_damage(game.FallingStar.BASE_DAMAGE)),"2.5×" if attuned else "double"]
+		3:return text%[_value(_damage(76.)),5 if attuned else 3]
+		4:
+			var aim:="With no target, use %s to strike the nearest enemy."%keys[4] if controller else "With no target, press 5 to aim at the cursor or click this spell to aim at the nearest enemy."
+			return text%[_value(_damage(game.AurelFlight.DAMAGE)),aim]
+		5:
+			if controller:return "Press %s to dash with 0.52 s of immunity. Press again during cooldown to jump."%keys[5]
+	return text
+
+func journal_spell(i:int,keys:Array)->Dictionary:
+	var page:=spell_facts[i].duplicate()
+	if page.binding!=keys[i]:
+		page.binding=keys[i]
+		page.description=_instructions(i,keys)
+	return page
+
+func describe_spell(control:Control,facts:Dictionary)->void:
+	var details:=PackedStringArray([facts.description])
+	if not facts.effects.is_empty():details.append(facts.effects)
+	details.append(facts.cost)
+	if not facts.focus.is_empty():details.append(facts.focus)
+	control.accessibility_name="%s  [%s]"%[facts.title,facts.binding]
+	control.accessibility_description="\n".join(details)
+
 func refresh_tooltips():
 	active_bindings=_bindings()
 	tooltip_focus = game.profile.focus
@@ -246,14 +290,13 @@ func refresh_tooltips():
 	party_frames.direct_heal = game.schools.book(Schools.HEALER)[1].title
 	party_frames.heal_binding = active_bindings[1]
 	var attuned_slot: int = FOCUS_SLOTS[tooltip_focus]
-	var damage_scale:=_damage(1.)
 	var aspect:int=game.schools.aspect_for(tooltip_school)
 	spell_facts.clear()
 	spell_costs.clear()
 	spell_durations.clear()
 	for i in spells.size():
 		var title: String = game.SPELLS[i]
-		var description: String = DESCRIPTIONS[i]
+		var description:=_instructions(i,active_bindings)
 		var mana: int = game.SPELL_COSTS[i+1]
 		var duration: float = game.SPELL_COOLDOWNS[i+1]
 		var focus := ""
@@ -261,25 +304,13 @@ func refresh_tooltips():
 		if specialized:
 			var spell: Dictionary = game.schools.book(tooltip_school)[i]
 			title = spell.title
-			description = spell.text
-			if tooltip_school==Schools.HEALER and game.profile.healing_path==0:
-				if i==0:description="Hold %s to mend your ally or the most wounded."%active_bindings[0]
-				if i==1:description="Select an ally or portrait to pin them. Select again for Auto." if active_bindings[1]=="2" else "Use the D-pad up or down to cycle allies and Auto."
 			if i==1 and tooltip_focus==3 and game.profile.nacrewing:
 				focus="%s · Cloud Mantle recharges Mist Step on hit."%game.FOCI[3]
 			if i==attuned_slot and game.schools.aspect_for(tooltip_school):
 				focus="%s · %s"%[game.FOCI[tooltip_focus],game.schools.focus_text(tooltip_focus)]
-			if i == 2 and not game.profile.nacrewing and Schools.RESONANCE.has(tooltip_school) and game.schools.aspect_for(tooltip_school)==0:
-				var keys := "1, 2 or 4" if tooltip_school == 5 else "2 or 4"
-				description = "Use %s to mark foes for %.1f s. Consume marks for %s damage." % [keys, Schools.RESONANCE_TIME, game.schools.burst_label()]
 			mana = spell.cost
 			if i!=4:duration = spell.cd
 		else:
-			match i:
-				0,3: description = description % [_value((31. if i==0 else 76.)*damage_scale),5 if i == attuned_slot else 3]
-				1: description = description % _value(47.*damage_scale)
-				2: description = description % [_value(game.FallingStar.BASE_DAMAGE*damage_scale),"2.5×" if i == attuned_slot else "double"]
-				4: description = description % _value(game.AurelFlight.DAMAGE*damage_scale)
 			if i == attuned_slot:
 				focus = "%s · %s" % [game.FOCI[tooltip_focus], game.FOCUS_EFFECT[tooltip_focus]]
 		spell_costs.append(mana)
@@ -297,14 +328,8 @@ func refresh_tooltips():
 			"title":title, "binding":active_bindings[i], "description":description,
 			"cost":cost, "recharge":recharge, "focus":focus,"effects":effects,
 		})
-		var details := PackedStringArray(["%s  [%s]" % [title, active_bindings[i]], description])
-		if not effects.is_empty():details.append(effects)
-		details.append(cost)
-		if not focus.is_empty():
-			details.append(focus)
-		spells[i].tooltip_text = "\n".join(details)
-		spells[i].accessibility_name = details[0]
-		spells[i].accessibility_description = "\n".join(details.slice(1))
+		describe_spell(spells[i],spell_facts[i])
+		spells[i].tooltip_text=spells[i].accessibility_name+"\n"+spells[i].accessibility_description
 
 # Only spell 2 refuses to redirect from a healthy pin. Basic and group
 # spells still help other wounded allies. A party ward needs no patient.
@@ -356,7 +381,7 @@ func spell_detail(slot: int) -> Dictionary:
 		var tenths := maxf(0.,float(starfall_card.remaining))*10.
 		detail.starfall = {"state":starfall_card.state,"eligible":starfall_card.eligible,
 			"marked":starfall_card.marked,"hits":starfall_card.hits,"bonus":_damage(starfall_card.bonus),
-			"descent":game.FALLING_STAR_FLIGHT,
+			"descent":game.FALLING_STAR_FLIGHT, "mark_key":active_bindings[1],
 			"remaining":(ceilf(tenths) if starfall_card.state == "flight" else floorf(tenths))/10.,
 			"reason":starfall_card.get("reason","")}
 	if slot == 3 and not game.town:
@@ -497,7 +522,7 @@ func watchfire_cue() -> Dictionary:
 				"seconds":fire.remaining, "progress":clampf(1. - fire.remaining/fire.CAST_TIME, 0., 1.), "actionable":false}
 	if fire.charge_left > 0.:
 		var blocker := cast_blocker(0, layout_preview)
-		return {"state":"charged", "title":"Cinderbolt", "hint":"[1] Cast "+spell_facts[0].title if blocker.is_empty() else blocker,
+		return {"state":"charged", "title":"Cinderbolt", "hint":"[%s] Cast "%active_bindings[0]+spell_facts[0].title if blocker.is_empty() else blocker,
 				"seconds":fire.charge_left, "progress":clampf(fire.charge_left/fire.CHARGE_TIME, 0., 1.), "actionable":blocker.is_empty()}
 	return {}
 
@@ -532,13 +557,13 @@ func rime_cue() -> Dictionary:
 	if seconds > 0.:
 		if game.schools.aspect_for(tooltip_school)==3:
 			var ready:=_rime_blocker(seconds,true)
-			return {"state":"open","title":"Rimeheart exposed","hint":"[4] Astral Conjunction" if ready.is_empty() else ready,
+			return {"state":"open","title":"Rimeheart exposed","hint":"[%s] Astral Conjunction"%active_bindings[3] if ready.is_empty() else ready,
 					"seconds":seconds,"progress":clampf(seconds/game.RIME_OPEN_TIME,0.,1.),"actionable":ready.is_empty()}
 		if tooltip_school != Schools.ARCANE:
 			return {"state":"open", "title":"Rimeheart exposed", "hint":"Breath has passed",
 					"seconds":seconds, "progress":clampf(seconds/game.RIME_OPEN_TIME, 0., 1.), "actionable":false}
 		var blocker := _rime_blocker(seconds,false)
-		return {"state":"open", "title":"Rimeheart exposed", "hint":"[4] Chain Lightning" if blocker.is_empty() else blocker,
+		return {"state":"open", "title":"Rimeheart exposed", "hint":"[%s] Chain Lightning"%active_bindings[3] if blocker.is_empty() else blocker,
 				"seconds":seconds, "progress":clampf(seconds/game.RIME_OPEN_TIME, 0., 1.), "actionable":blocker.is_empty()}
 	if active_tell.get("kind", "") == "breath":
 		var inside: bool = game.inside_breath(game.player.position, active_tell.pos, active_tell.aim, active_tell.r)
@@ -554,10 +579,10 @@ func bell_cue() -> Dictionary:
 		var spell := 0
 		if tooltip_school == Schools.ARCANE and game.schools.aspect_for(tooltip_school)==0 and exposure > game.FALLING_STAR_FLIGHT:
 			if boss.mark > game.FALLING_STAR_FLIGHT and cast_blocker(2).is_empty():
-				hint = "[3] Shatter the exposed shell"
+				hint = "[%s] Shatter the exposed shell"%active_bindings[2]
 				spell = 3
 			elif boss.mark <= 0. and cast_blocker(1).is_empty():
-				hint = "[2] Mark the exposed shell"
+				hint = "[%s] Mark the exposed shell"%active_bindings[1]
 				spell = 2
 		return {"state":"open", "title":"Toll reflected", "hint":hint, "seconds":exposure,
 				"progress":exposure/game.EXPOSED_SHELL_TIME, "actionable":spell>0, "spell":spell}
@@ -881,14 +906,14 @@ func pearl_followup(exposed_left: float) -> String:
 	if boss.get("iris_shatter_until", 0.) > game.clock:
 		return "Iris shattered"
 	if game.schools.aspect_for(tooltip_school) and game.schools.resonance_left(boss)>0. and cast_blocker(2).is_empty():
-		return "[3] Shatter the iris"
+		return "[%s] Shatter the iris"%active_bindings[2]
 	if (tooltip_school != Schools.ARCANE or game.schools.aspect_for(tooltip_school)!=0):
 		return "Gaze interrupted"
 	for star in game.meteors:
 		if star.left < minf(exposed_left,boss.mark) and boss.node.position.distance_to(star.pos) < game.FALLING_STAR_RADIUS:
 			return "Star in flight"
 	if minf(exposed_left,boss.mark) > game.FALLING_STAR_FLIGHT and cast_blocker(2).is_empty():
-		return "[3] Shatter the mark"
+		return "[%s] Shatter the mark"%active_bindings[2]
 	return "Gaze interrupted"
 
 func draw_cast_frame(edge: Color) -> void:
@@ -956,7 +981,10 @@ func draw_timed_callout(card: Dictionary, tint: Color, hide_timer := false) -> v
 	var fill := Rect2(rail.position,Vector2(rail.size.x*card.progress,rail.size.y))
 	draw_rect(fill,tint.darkened(.28))
 	draw_line(fill.position, Vector2(fill.end.x,fill.position.y), tint, 1.)
-	lettering(body_font,Vector2(-109,119),220.,card.hint,16,IVORY if card.actionable else tint,HORIZONTAL_ALIGNMENT_CENTER)
+	var hint_size:=16
+	while hint_size>13 and body_font.get_string_size(card.hint,HORIZONTAL_ALIGNMENT_LEFT,-1,hint_size).x>220.:
+		hint_size-=1
+	lettering(body_font,Vector2(-109,119),220.,card.hint,hint_size,IVORY if card.actionable else tint,HORIZONTAL_ALIGNMENT_CENTER)
 
 func draw_pearl_cast(exposed_left: float):
 	var exposed := exposed_left > 0.
@@ -989,7 +1017,7 @@ func draw_pearl_cast(exposed_left: float):
 	if exposed:
 		hint = pearl_followup(exposed_left)
 	elif opened:
-		hint = "[2] Interrupt" if spells[1].opportunity else "Leave the circle"
+		hint = "[%s] Interrupt"%active_bindings[1] if spells[1].opportunity else "Leave the circle"
 	lettering(body_font,Vector2(-109,119),220.,hint,15,sea if opened else SILVER,HORIZONTAL_ALIGNMENT_CENTER)
 
 class SpellKey extends BaseButton:

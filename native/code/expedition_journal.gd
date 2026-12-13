@@ -3,6 +3,8 @@ const Frame=preload("res://code/mariner_ui.gd")
 var _powers:=preload("res://code/instance_grimoire.gd").new()
 var _advice:Label
 var _folio_keys:Label
+var _step_key:="6"
+var _claw_brief:Label
 const SeaRoutes=preload("res://code/sea_routes.gd")
 
 const MAP_ART = "res://art/expedition_journal.png"
@@ -643,8 +645,8 @@ func _opening_response(kind: String, boss: String) -> String:
 			return "Move sideways out of the breath path before the dragon exhales."
 		"claw":
 			if boss == "Mourner in Pearl":
-				return "Bait the claw onto the pearl in the fossil skull. Leave the circle with Mist Step (6) to break the pearl and stagger the Mourner."
-			return "Leave the circle before the claw lands. Mist Step (6) can carry you clear."
+				return "Bait the claw onto the pearl in the fossil skull. Leave the circle with Mist Step (%s) to break the pearl and stagger the Mourner."%_step_key
+			return "Leave the circle before the claw lands. Mist Step (%s) can carry you clear."%_step_key
 		"bell": return "Hold the inner refuge or move beyond the outer rim before the bell sounds."
 		"tide": return "Move into the gap and hold your position as the wave passes."
 		"undertow":
@@ -674,6 +676,7 @@ func _boss_row(row: Control, id: int, room: Dictionary) -> Button:
 	heading.name = "OpeningAttack"
 	var answer := _text(note,_opening_response(kind,room.name),16)
 	answer.name = "WizardResponse"
+	_claw_brief=answer if kind=="claw" else null
 	answer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.hide()
 	button.toggled.connect(func(opened: bool):
@@ -854,8 +857,16 @@ func _open_cards(button:Button)->void:
 func _close_journal() -> void:
 	_hud.close_journal()
 
+func _show_controls(pad:bool) -> void:
+	_powers.scheme(pad)
+	var step:String=_game.harbor_pad.bindings()[5] if pad else "6"
+	if _step_key==step:return
+	_step_key=step
+	if is_instance_valid(_claw_brief):
+		_claw_brief.text=_opening_response("claw",_game.routes[selected_id].rooms.back().name)
+
 func _pad_hint() -> void:
-	_powers.scheme(true)
+	_show_controls(true)
 	_folio_keys.text="Inspect   "+_game.harbor_pad.menu_keys()[3]
 	_close.text = "Back   Circle / B"
 
@@ -934,7 +945,7 @@ func _input(event: InputEvent) -> void:
 	if mouse_return or ((event is InputEventKey or event is InputEventMouseButton) and event.pressed):
 		_close.text = "Close   Esc"
 		_folio_keys.text="Inspect   1–5"
-		_powers.scheme(false)
+		_show_controls(false)
 		if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 			if _powers.page_click(event.position):
 				get_viewport().set_input_as_handled()

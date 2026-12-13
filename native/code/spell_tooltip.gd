@@ -146,7 +146,7 @@ func shatter_reading(card: Dictionary, top: float) -> float:
 				cue += "Cast within %s to land before the marks fade." % seconds
 			else:
 				cue += "Cast now. Less than 0.1 s remains before the window closes."
-		"late": cue = "The marks will fade during the %.2f s descent. Reapply Frostbind (2)." % card.descent
+		"late": cue = "The marks will fade during the %.2f s descent. Reapply Frostbind (%s)." % [card.descent,card.get("mark_key","2")]
 		"flight":
 			cue = "Impact in %s at the locked point. " % seconds
 			if hits == 0: cue += "No enemies are in the circle."
