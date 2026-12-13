@@ -32,13 +32,16 @@ func _start():
 	g.set_physics_process(false)
 	await process_frame
 	expect(g.free_flight and g.routes.size()==21 and g.MOUNTS.size()==37,"catalogue")
-	for key in ["WavesFive","WavesTwenty"]:
+	# Keep the normal 420 s budget intact. The optional endurance fixture
+	# replays a party that was still fighting on two fronts at that time.
+	var endurance:=OS.get_environment("ENDURANCE_CHECK")=="1"
+	for key in (["WavesTwenty"] if endurance else ["WavesFive","WavesTwenty"]):
 		var size:=5 if key=="WavesFive" else 20
 		g.schools.choose(3)
 		g.rng.seed=1234+size
 		# Keep AI critical rolls repeatable between the reference and candidate.
 		var override_seed:=OS.get_environment("WAVE_SEED")
-		var token:=2405 if override_seed.is_empty() else int(override_seed)
+		var token:=2411 if endurance else 2405 if override_seed.is_empty() else int(override_seed)
 		seed(token+size)
 		g.orders.rolls.seed=token+size
 		var state:=[]
@@ -73,7 +76,11 @@ func _start():
 		var xp:int=g.season.xp
 		var cleared_xp:=0
 		var prev:=0.
-		for f in 30*420:
+		var at_cutoff:=-1.
+		var gap:=0
+		var longest:=0
+		var last_pool:=-1.
+		for f in 30*(840 if endurance else 420):
 			if g.run_finished:break
 			if last!=t.wave:
 				var vitality:=0.
@@ -94,6 +101,19 @@ func _start():
 			if cleared!=t.cleared:
 				cleared_xp+=t._xp(t.cleared)+t._roster(t.cleared).length()*g.season.KILL_XP
 				check_receipt(xp,cleared_xp,"kills and wave bonus paid once")
+			if endurance:
+				var pool:=0.
+				for foe in g.enemies:pool+=foe.hp
+				gap=gap+1 if pool>0. and pool>=last_pool else 0
+				longest=maxi(longest,gap)
+				last_pool=pool
+				if f==420*30-1:
+					at_cutoff=pool
+					print("OVERTIME wave=",t.wave," living=",g.companions.filter(func(a):return a.hp>0.).size()," enemy health=",pool," xp=",t.earned)
+					expect(g.hp<=0. and t.overlap and not g.run_finished and pool>0.,"still fighting at cutoff")
+				if f%150==0 and g.hp<=0. and not g.run_finished:
+					g.crew.cycle_watch(g,1)
+					expect(g.crew.observed>=0 and g.companions[g.crew.observed].hp>0.,"watch a survivor")
 			if f%30==0:
 				state.append([g.hp,g.charge,t.wave,t.overlap,t.cleared,g.rng.state,g.orders.rolls.state,g.companions.map(func(a):return [a.hp,a.node.position]),g.enemies.map(func(a):return [a.hp,a.node.position])])
 			if f%240==0:await process_frame
@@ -104,6 +124,9 @@ func _start():
 				if foe.hp>0:print(" ENEMY ",foe.tag," hp=",foe.hp," loc=",foe.node.position," wait=",foe.wait," frozen=",foe.frozen)
 			for a in g.companions:
 				if a.hp>0:print(" ALLY ",a.slot," ",a.role," hp=",a.hp," loc=",a.node.position," wait=",a.wait," mark=",a.get("mark_id",-1))
+		if endurance:
+			print("ENDURANCE longest gap=",longest/30.,"s remaining enemy health=",last_pool)
+			expect(at_cutoff>last_pool and longest<30*10,"allies keep attacking after cutoff")
 		expect(last>=3,"elite reached")
 		expect(g.run_finished and g.hp<=0 and g.companions.all(func(a):return a.hp<=0.),"whole party falls")
 		check_receipt(xp,cleared_xp,"final XP includes partial wave")

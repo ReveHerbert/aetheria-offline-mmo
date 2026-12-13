@@ -32,6 +32,7 @@ var body_font: Font
 var spells = []
 var party_frames = PartyFrames.new()
 var belt = Control.new()
+var watch_card:Dictionary={}
 var barrier_notice := Label.new()
 var readout:=preload("res://code/spell_readout.gd").new()
 var _barriers := {}
@@ -371,6 +372,15 @@ func refresh():
 	if party_frames.size!=default_region_rect("party").size:arrange_regions()
 	if active_bindings != _bindings() or tooltip_focus != game.profile.focus or tooltip_school != game.profile.get("school",Schools.ARCANE):
 		refresh_tooltips()
+	# Keep the existing belt position and scale. No inactive spell or
+	# shortcut should capture a click while the party is on its own.
+	if not layout_preview and game.crew.watching(game):
+		game.crew.watch(game)
+		watch_card=_watch_reading()
+	elif not watch_card.is_empty():
+		watch_card.clear()
+		accessibility_name=""
+	belt.visible=watch_card.is_empty()
 	party_frames.refresh()
 	refresh_barriers()
 	var harbor_sample: bool = layout_preview and game.town
@@ -575,9 +585,53 @@ func draw_voyage():
 		Enamel.gem(self,p,5. if i==path.leg+int(path.crossing) else 3.5,sea if i<=path.leg else BRASS)
 	draw_set_transform(Vector2.ZERO)
 
+func _watch_reading()->Dictionary:
+	var slot:int=game.crew.observed
+	if slot<0:return {}
+	var ally:Dictionary=game.companions[slot]
+	var living:=0
+	for other in game.companions:
+		if other.hp>0.:living+=1
+	var status:="%d allies standing"%living if living>1 else "Last ally standing"
+	if game.endless.active:
+		# Only the retiring wave counts for the return. When two fronts
+		# overlap, new arrivals must not push the return further away.
+		var wave:int=game.endless.wave
+		var left:=0
+		for e in game.enemies:
+			if e.tide_wave==wave and e.hp>0.:left+=1
+		status="Return after wave %d  ·  %d left"%[wave,left]
+		if game.endless.surge>0:
+			status="Rising tide %d    ·    %.1f s"%[game.endless.surge,ceilf(game.endless.surge_left*10.)*.1]
+	elif game.crew.helper>=0 and game.crew.patient==-1:
+		status="Rescue in progress"
+	var percent:=clampi(ceili(100.*ally.hp/ally.max_hp),1,100)
+	var tip:="D-pad left / right" if game.harbor_pad.using_pad else "Tab / Shift+Tab or portrait"
+	var nameplate:="Watching  ·  "+str(ally.tag)
+	var role:="%s   %d%%"%[ally.get("calling",ally.role),percent]
+	# Health and the warning clock change constantly. Announce only a
+	# change of subject or input scheme.
+	if watch_card.get("title","")!=nameplate or watch_card.get("tip","")!=tip:
+		accessibility_name="%s. %s to switch allies."%[nameplate,tip]
+	return {"title":nameplate,"look":ally.look,"role":role,"health":ally.hp/ally.max_hp,"status":status,"tip":tip}
+
+func _draw_watch()->void:
+	var info:=watch_card
+	Vesper.cornice(self,Rect2(-223,-94,446,83))
+	Vesper.cameo(self,Vector2(-186,-53),62.,info.look,true,true)
+	lettering(title_font,Vector2(-146,-67),212.,info.title,16,IVORY)
+	lettering(body_font,Vector2(66,-67),143.,info.role,14,SILVER,HORIZONTAL_ALIGNMENT_RIGHT)
+	Vesper.rail(self,Rect2(-146,-58,355,10),info.health,Vesper.VERDIGRIS)
+	lettering(body_font,Vector2(-146,-26),200.,info.status,14,Color("#abe4d2"))
+	lettering(body_font,Vector2(54,-26),155.,info.tip,13,BRASS,HORIZONTAL_ALIGNMENT_RIGHT)
+
 func draw_belt():
 	var center = belt.position + Vector2(BELT_SIZE.x*.5,BELT_SIZE.y)
 	draw_set_transform(center)
+	if not watch_card.is_empty():
+		_draw_watch()
+		draw_set_transform(Vector2.ZERO)
+		return
 	Vesper.cornice(self,Rect2(-206,-90,412,81))
 	# Keep class identity at eye level with the action bindings.
 	var school:=str(game.schools.title(game.profile.school))
@@ -680,7 +734,7 @@ func endless_reading() -> Dictionary:
 		status=("Elite %d" if (wave+1)%3==0 else "Wave %d")%(wave+1)+" in %.1f s"%tide.warning
 	if waiting:
 		remaining = "×%.2f   %.1f s" % [tide.force_at(wave),ceilf(tide.rest*10.)/10.]
-	elif game.hp<=0.:
+	elif game.hp<=0. and watch_card.is_empty():
 		status = "You revive if your allies win"
 	return {
 		"elite":elite,

@@ -207,6 +207,12 @@ func handle(g,event:InputEvent)->bool:
 			else:_held[button]=true
 			return true
 		return false
+	if not g.town and g.hp<=0. and g.crew.watching(g):
+		_held[button]=true
+		if button==JOY_BUTTON_START:g.hud.open("pause")
+		elif button in [JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_LEFT]:
+			g.crew.cycle_watch(g,1 if button==JOY_BUTTON_DPAD_RIGHT else -1)
+		return true
 	if fighting(g):
 		_held[button]=true
 		_battle_button(g,button)

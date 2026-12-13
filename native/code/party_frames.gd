@@ -194,11 +194,16 @@ func mend_button(slot: int) -> MendPortrait:
 
 func request_from_frame(slot: int) -> void:
 	if not _editing and game.hud.page == "" and game.rally.mode != "preview":
-		game.request_mend(slot)
+		var hit:=mend_button(slot)
+		var watching:bool=game.crew.watching(game)
+		if hit.press_mode>=0 and hit.press_mode!=int(watching):return
+		if watching:game.crew.follow_ally(game,slot)
+		else:game.request_mend(slot)
 		refresh()
 
 func update_mend_frames() -> void:
 	var live: bool = not game.town and not game.run_finished and not _editing and game.hud.page == ""
+	var watching:bool=live and game.crew.watching(game)
 	var healing: bool = game.profile.get("school",3) == 6
 	var blocker: String = game.spell_blocker(2) if healing else ""
 	for slot in range(-1, _mend_buttons.size()-1):
@@ -222,7 +227,9 @@ func update_mend_frames() -> void:
 			progress = clampf(1.-game.mending.remaining/game.mending.DURATION,0.,1.)
 		var available: bool = live and game.rally.mode != "preview"
 		# A target can be chosen before the next wound or spell recharge.
-		if healing:
+		if watching:
+			available = slot>=0 and health>0.
+		elif healing:
 			available = available and game.hp > 0. and health > 0.
 		else:
 			available = available and game.mending.can_request(game,slot)
@@ -235,7 +242,8 @@ func update_mend_frames() -> void:
 			amount, waiting, underway, progress, receiving, is_whiteout_exposed(slot),
 			("Mender" if healing else "Wizard") if slot < 0 else str(ally.get("calling",ally.role)),
 			direct_heal if healing else "",_raid,is_gaze_exposed(slot),blocker,selected,
-			("Auto-revive used this run" if game.crew.revived.has(slot) else "Auto-revive ready  ·  45% health") if live else "")
+			("Auto-revive used this run" if game.crew.revived.has(slot) else "Auto-revive ready  ·  45% health") if live else "",
+			watching,watching and slot>=0 and game.crew.observed==slot)
 
 func refresh_mend_tip() -> void:
 	var hovered := get_viewport().gui_get_hovered_control()
@@ -289,7 +297,7 @@ func refresh():
 		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots, _whiteout_slots,
 		game.hp, game.armour, roundi(game.mana), game.mending.target_slot, game.mending.requested_slot, roundi(game.mending.remaining*60.),
 		game.town, game.run_finished, game.end_clock > 0., _editing, game.hud.page, game.rally.mode,
-		_key(KEY_T), _key(KEY_F), game.crew.revived.size()]
+		_key(KEY_T), _key(KEY_F), game.crew.revived.size(),game.crew.observed]
 	if school == 6:
 		# Portrait selection and spell readiness are independent.
 		current.append(game.heal_slot)
@@ -309,7 +317,7 @@ func refresh():
 	current.append(game.toll.turn%4 if columns==8 and game.toll and game.toll.left>0. else -1)
 	if _raid != (party_count >= GROUP_SIZE):
 		arrange_roster(party_count >= GROUP_SIZE)
-	rally_button.visible = party_count > 0
+	rally_button.visible = party_count > 0 and (_editing or game.hp>0.)
 	focus_button.visible = party_count > 0 and (_editing or (game.hud.page == "" and not game.run_finished and game.hp > 0))
 	if rally_button.visible:
 		rally_button.position = Vector2(2., RAID_ORIGIN.y + RAID_STEP.y * GROUP_SIZE + 4. + (BANK_HEIGHT if columns==8 else 0.) if _raid else FIRST_ROW + ROW_STEP * party_count)
@@ -375,7 +383,7 @@ func _draw():
 		draw_set_transform(rally_button.position)
 		draw_order_footer()
 		draw_set_transform(Vector2.ZERO)
-	if any_fallen:
+	if any_fallen and (_editing or game.hp>0.):
 		draw_set_transform(Vector2(0,rally_button.position.y + ORDER_SIZE.y + ORDER_LINE*_order_lines + RESCUE_GAP))
 		draw_rescue()
 		draw_set_transform(Vector2.ZERO)
@@ -697,6 +705,9 @@ func draw_rescue():
 
 class MendPortrait extends BaseButton:
 	var selected_for_heal := false
+	var following:=false
+	var _watching:=false
+	var press_mode:=-1
 	var incoming := false
 	var requested := false
 	var incoming_amount := 0.
@@ -710,6 +721,8 @@ class MendPortrait extends BaseButton:
 		return String.num(amount,2).rstrip("0").trim_suffix(".")
 
 	func _ready() -> void:
+		# Do not convert a camera click held across revival into a heal.
+		button_down.connect(func():press_mode=int(_watching))
 		mouse_entered.connect(queue_redraw)
 		mouse_exited.connect(queue_redraw)
 		focus_entered.connect(queue_redraw)
@@ -720,6 +733,9 @@ class MendPortrait extends BaseButton:
 		return ""
 
 	func clear_mend() -> void:
+		following=false
+		_watching=false
+		press_mode=-1
 		selected_for_heal = false
 		incoming = false
 		requested = false
@@ -730,18 +746,30 @@ class MendPortrait extends BaseButton:
 	func update_mend(who: String, look: int, available: bool, health: float, maximum: float,
 			strength: float, duration: float, amount: float, waiting: bool, underway: bool, progress: float, casting_to: String,
 			whiteout_exposed := false, role: String = "", direct_spell := "", raid := false, gaze := false, blocker := "",
-			selected := false, revive_hint := "") -> void:
+			selected := false, revive_hint := "",watching:=false,followed:=false) -> void:
+		_watching=watching
+		following=followed
 		selected_for_heal = selected
 		incoming = underway
 		incoming_amount = amount if underway else 0.
 		requested = waiting
 		casting_progress = progress
 		look_index = look
-		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed,role,direct_spell,raid,gaze,blocker,selected,revive_hint]
+		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed,role,direct_spell,raid,gaze,blocker,selected,revive_hint,watching,followed]
 		if reading == _reading:return
 		_reading = reading
 		disabled = not available
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if available else Control.CURSOR_ARROW
+		if watching:
+			var state:="Watching" if followed else "Follow ally" if available else "Fallen"
+			var description:="%s  ·  %s / %s health" % [role,points(health),points(maximum)]
+			if available:description+="\nClick a living portrait to follow that ally."
+			details={"title":who,"binding":"LMB" if available else "","ready":available,"state":state,"description":description}
+			accessibility_name=state+"   ·   "+who
+			accessibility_description=description
+			tooltip_text=accessibility_name+"\n"+accessibility_description
+			queue_redraw()
+			return
 		var state := "Request available"
 		var instruction := "Click to request the next heal for " + who + "."
 		if waiting:
@@ -778,6 +806,11 @@ class MendPortrait extends BaseButton:
 		queue_redraw()
 
 	func _draw() -> void:
+		if following:
+			var rim:=Rect2(Vector2(1.5,1.5),size-Vector2(3,3))
+			draw_rect(rim,Color("#031310"),false,3.)
+			draw_rect(rim,Color("#91e7cf"),false,1.7,true)
+			draw_polyline(PackedVector2Array([Vector2(2,7),Vector2(7,3),Vector2(12,7)]),Color("#fee3af"),1.8,true)
 		if selected_for_heal:
 			# Keep the edge and its small crest inside the frame, including
 			# the two-pixel gutters in a twenty-person raid.

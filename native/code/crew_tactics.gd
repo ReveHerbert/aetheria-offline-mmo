@@ -169,8 +169,27 @@ func fire(g,a:Dictionary,foe:Dictionary,style:int)->void:
 			if id!=-2:mend(g,a,id,18.)
 	_hit(g,a,foe,power*(3.65 if a.role=="Seer" else 3.2))
 
+# Observer choices are camera-only. A squad order, a heal and a watched
+# portrait must never share a target, even on the tick a wizard gets up.
+func watching(g)->bool:
+	return g.hp<=0. and not g.town and not g.run_finished and not g.ending_session and g.arena.state=="" and g.hud.page==""
+
+func follow_ally(g,slot:int)->bool:
+	if not watching(g) or slot<0 or slot>=g.companions.size():return false
+	var ally:Dictionary=g.companions[slot]
+	if ally.hp<=0. or not is_instance_valid(ally.node):return false
+	observed=slot
+	return true
+
+func cycle_watch(g,direction:int)->void:
+	if not watching(g):return
+	watch(g)
+	var count:int=g.companions.size()
+	for step in range(1,count+1):
+		if follow_ally(g,posmod(observed+step*direction,count)):return
+
 func watch(g)->void:
-	if observed>=0 and g.companions[observed].hp>0.:return
+	if observed>=0 and observed<g.companions.size() and g.companions[observed].hp>0. and is_instance_valid(g.companions[observed].node):return
 	observed=-1
 	var nearest:Dictionary=g.nearest(g.player.position,g.companions)
 	if not nearest.is_empty():observed=nearest.slot

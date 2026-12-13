@@ -453,6 +453,8 @@ func set_camera_view(over_shoulder:bool)->void:
 	# Reframe the existing actor. Preserve motion, altitude, target and location.
 	if arena.state!="":
 		arena._camera(0.)
+	elif not town and not run_finished and hp<=0. and crew.observed>=0 and crew.observed<companions.size():
+		world.follow(companions[crew.observed].node.position,0.,false)
 	else:
 		world.follow(player.position,0.,town)
 	save()
@@ -1391,9 +1393,11 @@ func _input(event):
 		get_viewport().set_input_as_handled()
 		return
 	# Capture Tab before the GUI focus navigator, but let menus use it normally.
-	if town or hud.page!="" or hp<=0:return
-	if event is InputEventKey and event.physical_keycode==KEY_TAB and event.pressed and not event.echo:
-		cycle_target(-1 if event.shift_pressed else 1)
+	if town or hud.page!="" or run_finished:return
+	if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode==KEY_TAB or event.keycode==KEY_TAB):
+		if event.ctrl_pressed or event.alt_pressed or event.meta_pressed:return
+		if hp<=0.:crew.cycle_watch(self,-1 if event.shift_pressed else 1)
+		else:cycle_target(-1 if event.shift_pressed else 1)
 		get_viewport().set_input_as_handled()
 
 func toggle_rally() -> void:
@@ -1479,6 +1483,7 @@ func _world_action(event):
 			get_viewport().set_input_as_handled()
 			return
 		if key==KEY_F11:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		elif not town and hp<=0.:return
 		elif key==KEY_G:toggle_rally()
 		elif key==KEY_V:toggle_focus_order()
 		elif key==KEY_I and town:hud.open("finder")
@@ -1507,6 +1512,7 @@ func _world_action(event):
 		if not world.mmo and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			world.distance=clampf(world.distance+(-1.3 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.3),5. if town else 12.8,25.)
 		elif event.button_index==MOUSE_BUTTON_LEFT:
+			if not town and hp<=0.:return
 			if not town:
 				var ordered: Dictionary = target_plate.ordered_target_at(event.position)
 				if not ordered.is_empty():
@@ -1599,6 +1605,7 @@ func _physics_process(dt):
 		rime_voice.stream_paused = paused
 	if is_instance_valid(organ_voice) and organ_voice.stream_paused != paused:
 		organ_voice.stream_paused = paused
+	if hp>0. and crew.observed>=0:crew.observed=-1
 	hud.refresh(dt)
 	if hud.page!="":
 		if journey.live>=3:journey.dial.hide()
@@ -1618,7 +1625,6 @@ func _physics_process(dt):
 		magic.advance(dt)
 		meter.advance(run_clock)
 		powers.advance(self,0.)
-		crew.watch(self)
 		if crew.observed>=0:world.follow(companions[crew.observed].node.position,dt,false)
 		if is_instance_valid(mourner_pearl):mourner_pearl.advance(dt)
 		for i in range(1,cooldowns.size()):cooldowns[i]=maxf(0.,cooldowns[i]-dt)
@@ -2580,6 +2586,7 @@ func fight(dt):
 	if high_tide:tide_wave.step(self,dt)
 	if not focus_order.target.is_empty():sync_focus_standard()
 	if endless.active:
+		endless.pressure(self,dt)
 		if hp<=0. and not companions.any(func(a):return a.hp>0.):
 			run_finished=true
 			payout_granted=true

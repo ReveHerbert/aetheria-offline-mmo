@@ -49,6 +49,64 @@ var _formation:=0
 var _side:=1.
 var _edge:=1.
 
+# If the only survivors are AI healers, they can dodge and repair one
+# another forever. Their staves stay healing-only. After a full period
+# without enemy health loss, the oldest front can call a rising storm.
+const STILL_WATER:=15.
+const SURGE_BEAT:=5.
+var surge:=0
+var surge_left:=0.
+var _still:=0.
+var _last_pool:=0.
+
+func _calm()->void:
+	surge=0
+	surge_left=0.
+	_still=0.
+	_last_pool=0.
+
+func pressure(g,dt:float)->void:
+	if not active or g.run_finished or g.town or g.hud.page!="" or dt<=0.:return
+	if g.hp>0. or not _armed or _settling:
+		if _still>0.:_calm()
+		return
+	var healers:=0
+	for a in g.companions:
+		if a.hp<=0.:continue
+		if a.role!="Mender":
+			if _still>0.:_calm()
+			return
+		healers+=1
+	var pool:=0.
+	var source:Dictionary={}
+	for foe in g.enemies:
+		if foe.hp<=0.:continue
+		pool+=foe.hp
+		if source.is_empty() and foe.tide_wave==wave:source=foe
+	if healers==0 or source.is_empty() or pool<_last_pool:
+		_calm()
+		return
+	_last_pool=pool
+	_still+=dt
+	if _still<STILL_WATER:return
+	if surge==0:
+		surge=1
+		surge_left=SURGE_BEAT
+		g.hud.toast("Only healers remain    ·    The tide gathers strength",2.5)
+		return
+	surge_left=maxf(0.,surge_left-dt)
+	if surge_left>0.:return
+	# Use the usual damage path, including protection and unspent revives.
+	# Always allow another full warning even after a slow frame.
+	var impacts:Array[Vector3]=[]
+	for a in g.companions:
+		if a.hp<=0.:continue
+		impacts.append(a.node.position+Vector3.UP)
+		g.damage_companion(a,40.*surge)
+	g.magic.volley(source.node.position+Vector3.UP*1.6,impacts,Color("#88bcd0"),.029)
+	surge+=1
+	surge_left=SURGE_BEAT
+
 # Dress at most one incoming model per step during the existing warning.
 # Detached figures never run scripts, block the camera, take damage or roll
 # combat RNG. Spawn still owns all pivots, targeting, clocks and rewards.
@@ -72,6 +130,7 @@ func _prepare_one(g,step:float)->void:
 	_rest_between_models=.045
 
 func stop()->void:
+	_calm()
 	_discard_models()
 	active=false
 	launching=false
@@ -272,6 +331,7 @@ func on_clear(g)->void:
 		if g.enemies[i].hp>0. or g.enemies[i].tide_wave!=wave:return
 	_armed=false
 	_settling=true
+	_calm()
 	cleared=wave
 	var key:="endless_best20" if group_size==20 else "endless_best"
 	g.profile[key]=maxi(g.profile.get(key,0),cleared)

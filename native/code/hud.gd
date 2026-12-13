@@ -88,6 +88,9 @@ func clear_spell_tip():
 	if is_instance_valid(spell_tip):spell_tip.hide()
 
 func refresh_spell_tip(dt:float):
+	if not fight_hud.belt.visible:
+		clear_spell_tip()
+		return
 	var hovered:=get_viewport().gui_get_hovered_control()
 	var slot:int=fight_hud.spells.find(hovered) if hovered!=null else -1
 	if slot!=_hover_slot:
