@@ -109,6 +109,11 @@ func setup(hud, initial_high_tide := false) -> void:
 		arena.tooltip_text="Arena lobby   ·   Choose a format, view ratings or enter a battleground."
 		top.add_child(arena)
 		_arena_buttons.append(arena)
+		var crew:=Button.new()
+		_button(crew,"CastawayTable","Auto-battler",_open_castaways.bind(crew))
+		crew.tooltip_text="The Castaway Table   ·   Draft a crew and win two of three rounds. Esc to suspend."
+		top.add_child(crew)
+		_arena_buttons.append(crew)
 	_button(_close,"CloseJournal","Close   Esc",_close_journal)
 	top.add_child(_close)
 	_rule(self)
@@ -697,6 +702,26 @@ func _update_mode() -> void:
 
 func _enter_expedition() -> void:
 	if _hud.page=="finder": _game.join(selected_id,selected_high_tide,_grand)
+
+func _can_play()->bool:
+	return _game.town and _hud.page=="finder" and not _game.arena.choosing and _game.gates.pending<0 and not _game.has_node("TableMatch")
+
+func _table_focus(b:Button)->void:
+	if is_instance_valid(b) and b.is_visible_in_tree():b.grab_focus.call_deferred()
+
+func _open_castaways(button:Button)->void:
+	if not _can_play():return
+	var table:=preload("res://code/castaway_table.gd").new()
+	table.name="TableMatch"
+	table.season_xp=_game.season.xp
+	table.defeated.connect(func(count:int):
+		_game.season.defeated(count)
+		table.season_xp=_game.season.xp)
+	table.finished.connect(func(won:bool):
+		_game.season.award(_game.season.VICTORY_XP if won else _game.season.FINISH_XP)
+		table.season_xp=_game.season.xp,CONNECT_ONE_SHOT)
+	table.closed.connect(_table_focus.bind(button))
+	_game.add_child(table)
 
 func _close_journal() -> void:
 	_hud.close_journal()

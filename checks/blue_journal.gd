@@ -41,7 +41,7 @@ func _start():
 				expect(j._paths[path].is_visible_in_tree() and j._paths[path].button_pressed,"path "+str(path))
 			j._choose_role(false)
 			expect(not j._paths.front().is_visible_in_tree(),"hidden")
-			expect(j._arena_buttons.size()==1,"pvp lobby")
+			expect(j._arena_buttons.size()>=2 and j._arena_buttons.front().name=="OpenArena","pvp lobby")
 			key(KEY_J)
 			await process_frame
 			expect(g.hud.page=="equipment","J gear")
