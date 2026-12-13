@@ -4,8 +4,11 @@ const Coast = preload("twin_beacons.gd")
 const Crew = preload("twin_crew.gd")
 const Dragon = preload("twin_wyvern.gd")
 const Match = preload("twin_match.gd")
+const Paths=preload("twin_paths.gd")
+var _sky:Environment
 const WATER := Plane(Vector3.UP,0.)
 var camera:=Camera3D.new()
+var listener:=AudioListener3D.new()
 var chart:=Coast.new()
 var crew:=Crew.new()
 var drake:=Dragon.new()
@@ -17,6 +20,10 @@ var zoom:=1.
 var wide:=false
 const Lens=preload("res://code/meridian_lens.gd")
 var diagonal:=true
+const BOARD_FOV:=42.
+var _axes:=Basis.looking_at(-Lens.FIELD.normalized(),Vector3.UP)
+var _aspect:=-1.
+var _overview:=Vector3.ZERO
 var focus:=Vector2.ZERO
 var board:Match
 var effects
@@ -48,6 +55,7 @@ func build(b:Match,shadows:bool=true)->void:
 	env.fog_light_color=Color("7196ab")
 	env.fog_density=.00225
 	env.fog_sky_affect=.1
+	_sky=env
 	sky.environment=env
 	add_child(sky)
 	var key:=DirectionalLight3D.new()
@@ -65,12 +73,14 @@ func build(b:Match,shadows:bool=true)->void:
 	rim.rotation_degrees=Vector3(-23,150,0)
 	add_child(rim)
 	add_child(chart)
-	chart.build()
+	chart.build(shadows)
 	camera.near=.23
 	camera.far=138.
 	camera.fov=42.
 	add_child(camera)
 	camera.current=true
+	add_child(listener)
+	listener.make_current()
 	preload("res://code/gloaming.gd").install(camera)
 	_setup_fx()
 	_engrave()
@@ -138,38 +148,75 @@ func restart(b:Match)->void:
 func _aim()->Vector2:
 	if wide:return Vector2.ZERO
 	var p:=board.player.p
-	if diagonal:
-		var lead:=1.52*(1.-smoothstep(11.,20.,p.x))*minf(zoom,1.)
-		return Vector2(clampf(p.x+lead,-20.,20.),p.y*.96)
-	var look_ahead:=3.6 if p.x<12. else .95
-	return Vector2(clampf(p.x+look_ahead,-15.8,16.3),p.y*.71+.82)
+	# Keep the party in view at the extremes, including the side lanes.
+	var margin:=minf(zoom,1.)
+	var lead:=1.3*(1.-smoothstep(80.,101.,p.x))*margin
+	return (p+Vector2(lead,-.28*margin)).clamp(-Paths.HALF+Vector2.ONE*margin,Paths.HALF-Vector2.ONE*margin)
 
 func adjust(steps:float)->void:
 	wide=false
 	zoom=clampf(zoom*pow(1.116,steps),.57,1.53)
+	_follow(0.)
+
+func toggle_overview()->void:
+	wide=not wide
+	_follow(0.)
+
+func _fit_board(aspect:float)->void:
+	# Fit the complete three-lane chart and beacon tips between the score and deck.
+	# Both endpoints of the bracket are measured in the actual camera basis.
+	_aspect=aspect
+	var tangent:=tan(deg_to_rad(BOARD_FOV*.5))
+	var top:=0.
+	var bottom:=0.
+	var width:=0.
+	for dx:float in [-1.,1.]:
+		for dz:float in [-1.,1.]:
+			for y:float in [0.,6.]:
+				var p:=_axes.transposed()*Vector3(dx*Paths.HALF.x,y,dz*Paths.HALF.y)
+				top=maxf(top,p.y/tangent+.72*p.z)
+				bottom=maxf(bottom,-p.y/tangent+.49*p.z)
+				width=maxf(width,absf(p.x)/(.90*maxf(.01,aspect)*tangent)+p.z)
+	var length:=maxf(width,(top+bottom)/1.21)
+	var drop:=(top-.72*(top+bottom)/1.21)*tangent
+	_overview=_axes.z*length+_axes.y*drop
 
 func _follow(dt:float)->void:
-	if wide:focus=Vector2.ZERO
-	focus=focus.lerp(_aim(),1.-exp(-dt*7.9)) if dt>0. else _aim()
-	var aim:=Vector3(focus.x,0.,focus.y)
-	var vp:=get_viewport().get_visible_rect().size
-	var ratio:=vp.x/maxf(1.,vp.y)
-	var height:=maxf(36.,72./maxf(1.,ratio)) if wide else 17.4*zoom
-	var eye:=Vector3(0.,height,height*(.34 if wide else .688))
-	camera.fov=Lens.FOV if diagonal and not wide else 42.
-	if diagonal and not wide:
-		eye=Lens.FIELD.normalized()*23.3*zoom
-		aim.y=.53
-	camera.position=aim+eye
-	camera.look_at(aim)
+	var aim:=_aim()
+	# A respawn is a camera cut. Never fly across the entire field.
+	focus=focus.lerp(aim,1.-exp(-dt*7.9)) if dt>0. and focus.distance_squared_to(aim)<121. else aim
+	var back:=Lens.FIELD.normalized() if diagonal else Vector3(0.,1.,.688).normalized()
+	if not _axes.z.is_equal_approx(back):
+		_axes=Basis.looking_at(-back,Vector3.UP)
+		_aspect=-1.
+	# Pulling the tactical chart hundreds of metres away must not pull the
+	# audio mix with it. Keep the listener in this match's own viewport.
+	var anchor:=board.player.p if wide else focus
+	var eye:=Vector3(anchor.x,.53 if diagonal else 0.,anchor.y)+_axes.z*(23.3 if diagonal else 21.1)*zoom
+	listener.transform=Transform3D(_axes,eye)
+	if wide:
+		var vp:=get_viewport().get_visible_rect().size.max(Vector2.ONE)
+		var aspect:=vp.aspect()
+		if not is_equal_approx(aspect,_aspect):_fit_board(aspect)
+		eye=_overview
+	# Keep the distant waterline in the frustum, even on a tall display.
+	# The top ray descends least for every metre of camera-space depth.
+	if wide:
+		var descent:=_axes.z.y-tan(deg_to_rad(BOARD_FOV*.5))*_axes.y.y
+		camera.far=maxf(eye.length()+Paths.HALF.length()+24.,(eye.y+16.)/maxf(.05,descent)+20.)
+	else:camera.far=174.
+	camera.near=8. if wide else .23
+	camera.fov=BOARD_FOV if wide or not diagonal else Lens.FOV
+	camera.transform=Transform3D(_axes,eye)
+	if _sky and _sky.fog_enabled==wide:_sky.fog_enabled=not wide
 
 func screen_move(v:Vector2)->Vector2:
-	if not diagonal or wide or v.is_zero_approx():return v
-	var dir:=Lens.steering(Vector3(v.x,0.,v.y),camera)
-	return Vector2(dir.x,dir.z)
+	if v.is_zero_approx():return v
+	var back:=Vector2(_axes.z.x,_axes.z.z).normalized()
+	return Vector2(back.y,-back.x)*v.x+back*v.y
 
 func _new_body(u:Match.Unit)->Node3D:
-	if u.structure:return chart.tower(u.team,u.kind=="core")
+	if u.structure:return chart.tower(u.team,u.kind=="core",u.tier==2)
 	if board.player==u and board.fighter==3:return drake.make(0,skin_id)
 	var key:=u.kind+str(u.team)
 	if not u.captain and pool.has(key) and not pool[key].is_empty():
@@ -217,7 +264,14 @@ func update_view(dt:float,portion:float)->void:
 			else:obj.visible=false
 			continue
 		obj.visible=true
-		if u.structure:continue
+		if u.structure:
+			if u.tier==2 and obj.has_node("Seal"):obj.get_node("Seal").visible=board.locked(u)
+			continue
+		# Leave distant movement to the board. Painted map markers and resource
+		# states still update when the underlying body is out of frame.
+		if u!=board.player and (wide or focus.distance_squared_to(p)>6400.):
+			last_cast[u.id]=u.cast_no
+			continue
 		var action:bool=u.cast_no!=last_cast[u.id]
 		last_cast[u.id]=u.cast_no
 		if not u.face.is_zero_approx():
@@ -248,7 +302,7 @@ func ground(at:Vector2)->Vector2:
 
 func head(u:Match.Unit)->float:
 	if u.kind=="core":return 5.2
-	if u.kind=="tower":return 3.
+	if u.kind=="tower":return 3.67 if u.tier==2 else 3.
 	if board.player==u and board.fighter==3:return 2.85
 	if u.captain:return 2.5
 	return 1.46 if u.kind=="guard" else 1.65
@@ -258,12 +312,13 @@ func enemy(at:Vector2)->int:
 	var best:=INF
 	for u in board.units:
 		if u.team==0 or u.hp<=0.:continue
+		if not wide and camera.is_position_behind(Vector3(u.p.x,head(u),u.p.y)):continue
 		var a:=project(u.p)
 		var b:=project(u.p,head(u))
 		var hit:=Geometry2D.get_closest_point_to_segment(at,a,b)
 		var d:=at.distance_to(hit)
 		var r:=a.distance_to(project(u.p+Vector2.RIGHT))*(1.08 if u.structure else .51 if u.captain else .41)
-		if d<=maxf(12.,r) and d<best:
+		if d<=maxf(5. if wide else 12.,r) and d<best:
 			best=d
 			closest=u.id
 	return closest

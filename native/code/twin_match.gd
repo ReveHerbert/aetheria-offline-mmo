@@ -2,9 +2,14 @@ extends RefCounted
 # Simulation in metres on the XZ chart. No view, wall clock, global RNG or saves.
 const Paths=preload("twin_paths.gd")
 const STEP:=1.0/30.
-const LIMIT:=240.
-const WAVE:=12.
-const START:=[Vector2(-22,0),Vector2(22,0)]
+const LIMIT:=600.
+const WAVE:=24.
+const WELLS:=Paths.WELLS
+const LANES:=[-1,0,1]
+const ROAD:=["North","Middle","South"]
+const BENDS:=[Vector2(-94,8),Vector2(-87,28),Vector2(-79,52),Vector2(-61,68),Vector2(61,68),Vector2(79,52),Vector2(87,28),Vector2(94,8)]
+var well_ready:=[0.,0.,0.,0.]
+const START:=Paths.START
 const CDS:=[.54,4.2,6.4,8.,16.,3.]
 const NAMES:=["Nature","Frost","Storm","Arcane","Water","Fire","Healer"]
 const FIGHTERS:=["Your wizard","Ilyr","Naia","Nacrewing"]
@@ -30,6 +35,9 @@ class Unit:
 	var kind:String
 	var title:String
 	var lane:int
+	var tier:=0
+	var bend:=0
+	var current_until:=0.
 	var p:Vector2
 	var prior:Vector2
 	var face:=Vector2.RIGHT
@@ -114,11 +122,18 @@ func start(chosen_school:int,chosen_look:int,choice:int,mods:Dictionary={},demo:
 	for team in 2:
 		var s:=1.-2.*team
 		cores.append(_spawn(team,"core",0,START[team],1950.,80.,0.,7.5,1.12))
-		for lane in [-1,1]:
-			towers.append(_spawn(team,"tower",lane,Vector2(-13*s,lane*6.5),1230.,78.,0.,6.4,.95))
+		for tier in [1,2]:
+			for lane in LANES:
+				var inner:bool=tier==2
+				var p:=Vector2((-76. if inner else -36.)*s,lane*(54.666667 if inner else 68.))
+				var strength:=1490. if inner else 1660.
+				var tower:=_spawn(team,"tower",lane,p,strength*.74,78.,0.,5.8 if inner else 6.4,1. if inner else .95)
+				tower.tier=tier
+				tower.title=ROAD[lane+1]+(" inner tower" if inner else " outer tower")
+				towers.append(tower)
 	for i in 6:
 		var team:=int(i>=3)
-		var lane:=-1 if i%3==1 else 1
+		var lane:int=[0,-1,1][i%3]
 		var m:=_spawn(team,"hero" if i==0 else "mage",lane,START[team]+Vector2((2.+float(i%3)*.51)*(1.-2.*team),lane*(1.9 if i%3!=0 else .03)),480.,40.,3.45,5.85,.94)
 		m.title=HEROES[i]
 		m.school=[school,4,0,3,1,5][i]
@@ -135,7 +150,7 @@ func start(chosen_school:int,chosen_look:int,choice:int,mods:Dictionary={},demo:
 			if fighter:
 				m.title=FIGHTERS[fighter]
 				if fighter==3:
-					m.p.x=-17.8
+					m.p.x=START[0].x+4.2
 					m.prior=m.p
 				m.hp=[0.,870.,665.,580.][fighter]*_guard
 				m.cap=m.hp
@@ -162,7 +177,7 @@ func _spawn(team:int,kind:String,lane:int,p:Vector2,hp:float,damage:float,speed:
 	u.delay=delay
 	u.structure=kind=="core" or kind=="tower"
 	u.captain=kind=="hero" or kind=="mage"
-	u.title="Lighthouse" if kind=="core" else (("North" if lane<0 else "South")+" tower") if kind=="tower" else kind.capitalize()
+	u.title="Lighthouse" if kind=="core" else kind.capitalize()
 	u.wave=wave
 	u.think=(u.id%4)*STEP
 	units.append(u)
@@ -172,16 +187,21 @@ func _spawn(team:int,kind:String,lane:int,p:Vector2,hp:float,damage:float,speed:
 func _wave()->void:
 	wave+=1
 	next_wave=wave*WAVE
-	var force:=1.+.055*(wave-1)+maxf(0.,wave-6)*.14
+	var force:=1.+.045*(wave-1)+maxf(0.,wave-9)*.105
 	for team in 2:
 		var s:=1.-2.*team
-		for lane in [-1,1]:
+		for lane in LANES:
 			for i in 3:
-				var p:=Vector2(-18.9*s,lane*5.2)
+				var p:=Vector2(-98.6*s,lane*4.85)
 				var u:Unit
 				if i<2:u=_spawn(team,"guard",lane,p+Vector2(0.,i-.5),169.*force,23.*force,2.85,1.52,.98)
 				else:u=_spawn(team,"seer",lane,p-Vector2(1.16*s,0.),112.*force,25.*force,2.74,4.25,1.07)
 				u.order=i
+				# After twelve waves, a fully opened road supplies a siege column.
+				if wave>=13 and fort(1-team,lane).hp<=0.:
+					u.damage*=1.5
+					u.cap*=1.65
+					u.hp=u.cap
 	if wave>1:events.append(["wave",wave])
 
 func unit(id:int)->Unit:
@@ -191,10 +211,27 @@ func alive(id:int)->bool:
 	return index.has(id) and index[id].hp>0.
 
 func fort(team:int,lane:int)->Unit:
-	return towers[2*team+int(lane>0)]
+	var outer:=team*6+lane+1
+	return towers[outer] if towers[outer].hp>0. else towers[outer+3]
 
 func exposed(team:int)->bool:
-	return breaks[1-team]>0
+	for lane in LANES:
+		if fort(team,lane).hp<=0.:return true
+	return false
+
+func locked(u:Unit)->bool:
+	if u.kind=="core":return not exposed(u.team)
+	return u.tier==2 and fort(u.team,u.lane)!=u
+
+func _tidewell(u:Unit)->void:
+	# A well belongs to the first captain who reaches it. No persistent rewards.
+	if absf(absf(u.p.x)-40.)>2. or absf(absf(u.p.y)-34.)>2.:return
+	var i:=int(u.p.x>0.)*2+int(u.p.y>0.)
+	if well_ready[i]>elapsed or u.p.distance_squared_to(WELLS[i])>4.:return
+	well_ready[i]=elapsed+42.
+	u.current_until=elapsed+8.
+	u.hp=minf(u.cap,u.hp+u.cap*.1)
+	if u==player:_hint("Tidewell   ·   +10% health   ·   +35% speed for 8 seconds")
 
 func defended(u:Unit)->bool:
 	if u.kind!="tower":return false
@@ -210,9 +247,10 @@ func _nearest(a:Unit,reach:float,skip:=-1)->Unit:
 	var cost:=INF
 	for b in units:
 		if b.team==a.team or b.hp<=0. or b.id==skip:continue
-		if b.kind=="core" and not exposed(b.team):continue
 		var d:=a.p.distance_squared_to(b.p)
 		if d>pow(reach+(1.15 if b.structure else 0.),2.):continue
+		if b.structure and locked(b):continue
+		if b.kind=="core" and not a.structure and not a.captain and a.wave>=13 and in_range(a,b):return b
 		if a.structure and b.captain:d+=80.
 		elif not a.structure and b.structure and a.kind!="hero":d+=9.
 		if d<cost:
@@ -234,11 +272,11 @@ func _heal_one(a:Unit,hp:float)->void:
 
 func _hit(a:Unit,b:Unit,raw:float)->void:
 	if b.hp<=0. or result!="":return
-	if b.kind=="core" and not exposed(b.team):return
+	if b.structure and locked(b):return
 	var n:=raw
 	if b.structure:
 		if b.kind=="tower" and defended(b):n*=.38
-		if b.kind=="core" and breaks[a.team]==1:n*=.75
+		if b.kind=="core" and breaks[a.team]==2:n*=.75
 		if a.captain:n*=.66
 		if a==player and fighter in [1,2]:n*=1.4
 		if a==player and promotion==0:n*=1.6
@@ -332,8 +370,8 @@ func promote(id:int)->void:
 
 func pick(id:int)->void:
 	if not alive(id) or unit(id).team!=1 or player.hp<=0. or result!="":return
-	if unit(id).kind=="core" and not exposed(1):
-		_hint("Break a tower to unseal the lighthouse.")
+	if locked(unit(id)):
+		_hint("Break this lane's outer tower first." if unit(id).tier==2 else "Break both towers in one lane to unseal the lighthouse.")
 		return
 	selected=id
 	automatic=true
@@ -385,7 +423,7 @@ func cast(i:int)->bool:
 		if not enemy or not in_range(player,enemy,reach):
 			if i!=0:_hint("Move closer to a target.")
 			return false
-		if enemy.kind=="core" and not exposed(1):return false
+		if locked(enemy):return false
 		match i:
 			0:_attack(player,enemy)
 			1,2,4:
@@ -468,16 +506,19 @@ func detail(i:int)->String:
 func cycle()->void:
 	var options:=[]
 	for u in units:
-		if u.team==1 and u.hp>0. and (u.kind!="core" or exposed(1)) and u.p.distance_squared_to(player.p)<196.:options.append(u)
+		if u.team==1 and u.hp>0. and not locked(u) and u.p.distance_squared_to(player.p)<196.:options.append(u)
 	if options.is_empty():return
 	options.sort_custom(func(a,b):return player.p.distance_squared_to(a.p)<player.p.distance_squared_to(b.p))
 	var i:=(options.find(unit(selected))+1)%options.size()
 	pick(options[i].id)
 
+# Keyboard, stick, attack pursuit and chart orders share the same current.
+func _travel(u:Unit,dt:float)->float:
+	return u.speed*dt*(.53 if u.chill>0. else 1.)*(1.35 if u.current_until>elapsed else 1.)
+
 func _walk(u:Unit,goal:Vector2,dt:float)->void:
 	if u.root>0.:return
-	var speed:=u.speed*(.53 if u.chill>0. else 1.)*dt
-	var changed:=Paths.advance(u.p,goal,speed)
+	var changed:=Paths.advance(u.p,goal,_travel(u,dt))
 	u.walking=changed.distance_squared_to(u.p)>.000001
 	if u.walking:u.face=u.p.direction_to(changed)
 	u.p=changed
@@ -488,8 +529,9 @@ func _control(dt:float)->void:
 		destination=Vector2.INF
 		if player.root<=0.:
 			player.face=moving.normalized()
-			player.p=Paths.drive(player.p,moving.limit_length(1.)*player.speed*dt)
-			player.walking=true
+			var step:=Paths.drive(player.p,moving.limit_length(1.)*_travel(player,dt))
+			player.walking=step.distance_squared_to(player.p)>.000001
+			player.p=step
 	elif destination.is_finite():
 		_walk(player,destination,dt)
 		if player.p.distance_to(destination)<.1:destination=Vector2.INF
@@ -498,14 +540,25 @@ func _control(dt:float)->void:
 	if firing or automatic:cast(0)
 
 func _objective(u:Unit)->Vector2:
-	var s:=1.-2.*u.team
-	var point:=fort(1-u.team,u.lane)
-	var slot:=0. if u.order==2 else -.56 if u.order==0 else .56
-	var cross:=u.p.x*s
-	# Stay in the assigned lane until passing the canal's far end.
-	if cross< -16.:return Vector2(-15.8*s,u.lane*6.5+slot)
-	if point.hp>0.:return point.p+Vector2(0.,slot)
-	if cross<15.2:return Vector2(15.8*s,u.lane*6.5+slot)
+	var side:=1.-2.*u.team
+	var front:=fort(1-u.team,u.lane)
+	var slot:=float((u.order%3)-1)*.86
+	if not u.captain:slot=[-1.08,0.,1.08,-.54,.54][u.order]
+	if u.lane!=0:
+		# Follow the headlands around the grove, then swing back towards
+		# the opposing base only when this road's two wardens are gone.
+		var stop:=4 if front.tier==1 else 5 if front.hp>0. else BENDS.size()
+		var x:=u.p.x*side
+		while u.bend<stop:
+			var turn:Vector2=BENDS[u.bend]
+			var mark:=Vector2(turn.x*side,turn.y*u.lane+slot)
+			if x<turn.x-.12 and u.p.distance_squared_to(mark)>.36:return mark
+			u.bend+=1
+		# A roaming captain can join beyond the bend. Approach the chosen
+		# bridge before crossing instead of cutting through the middle.
+		if x< -7. and absf(u.p.y-68.*u.lane)>5.:
+			return Vector2(-9.*side,68.*u.lane+slot)
+	if front.hp>0.:return front.p+Vector2(0.,slot)
 	return cores[1-u.team].p
 
 func _bot(u:Unit,dt:float)->void:
@@ -526,9 +579,11 @@ func _bot(u:Unit,dt:float)->void:
 	if not u.structure:_walk(u,_objective(u),dt)
 
 func _return(u:Unit)->void:
+	u.bend=0
+	u.current_until=0.
 	u.hp=u.cap
 	u.p=START[u.team]+Vector2((1.-2.*u.team)*1.8,u.lane*2.35)
-	if u==player and fighter==3:u.p=Vector2(-17.8,.03)
+	if u==player and fighter==3:u.p=START[0]+Vector2(4.2,.03)
 	u.prior=u.p
 	u.down=0.
 	u.shield=0.
@@ -567,6 +622,7 @@ func advance()->void:
 		a.shield_for=maxf(0.,a.shield_for-STEP)
 		if a.shield_for<=0.:a.shield=0.
 		if a.captain and a.p.distance_squared_to(START[a.team])<18.:a.hp=minf(a.cap,a.hp+STEP*35.)
+		if a.captain:_tidewell(a)
 		if a==player and not _bots:_control(STEP)
 		else:_bot(a,STEP)
 		if result!="":break

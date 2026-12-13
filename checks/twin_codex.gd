@@ -65,7 +65,7 @@ func _run():
 						width=maxf(w,width)
 						verify(w>0 and w<568.,"wrap "+line)
 					if i in [1,2,4] and not (i==4 and live.school==6):
-						var enemy=live.units[9]
+						var enemy=live.units.filter(func(u):return u.team==1 and u.captain)[0]
 						enemy.p=live.player.p+Vector2.RIGHT
 						live.pick(enemy.id)
 						live.cooldowns[i]=0.

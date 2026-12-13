@@ -101,7 +101,13 @@ func _collect()->void:
 		match event[0]:
 			"kill":pending+=10
 			"hint":say(event[1])
-			"breach":say("Amber tower down. Attack the lighthouse!" if event[1]==0 else "Jade tower lost. Defend the lighthouse!")
+			"breach":
+				var defending:bool=event[1]==1
+				var lane:String=Match.ROAD[event[2]+1]
+				if board.exposed(1-event[1]):
+					say("Defend the jade lighthouse!" if defending else "Attack the amber lighthouse!")
+				else:
+					say(lane+" road   ·   "+("Defend the inner tower" if defending else "Push to the inner tower"))
 			"promote":say("Your crew has earned an upgrade")
 			"choice":say("Siege damage increased" if event[1]==0 else "Maximum health increased")
 		if event[0] not in ["kill","hint","wave","move"]:ocean.cue(event)
@@ -247,10 +253,10 @@ func _action(id:String)->void:
 			_halt_audio()
 		"pause","resume":_pause()
 		"zoom":
-			ocean.wide=not ocean.wide
-			ocean._follow(0.)
+			ocean.toggle_overview()
+			board.pointer=ocean.ground(_view_point())
 		"heart","siege":board.promote(int(id=="heart"))
-		"map":board.move_to(marks.chart_point(pointer))
+		"map":board.move_to(marks.chart_order(pointer))
 		_:
 			if id.begins_with("choose"):choice=int(id.right(1))
 			if id.begins_with("inspect"):inspect_slot=int(id.right(1))
@@ -299,6 +305,10 @@ func _input(e:InputEvent)->void:
 		if e.echo or (e.pressed and (e.ctrl_pressed or e.alt_pressed or e.meta_pressed)):return
 		using_pad=false
 		_key(e.physical_keycode if e.physical_keycode else e.keycode,e.pressed)
+	elif e is InputEventScreenTouch:
+		if page=="battle" and e.pressed and marks.zone(e.position)=="map":
+			pointer=e.position
+			_action("map")
 	elif e is InputEventMouse:
 		pointer=e.position
 		using_pad=false
@@ -319,7 +329,14 @@ func _input(e:InputEvent)->void:
 			ocean.adjust(-1. if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.)
 			return
 		if act!="" and not act.begins_with("foe"):return
-		if e.button_index==MOUSE_BUTTON_LEFT:board.move_to(ocean.ground(_view_point()))
+		if e.button_index==MOUSE_BUTTON_LEFT:
+			var goal:=ocean.ground(_view_point())
+			if ocean.wide:
+				for well:Vector2 in Match.WELLS:
+					if marks.pos(well).distance_squared_to(pointer/marks.ratio)<64.:
+						goal=well
+						break
+			if goal.is_finite():board.move_to(goal)
 		elif e.button_index==MOUSE_BUTTON_RIGHT:
 			if act.begins_with("foe"):_action(act)
 			else:

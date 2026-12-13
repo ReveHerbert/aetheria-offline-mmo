@@ -1,6 +1,7 @@
 extends Control
 ## Painted, non-blocking HUD. Pointer regions are in the same logical coordinates
 ## used to paint the controls. Camera projections are in viewport coordinates.
+const Paths=preload("twin_paths.gd")
 const Match = preload("twin_match.gd")
 const Vesper = preload("res://code/vesper_frames.gd")
 const Spell = preload("res://code/spell_art.gd")
@@ -104,7 +105,16 @@ func zone(at:Vector2)->String:
 	return ""
 
 func chart_point(at:Vector2)->Vector2:
-	return ((at/ratio-mapbox.position)/mapbox.size-Vector2(.5,.5))*Vector2(52.,24.)
+	return ((at/ratio-mapbox.position)/mapbox.size-Vector2(.5,.5))*(2.*Paths.HALF)
+
+# The drawn jewel covers more than the two-metre trigger. Honour its whole
+# hover area, including taps on the tips of the jewel at low resolution.
+func chart_order(at:Vector2)->Vector2:
+	var raw:=chart_point(at)
+	var scale_map:=mapbox.size/(2.*Paths.HALF)
+	for well:Vector2 in Match.WELLS:
+		if ((raw-well)*scale_map).length_squared()<64.:return well
+	return raw
 
 func _draw()->void:
 	if not host or size.x<=0. or size.y<=0.:return
@@ -178,7 +188,7 @@ func _roster()->void:
 	button("start",Rect2(cx+382,y-30.,275,60),"Enter battle",true)
 	var how:="D-pad up / down" if host.using_pad else "Hover or use Up / Down"
 	label(how+" to inspect skills",Vector2(cx-460.,desc+117.),17,SILVER)
-	label("3 vs 3 with AI     ·     Break a tower, then destroy the enemy lighthouse.",Vector2(cx+195.,desc+117.),18,SILVER)
+	label("3 vs 3 with AI   ·   Three lanes   ·   Clear one lane, then destroy the lighthouse.",Vector2(cx+195.,desc+117.),18,SILVER)
 
 func _keycap(i:int)->String:
 	return PAD_KEYS[i] if host.using_pad else KEY_NAMES[i]
@@ -217,11 +227,15 @@ func bar(r:Rect2,f:float,c:Color)->void:
 func _field(b:Match)->void:
 	var hover:=-1
 	if last_page=="battle":hover=host.ocean.hovered
-	if b.destination.is_finite():_ring(b.destination,.38,Color(FOAM,.9),1.6)
+	if host.ocean.wide:
+		_survey(b,hover)
+		return
+	if b.destination.is_finite() and not host.ocean.camera.is_position_behind(Vector3(b.destination.x,0.,b.destination.y)):
+		_ring(b.destination,.38,Color(FOAM,.9),1.6)
 	var too_far:=Rect2(Vector2(-40,-20),canvas+Vector2(80,60))
 	var occupied:Array[Rect2]=[]
 	for u in b.units:
-		if u.hp<=0.:continue
+		if u.hp<=0. or host.ocean.camera.is_position_behind(Vector3(u.p.x,0.,u.p.y)):continue
 		var here:=pos(u.p,host.ocean.head(u))
 		if u==b.player and b.fighter==3:here.y-=(20. if host.ocean.wide else 68./host.ocean.zoom)
 		if not too_far.has_point(here):continue
@@ -251,43 +265,141 @@ func _field(b:Match)->void:
 		if u.shield>0.:bar(Rect2(r.position-Vector2(0,4),Vector2(width,2)),u.shield/u.cap,Color("#a3daff"))
 		if self_unit or focus or u.structure:
 			var title:=u.title
-			if u.kind=="core" and not b.exposed(u.team):title="Sealed"
+			if b.locked(u):title="Sealed"
 			elif u.kind=="tower" and b.defended(u):title="Guarded"
 			if self_unit:title="You"
 			label(title,here-Vector2(0,14.),16,PAPER if self_unit else hue)
 		if u.team==1 and last_page=="battle":
 			zones["foe"+str(u.id)]=r.grow_individual(3,14 if focus or u.structure else 4,3,5)
 
+var _route_to:=Vector2.INF
+var _route_due:=-1.
+var _turns:=PackedVector2Array()
+
+func _locator(pt:Vector2,large:bool)->void:
+	var radius:=7. if large else 4.7
+	draw_circle(pt,radius+2.,BLACK,true,-1.,true)
+	draw_circle(pt,radius,PAPER,true,-1.,true)
+	draw_arc(pt,radius+3.,0.,TAU,24,PAPER,1.3,true)
+
+func _well(pt:Vector2,live:bool,large:bool)->void:
+	var r:=5.1 if large else 3.8
+	draw_circle(pt,r+1.6,BLACK,true,-1.,true)
+	draw_circle(pt,r,Color("#48eac4") if live else Color("#54796e"),true,-1.,true)
+	draw_circle(pt,r*.53,Color("#e2fff0") if live else INK,true,-1.,true)
+
+func _marker(u:Match.Unit,p:Vector2,large:bool,focus:bool)->void:
+	var tone:=FOAM if u.team==0 else AMBER
+	if focus:draw_arc(p,10. if large else 6.7,0.,TAU,28,GOLD,1.6,true)
+	if u.structure:
+		var edge:float=(7. if u.kind=="core" else 4.4)*(1.36 if large else 1.)
+		diamond(p,edge+1.7,BLACK)
+		diamond(p,edge,tone)
+		if u.hp<=0.:diamond(p,edge-.5,INK)
+		elif host.board.locked(u):diamond(p,edge*.49,BLACK)
+		if large and u.hp>0.:bar(Rect2(p.x-12,p.y-edge-6,24.,2.8),u.hp/u.cap,tone)
+	else:
+		var r:float=(3.5 if u.captain else 1.65)*(1.48 if large else 1.)
+		draw_circle(p,r+1.,BLACK,true,-1.,true)
+		draw_circle(p,r,tone,true,-1.,true)
+
+# Wide view switches to symbols placed at the actual ground coordinates.
+# Labels and health bars would cover most units at this scale.
+func _survey(b:Match,hover:int)->void:
+	for i in Match.WELLS.size():_well(pos(Match.WELLS[i]),b.well_ready[i]<=b.elapsed,true)
+	for pass_id in 3:
+		for u in b.units:
+			if u==b.player or (u.hp<=0. and not u.structure):continue
+			if (2 if u.captain else 1 if u.structure else 0)!=pass_id:continue
+			var pt:=pos(u.p)
+			_marker(u,pt,true,u.id==b.selected or u.id==hover)
+	if b.player.hp>0.:_locator(pos(b.player.p),true)
+	if b.destination.is_finite():diamond(pos(b.destination),8.,PAPER,false)
+
 func _map(b:Match)->void:
-	mapbox=Rect2(30,canvas.y-154.,264,122)
+	mapbox=Rect2(29,canvas.y-239.,238,204)
 	zones["map"]=mapbox
-	draw_rect(mapbox.grow(6.),INK)
-	draw_rect(mapbox.grow(6.),Color("#94abab"),false,1.)
-	draw_rect(mapbox,Color("#344450"))
+	var frame:=mapbox.grow_individual(9,32,9,24)
+	draw_rect(frame,INK)
+	draw_rect(frame,Color(GOLD,.67),false,1.4,true)
+	draw_rect(mapbox.grow(2.),Color("#131f1c"))
+	draw_rect(mapbox,Color("#32473b"))
 	var mid:=mapbox.get_center()
-	var scale_map:=mapbox.size/Vector2(52,24)
-	for span in [[-14.5,-11.],[-7.,-2.],[2.,7.],[11.,14.5]]:
-		draw_rect(Rect2(mid+Vector2(span[0],-2.74)*scale_map,Vector2(span[1]-span[0],5.48)*scale_map),Color("#061c27"))
-	for team in 2:
-		var c:=FOAM if team==0 else AMBER
-		for lane in [-1,1]:
-			var tower:=mid+b.fort(team,lane).p*scale_map
-			draw_polyline(PackedVector2Array([mid+b.cores[team].p*scale_map,tower,Vector2(mid.x,tower.y)]),Color(c,.35),1.1,true)
-	for u in b.units:
-		if u.hp<=0.:continue
-		var pt:=mid+u.p*scale_map
-		var c:=FOAM if u.team==0 else AMBER
-		if u.structure:
-			diamond(pt,9. if u.kind=="core" else 6.,BLACK)
-			diamond(pt,7. if u.kind=="core" else 4.,c)
-		elif u==b.player:
-			draw_circle(pt,7.,BLACK)
-			draw_circle(pt,5.,PAPER)
-			draw_arc(pt,8.,0.,TAU,32,PAPER,1.3,true)
-		else:
-			var radius:=3.7 if u.captain else 1.9
-			draw_circle(pt,radius+1.,BLACK)
-			draw_circle(pt,radius,c)
+	var scale_map:=mapbox.size/(2.*Paths.HALF)
+	var h:=mapbox.position.y-11.
+	label("Wave %d   ·   %ds"%[b.wave,maxi(0,ceili(b.next_wave-b.elapsed))],Vector2(98,h),17,PAPER)
+	label("%d kills"%b.takedowns,Vector2(219,h),17,GOLD)
+	diamond(Vector2(mid.x+9.,h-5.),3.8,GOLD)
+	var legend:="Click to travel     ·     V   Overview"
+	for side:float in [-1.,1.]:
+		for half:float in [-1.,1.]:
+			# Footpaths give the four tidewells their own visual axis.
+			var well:=mid+Vector2(side*40.,half*34.)*scale_map
+			draw_line(well-Vector2(0,34.)*scale_map,well+Vector2(0,34.)*scale_map,Color("#8d8261"),1.4,true)
+		var line:=mid+Vector2(0,side*34.)*scale_map
+		draw_line(line-Vector2(83.,0)*scale_map,line+Vector2(83.,0)*scale_map,Color("#8d8261"),1.4,true)
+	for grove in Paths.groves():
+		var thicket:=Rect2(mid+grove.position*scale_map,grove.size*scale_map)
+		draw_rect(thicket.grow(1.),Color("#506849"))
+		draw_rect(thicket,Color("#162e29"))
+		var c:=thicket.get_center()
+		for j in [-1,0,1]:
+			var dot:=c+Vector2(j*thicket.size.x*.25,-2. if j==0 else 1.)
+			draw_circle(dot,3.8,Color("#245242"),true,-1.,true)
+			draw_arc(dot,2.7,PI,TAU,6,Color("#679061"),1.,true)
+	var water:=Rect2(mid.x-5.*scale_map.x,mapbox.position.y,10.*scale_map.x,mapbox.size.y)
+	draw_rect(water.grow_individual(1.7,0.,1.7,0.),Color("#537973"))
+	draw_rect(water,Color("#163847"))
+	draw_line(mid-Vector2(0,102.),mid+Vector2(0,102.),Color("#397280"),1.3,true)
+	for gap:Vector2 in Paths.BRIDGES:
+		var band:=Rect2(mid+Vector2(-7.,gap.x-gap.y)*scale_map,Vector2(14.,gap.y*2.)*scale_map)
+		draw_rect(band.grow(.8),BLACK)
+		draw_rect(band,Color("#c1ab79"))
+		draw_rect(band.grow(-1.5),Color("#807456"))
+	for side:float in [-1.,1.]:
+		var hue:=FOAM if side<0. else AMBER
+		for lane in [-1,0,1]:
+			var road:=PackedVector2Array([mid+Vector2(104.*side,0.)*scale_map])
+			if lane!=0:
+				for turn in [Vector2(94,8),Vector2(87,28),Vector2(79,52),Vector2(61,68)]:
+					road.append(mid+turn*Vector2(side,lane)*scale_map)
+			road.append(mid+Vector2(0.,lane*Paths.LANE)*scale_map)
+			if false:draw_polyline(road,Color(GOLD,.44),7.8,true)
+			draw_polyline(road,Color(BLACK,.69),5.,true)
+			draw_polyline(road,Color(hue,.56),3.7,true)
+			draw_polyline(road,Color("#e5d7a9"),1.3,true)
+	for i in Match.WELLS.size():
+		var point:Vector2=mid+Match.WELLS[i]*scale_map
+		var active:bool=b.well_ready[i]<=b.elapsed
+		_well(point,active,false)
+		if point.distance_squared_to(over)<64.:
+			legend="Tidewell   ·   +10% HP   +35% speed" if active else "Tidewell returns in %ds"%ceili(b.well_ready[i]-b.elapsed)
+	if not host.ocean.wide:
+		var corners:=PackedVector2Array()
+		for v in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN,Vector2.ZERO]:
+			var p:Vector2=host.ocean.ground(v*Vector2(host.screen.size))
+			if p.is_finite():corners.append(mid+p.clamp(-Paths.HALF,Paths.HALF)*scale_map)
+		if corners.size()==5:draw_polyline(corners,Color(PAPER,.74),1.1,true)
+	if b.destination.is_finite():
+		# Rebuild the preview on command or at most five times per second.
+		# Its starting dot still follows the moving hero on every redraw.
+		if _route_to!=b.destination or b.elapsed>=_route_due or _route_due>b.elapsed+.21:
+			_route_to=b.destination
+			_route_due=b.elapsed+.2
+			_turns=Paths.path(b.player.p,b.destination)
+		var route:=PackedVector2Array([mid+b.player.p*scale_map])
+		for turn in _turns:route.append(mid+turn*scale_map)
+		if route.size()>1:draw_polyline(route,Color(PAPER,.93),1.55,true)
+		diamond(mid+b.destination*scale_map,5.4,PAPER,false)
+	else:_route_to=Vector2.INF
+	for pass_id in 3:
+		for u in b.units:
+			if u==b.player or (u.hp<=0. and not u.structure):continue
+			if (2 if u.captain else 1 if u.structure else 0)!=pass_id:continue
+			_marker(u,mid+u.p*scale_map,false,u.id==b.selected)
+	if b.player.hp>0.:_locator(mid+b.player.p*scale_map,false)
+	draw_rect(mapbox.grow(1.),Color(GOLD,.66),false,1.,true)
+	label(legend,Vector2(mid.x,mapbox.end.y+17.),14,SILVER)
 
 func _battle(b:Match)->void:
 	# Controls take precedence over the world, even during the first frame of a wave.
@@ -306,8 +418,21 @@ func _battle(b:Match)->void:
 		var shade:=AMBER if t else FOAM
 		label("Amber" if t else "Jade",Vector2(x,30),18,shade)
 		bar(Rect2(x-91.,40.,182.,6.),b.cores[t].hp/b.cores[t].cap,shade)
-		for lane in [-1,1]:diamond(Vector2(x+lane*66,24),5.5,shade,b.fort(t,lane).hp>0.)
-	var aim:="Destroy the amber lighthouse" if b.exposed(1) else "Break either amber tower"
+		for tower in b.towers:
+			if tower.team==t:
+				var offset:float=(43.+float(tower.lane+1)*13.)*(-1. if tower.tier==1 else 1.)
+				diamond(Vector2(x+offset,24),4.6,shade,tower.hp>0.)
+	var aim:="Clear one lane   ·   Outer then inner tower"
+	if b.exposed(1):aim="Destroy the amber lighthouse"
+	else:
+		var nearest:=INF
+		for road in Match.LANES:
+			var inner:=b.fort(1,road)
+			if inner.tier!=2:continue
+			var distance:=inner.p.distance_squared_to(b.player.p)
+			if distance<nearest:
+				nearest=distance
+				aim=inner.title+"   ·   Break the seal on the lighthouse"
 	label(aim,Vector2(c.x,79.),21,PAPER)
 	if host.toast_time>0.:label(host.toast,Vector2(c.x,118.),22,PAPER)
 	if b.player.hp<=0.:
@@ -316,8 +441,8 @@ func _battle(b:Match)->void:
 		label("Choose one",Vector2(canvas.x-147,bottom-202),20,GOLD)
 		button("siege",Rect2(canvas.x-264,bottom-184,232,42),"F1     +60% vs buildings")
 		button("heart",Rect2(canvas.x-264,bottom-131,232,42),"F2     +190 health")
-	label("Wave %d   ·   %ds"%[b.wave,ceili(b.next_wave-b.elapsed)],Vector2(100,bottom-175.),18,PAPER)
-	label("%d   /   %d  kills"%[b.takedowns,b.kills[0]],Vector2(233,bottom-175.),18,SILVER)
+
+
 	_map(b)
 	var hurt:=b.player.hp/b.player.cap
 	var hp_rect:=Rect2(c.x-203.,bottom-126.,406.,18.)
@@ -351,9 +476,12 @@ func _battle(b:Match)->void:
 		var panel:=Rect2(c.x-309,bottom-242,618,99)
 		Vesper.inscription(self,panel)
 		_legend(b,tip,Vector2(c.x,bottom-211),true)
+	elif b.player.current_until>b.elapsed and b.player.hp>0.:
+		label("Tidewell   ·   +35% speed   ·   %ds"%ceili(b.player.current_until-b.elapsed),Vector2(c.x,bottom-149.),18,FOAM)
 	elif b.elapsed<5.:
 		label("Stick to move     ·     A to attack     ·     D-pad up to target" if host.using_pad else "Left click to move     ·     Right click to attack     ·     Tab to target",Vector2(c.x,bottom-149.),19)
-	button("zoom",Rect2(canvas.x-181,bottom-72.,149,42),"Follow   V" if host.ocean.wide else "Overview   V")
+	button("zoom",Rect2(canvas.x-181,bottom-72.,149,42),("Follow" if host.ocean.wide else "Overview")+("   ↓" if host.using_pad else "   V"))
+	zones["chart_frame"]=mapbox.grow_individual(9,32,9,24)
 	zones.merge(codes)
 
 func _curtain(b:Match)->void:
@@ -364,9 +492,9 @@ func _curtain(b:Match)->void:
 	label(title,c-Vector2(0,141),53,PAPER,true,true)
 	rule(c-Vector2(0,106),174.)
 	if paused:
-		label("Move with the arrow keys or left click. Right click to attack.",c-Vector2(0,56),22)
-		label("Break a tower, then destroy the amber lighthouse.",c-Vector2(0,22),22,SILVER)
-		label("1–5  Skills     ·     Space  Dash     ·     Tab  Target     ·     V  Overview",c+Vector2(0,19),21,GOLD)
+		label("Left stick to move     ·     D-pad up to target     ·     A to attack" if host.using_pad else "Click the map to travel. Use arrows to move and right click to attack.",c-Vector2(0,56),22)
+		label("Break both towers in one lane, then the amber lighthouse.",c-Vector2(0,22),22,SILVER)
+		label("A  X  Y  LB  RB   Skills     ·     B   Dash     ·     D-pad down   Overview" if host.using_pad else "1–5  Skills     ·     Space  Dash     ·     Tab  Target     ·     V  Overview",c+Vector2(0,19),21,GOLD)
 	else:
 		label("%d personal kills     ·     %d team kills     ·     %d towers"%[b.takedowns,b.kills[0],b.breaks[0]],c-Vector2(0,57),23)
 		label("+%d XP from kills      +%d XP for the match"%[host.earned,host.bonus],c-Vector2(0,15),23,GOLD)

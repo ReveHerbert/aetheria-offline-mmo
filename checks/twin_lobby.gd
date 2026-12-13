@@ -100,9 +100,20 @@ func _probe():
 	check(root.get_visible_rect().has_point(p),"enemy on chart")
 	mouse(p,MOUSE_BUTTON_RIGHT)
 	check(b.selected==tower.id and b.automatic,"target by mouse")
-	var target:Vector2=mode.marks.pos(Vector2(-4.,6.))*mode.marks.ratio
+	var waypoint:=Vector2(-13.,-2.)
+	var target:Vector2=mode.marks.pos(waypoint)*mode.marks.ratio
 	mouse(target)
-	check(not b.automatic and b.destination.distance_to(Vector2(-4.,6.))<.18,"left click walks")
+	check(not b.automatic and b.destination.distance_to(waypoint)<.18,"left click walks")
+	for well:Vector2 in b.WELLS:
+		var chart:Rect2=mode.marks.mapbox
+		var point:Vector2=chart.get_center()+well*chart.size/(2.*b.Paths.HALF)
+		mouse((point+Vector2.RIGHT*5.)*mode.marks.ratio)
+		check(b.destination==well,"tidewell snaps to jewel")
+		var tap:=InputEventScreenTouch.new()
+		tap.position=(point+Vector2.UP*4.)*mode.marks.ratio
+		tap.pressed=true
+		root.push_input(tap,true)
+		check(b.destination==well,"tidewell by touch")
 	key(KEY_D)
 	for i in 8:await process_frame
 	key(KEY_D,false)
@@ -112,17 +123,23 @@ func _probe():
 	# Resolve a complete natural match. Advance the same fixed-step loop faster
 	# than real-time, without skipping any death, spell, reward or return.
 	b.clear_orders()
-	var goal=b.fort(1,1)
-	while b.result=="":
-		if b.player.hp>0.:
+	# Follow the centre column. Let the guards draw tower fire, then cast
+	# the wyvern's root and shatter together. No HP or cooldown overrides.
+	while b.result=="" and b.tick_no<18001:
+		if b.player.hp>0. and b.tick_no%5==0:
+			var goal=b.fort(1,0)
 			if goal.hp<=0.:goal=b.cores[1]
-			if b.player.p.x< -16. and b.player.p.y<4.:b.move_to(Vector2(-15.8,6.6))
-			elif not b.automatic:
-				var v=b._nearest(b.player,7.15)
-				if v:b.pick(v.id)
-				elif b.player.p.x<8.:b.move_to(Vector2(8.5,6.4))
-				else:b.pick(goal.id)
-			for k in [1,2,3,4]:b.cast(k)
+			var v=b._nearest(b.player,b.player.reach)
+			var escort:float=b.START[0].x
+			for ally in b.units:
+				if ally.team==0 and ally.hp>0. and not ally.structure and ally!=b.player and ally.lane==0:
+					escort=maxf(escort,ally.p.x)
+			if v:b.pick(v.id)
+			elif escort>goal.p.x-7.:b.pick(goal.id)
+			else:b.move_to(Vector2(maxf(b.player.p.x,escort-2.),0.))
+			if b.player.hp<b.player.cap*.83 or v:b.cast(3)
+			if v:
+				for k in [1,2,4]:b.cast(k)
 			if b.kills[0]>=6 and b.promotion<0:key(KEY_F1)
 		b.advance()
 		if b.tick_no%15==0 or b.result!="":
@@ -130,6 +147,7 @@ func _probe():
 			mode._collect()
 		if b.tick_no%198==0:await process_frame
 	check(b.result=="win" and b.promotion==0,"won normal match with upgrade")
+	check(b.breaks[0]>=2 and b.exposed(1) and b.cores[1].hp<=0.,"won by destroying a lighthouse")
 	var total:int=start_xp+b.kills[0]*10+150
 	for i in 6:mode._collect()
 	check(ended==1 and total==field.season.xp,"single bonus")

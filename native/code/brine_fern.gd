@@ -59,11 +59,13 @@ func sluices(host:Node3D,channels:Array)->void:
 	_rng.seed=77916
 	for gap:Vector2 in channels:
 		for side in [-1.,1.]:
-			var x:=_rng.randf_range(gap.x+.56,gap.y-.55)
-			_fan(x,side*2.69,_rng.randf_range(.38,.93),.50)
-			if _rng.randf()<.55:_fan(x+.48,side*2.81,.42,.35)
-			_fan(gap.x+.15,side*10.4,1.16)
-			_fan(gap.y-1.,side*10.4,1.45)
+			# Tufts in the basalt joints flank each bridge, clear of the deck.
+			var north:=gap.x+1.4
+			var south:=gap.y-1.4
+			for z:float in [north,south]:
+				_fan(side*5.64,z,_rng.randf_range(.72,1.16),.52)
+			var bud:=north if side<0. else south
+			_fan(side*6.05,bud+_rng.randf_range(-.65,.65),.48,.65)
 	_plant(host,0)
 
 func _plant(host:Node3D,palette:int)->void:
