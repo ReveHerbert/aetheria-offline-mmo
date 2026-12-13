@@ -386,7 +386,7 @@ func wizard_bindings(parent: VBoxContainer) -> void:
 	grid.add_theme_constant_override("v_separation",1 if game.town and game.riding else 2)
 	parent.add_child(grid)
 	_keys=grid
-	var controls := [["","Move"],["RMB","Interact" if game.town else "Auto-attack"]]
+	var controls := [["","Move"],["RMB","Interact" if game.town else "Auto-heal" if game.profile.school==Schools.HEALER else "Auto-attack"]]
 	if game.town:
 		controls.append_array([[game.key_label(KEY_J),"Instances"],[game.key_label(KEY_T),"Change school"],[game.key_label(KEY_U),"Class orders"],[game.key_label(KEY_N),"Beacons 5v5"],
 			[game.key_label(KEY_Q),"Quick dungeon",KEY_Q],[game.key_label(KEY_E),"Quick raid",KEY_E],

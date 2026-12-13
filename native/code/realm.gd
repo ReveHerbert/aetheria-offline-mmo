@@ -1594,6 +1594,7 @@ func _physics_process(dt):
 	fight(dt)
 
 func spell_target(slot: int, locked: Dictionary) -> Dictionary:
+	if slot==1 and profile.school==Schools.HEALER:return {}
 	if not locked.is_empty() and locked.hp > 0. and is_instance_valid(locked.node) and enemies.has(locked):
 		return locked
 	if slot != 5 and not held_basic and not harbor_pad.repeating:
@@ -1615,9 +1616,10 @@ func spell_blocker(slot: int, preview_layout := false) -> String:
 	var cost:float=Schools.BOOK[profile.school][slot-1].cost if slot>=1 and slot<=5 else SPELL_COSTS[slot]
 	var missing := ceili(cost - mana)
 	if missing > 0: return "Need %d more mana" % missing
-	var support_spell:bool=(profile.school==Schools.HEALER and slot in [2,3,4,5]) or (slot==4 and (profile.school in [1,4] or schools.aspect_for(profile.school)==2))
+	var support_spell:bool=(profile.school==Schools.HEALER and slot in [1,2,3,4,5]) or (slot==4 and (profile.school in [1,4] or schools.aspect_for(profile.school)==2))
 	if slot <= 5 and not support_spell and selected_enemy.is_empty() and not enemies.any(func(enemy): return enemy.hp > 0.):
 		return "No living target"
+	if slot==1 and profile.school==Schools.HEALER and schools.patient(heal_slot)< -1:return "No wounds to heal"
 	if slot == 5 and charge < 100.: return "Charging"
 	if slot == 7:
 		if potions <= 0: return "No tonics left"
@@ -2395,6 +2397,9 @@ func fight(dt):
 					a.wait=2.1
 					continue
 				if a.slot!=MenderCurrent.MENDER and schools.extra_heal(a):continue
+				# Menders keep their staff ready instead of firing into an enemy.
+				a.wait=.18
+				continue
 			if a.node.position.distance_to(foe.node.position) >= FocusOrder.ATTACK_RANGE:continue
 			a.wait=[1.43,2.1,1.31,1.53][style]
 			face(a.node,foe.node.position-a.node.position);animate(a.figure,"cast");a.cast=.45

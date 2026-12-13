@@ -746,7 +746,7 @@ func draw_boss():
 			var tip:=Vector2((half+5.)*side,52.)
 			draw_polyline(PackedVector2Array([tip+Vector2(5.*side,-4.),tip,tip+Vector2(5.*side,4.)]),pearl,1.5,true)
 		if hover and encounter_panel==&"":
-			lettering(body_font,Vector2(-80.,76.),160.,"Auto attack" if engaged else "Right-click to attack",15,pearl,HORIZONTAL_ALIGNMENT_CENTER)
+			lettering(body_font,Vector2(-80.,76.),160.,("Auto heal" if engaged else "RMB · Auto heal") if game.profile.school==Schools.HEALER else ("Auto attack" if engaged else "Right-click to attack"),15,pearl,HORIZONTAL_ALIGNMENT_CENTER)
 	for threshold in game.boss_phase_thresholds():
 		var at = rail.position.x+rail.size.x*threshold
 		draw_line(Vector2(at,48.),Vector2(at,56.),Color("#211b1b"),2.)

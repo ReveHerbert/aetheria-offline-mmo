@@ -748,14 +748,21 @@ func _cast(i:int,slot:int,j:int) -> bool:
 	var kind:int=u.school
 	var aspect:int=u.get("aspect",0)
 	var origin:Vector3=u.node.position
-	var heal:=kind==6 and slot in [2,3,5]
+	var heal:=kind==Schools.HEALER and slot in [1,2,3,5]
 	var ward:=slot==4 and kind in [1,4,6]
 	var self_cast:=ward or (slot==4 and kind==0)
 	if heal:
 		if slot==2 and i==0 and heal_target>=0:
 			if heal_target<size_mode and units[heal_target].hp>0.:j=heal_target
 			else:heal_target=-1
-		if slot!=2 or j<0 or j>=units.size() or units[j].team!=u.team:j=_lowest(i)
+		if slot==1:
+			j=_lowest(i)
+			if i==0 and heal_target>=0 and heal_target<size_mode:
+				var chosen:=units[heal_target]
+				var spot:Vector3=chosen.node.position
+				if chosen.hp>0. and chosen.hp<VITALITY and origin.distance_to(spot)<=RANGE and not _blocked(origin,spot):
+					j=heal_target
+		elif slot!=2 or j<0 or j>=units.size() or units[j].team!=u.team:j=_lowest(i)
 		if units[j].hp<=0. or units[j].hp>=VITALITY:return false
 	elif self_cast:j=i
 	elif not _enemy(i,j):
@@ -800,7 +807,12 @@ func _cast(i:int,slot:int,j:int) -> bool:
 	elif slot>=3 and (duel_seconds>0. or i==1):game.spell_sound(kind,slot,true)
 	var specialized:bool=i==0 and kind==6 and game.profile.healing_path>0
 	if specialized:game.schools.paths.cast(game,slot,j,true)
-	elif kind==6 and slot==1:_heal(u,units[_lowest(i)],8.)
+	elif heal and slot==1:
+		_heal(u,units[j],8.)
+		game.magic.mend_land(units[j].node)
+	if heal and slot==1:
+		if i==0:game.orders.cast(game,1,{},true)
+		return true
 	# Read the central mark before shattering it, independent of unit order.
 	var souls:=0
 	var chain:bool=aspect==1 and slot==3 and units[j].mark==1 and units[j].mark_time>0.
@@ -971,7 +983,7 @@ func _manual() -> Vector3:
 	if not _enemy(0,target):
 		target=_best_enemy(0)
 		auto=false
-	if auto and target>=0 and dir==Vector3.ZERO:
+	if auto and units[0].school!=Schools.HEALER and target>=0 and dir==Vector3.ZERO:
 		var foe:Vector3=units[target].node.position
 		if _blocked(pos,foe) or pos.distance_to(foe)>RANGE-.4:dir=_path(pos,foe)
 	if auto or game.harbor_pad.repeating or _keys.has(KEY_1) or _keys.has(KEY_KP_1):_cast(0,1,target)

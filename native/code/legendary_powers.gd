@@ -101,7 +101,7 @@ func cast(g,slot:int,en:Dictionary)->void:
 			if id==2:_mana(g,6.)
 			if id==3:_reduce(g,6,.6)
 			continue
-		_activate(g,id,choice,_victim(g,en))
+		_activate(g,id,choice,_victim(g,en),slot==1 and g.profile.school==6)
 
 func _victim(g,enemy:Dictionary)->Dictionary:
 	if not enemy.is_empty() and enemy.hp>0. and is_instance_valid(enemy.node):return enemy
@@ -169,7 +169,7 @@ func _drain(g,en:Dictionary,value:float,id:int=-1)->void:
 	var lost:=_zap(g,en,value,Color("#86f5b4"))
 	g.schools.restore(id,minf(value,lost/g.Balance.RESTORE))
 
-func _activate(g,id:int,choice:int,en:Dictionary)->void:
+func _activate(g,id:int,choice:int,en:Dictionary,mending_only:=false)->void:
 	var amount:float=[.7,.8,1.3,1.,1.15,2.,.8,1.1,1.][id]
 	var origin:Vector3=g.player.position
 	var dest:Vector3=origin if en.is_empty() else en.node.position
@@ -177,6 +177,11 @@ func _activate(g,id:int,choice:int,en:Dictionary)->void:
 	var health:float=g.mending.health_fraction(g,weak) if g.profile.school==6 else (en.hp/en.max_hp if not en.is_empty() else 1.)
 	if id==0 and choice==2 and health<.5:amount*=2.
 	_sign(g,en,amount)
+	# Keep the legendary path pulse. Offensive secondary discharges
+	# from a healer's basic spell become a smaller second mend.
+	if mending_only and (choice in [1,5] or (choice==2 and id!=0)):
+		_heal(g,2 if choice==1 else 1,6.*amount)
+		return
 	en=_victim(g,en)
 	match choice:
 		0:

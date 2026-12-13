@@ -4,11 +4,11 @@ const TITLES:=["Healer","Nature","Holy","Mistweaver","Lifebloom","Water"]
 const PVE_PULSES:=[0.,10.,84.,52.,13.,138.]
 const SPELLS:=[
 	[],
-	[["Briar Light","Strike and grow a healing sprout."],["Green Thread","Mend one ally and regrow health for 3 s."],["Living Grove","Roots gradually mend the whole group."],["Bark Mantle","Ward allies and restore health over time."],["Evergreen","Flood the party with renewing sap."]],
-	[["Sun Lance","Strike and mend the weakest ally."],["Absolution","Greater healing below half health."],["High Bell","Mend the group, favouring the wounded."],["Golden Vault","Ward the party and mend critical wounds."],["Ascension","A huge burst for allies in danger."]],
-	[["Silk Needle","Hit a foe and weave a healing thread."],["Veil Stitch","Mend one ally and another wounded ally."],["Rolling Mist","Heal the party and echo to the weakest."],["Silk Veil","Ward allies and strengthen the weakest."],["Cloudbreak","Heal the party and echo a second burst."]],
-	[["Sunseed","Strike and sow a seed on a wounded ally."],["First Bud","Heal and add a bud. Three buds bloom."],["Meadow","Give each wounded ally a healing bud."],["Rosewall","Ward allies and open their buds."],["Full Bloom","Heal the group and burst every bud."]],
-	[["Pearl Bolt","Strike and mend a wounded ally."],["Rising Tide","Heal one ally, then another on the ebb."],["Seafoam","Heal the group in two rolling waves."],["Breakwater","Ward the group and start a small wave."],["Spring Tide","A crest of healing with a second surge."]]
+	[["Briar Light","Mend an ally and grow a healing sprout."],["Green Thread","Mend one ally and regrow health for 3 s."],["Living Grove","Roots gradually mend the whole group."],["Bark Mantle","Ward allies and restore health over time."],["Evergreen","Flood the party with renewing sap."]],
+	[["Sun Lance","Mend an ally. Stronger below half health."],["Absolution","Greater healing below half health."],["High Bell","Mend the group, favouring the wounded."],["Golden Vault","Ward the party and mend critical wounds."],["Ascension","A huge burst for allies in danger."]],
+	[["Silk Needle","Weave a healing thread between allies."],["Veil Stitch","Mend one ally and another wounded ally."],["Rolling Mist","Heal the party and echo to the weakest."],["Silk Veil","Ward allies and strengthen the weakest."],["Cloudbreak","Heal the party and echo a second burst."]],
+	[["Sunseed","Sow a healing seed on a wounded ally."],["First Bud","Heal and add a bud. Three buds bloom."],["Meadow","Give each wounded ally a healing bud."],["Rosewall","Ward allies and open their buds."],["Full Bloom","Heal the group and burst every bud."]],
+	[["Pearl Bolt","Mend an ally and send out a second pulse."],["Rising Tide","Heal one ally, then another on the ebb."],["Seafoam","Heal the group in two rolling waves."],["Breakwater","Ward the group and start a small wave."],["Spring Tide","A crest of healing with a second surge."]]
 ]
 var _pending:Array[Dictionary]=[]
 var _buds:Dictionary={}
@@ -99,7 +99,7 @@ func tick(g,pvp:bool)->void:
 func cast(g,slot:int,selected:int,pvp:bool,scale:float=1.)->float:
 	var path:int=g.profile.healing_path
 	var weakest:=_weakest(g,pvp)
-	if slot==1:selected=weakest
+	if slot==1 and not (_ratio(g,selected,pvp)>0. and _ratio(g,selected,pvp)<1.):selected=weakest
 	var group:bool=slot>=3
 	var first:int=0 if pvp else -1
 	var count:int=g.arena.size_mode if pvp else g.companions.size()

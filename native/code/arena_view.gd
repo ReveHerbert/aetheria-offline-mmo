@@ -613,7 +613,7 @@ func _spell_bar(player: Dictionary) -> void:
 	var aspect:int=player.get("aspect",0)
 	var spells:Array=arena.game.schools.book(player.school,path,aspect)
 	_text(311,BAR_Y-10,153,arena.game.schools.title(player.school,path,aspect)+"    [%s]"%arena.game.key_label(KEY_T),16,tone)
-	_text(884,BAR_Y-10,246,"Auto attack   ·   "+("On" if arena.auto else "Off"),15,SEA if arena.auto else MUTED,RIGHT)
+	_text(884,BAR_Y-10,246,("Auto heal   ·   " if arena.units[0].school==Schools.HEALER else "Auto attack   ·   ")+("On" if arena.auto else "Off"),15,SEA if arena.auto else MUTED,RIGHT)
 	for index in 5:
 		var spell: Dictionary = spells[index]
 		var slot := index+1

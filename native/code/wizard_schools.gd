@@ -43,7 +43,7 @@ const BOOK := [[
 		{"title":"Cinderwake","text":"Spread cold fire through a cluster.","cd":5.2,"cost":25},
 		{"title":"Blue Sun","text":"A white-hot flare consumes the enemy team.","cd":20,"cost":0}
 	],[
-		{"title":"Dawn Ray","text":"Strike an enemy and mend the weakest ally.","cd":0.42,"cost":0},
+		{"title":"Dawn Ray","text":"Hold 1 to mend your ally or the most wounded.","cd":0.42,"cost":0},
 		{"title":"Silver Current","text":"Click an ally or portrait, then press 2 to heal.","cd":1.8,"cost":12},
 		{"title":"Lifebloom","text":"Restore health to all living allies.","cd":5,"cost":26},
 		{"title":"Sanctuary","text":"Shield the party against incoming damage.","cd":7,"cost":24},
@@ -269,7 +269,7 @@ func restore(id:int, points:float, flash:=true, personal:=true) -> float:
 
 static func base_hit(kind:int,aspect:int,slot:int)->float:
 	if aspect:return ASPECT_HITS[aspect-1][slot]
-	if kind==HEALER and slot>1 or kind==4 and slot==4:return 0.
+	if kind==HEALER or (kind==4 and slot==4):return 0.
 	if kind==2 and slot==3:return 153.
 	return [0.,[35.,30.,27.,31.,35.,38.,32.][kind],48.,122.,81.,250.][slot]
 
@@ -379,7 +379,7 @@ func cast(slot:int, preferred:=-2) -> bool:
 	var spell:Dictionary=book(kind)[slot-1]
 	var target:Dictionary=game.spell_target(slot,game.selected_enemy)
 	var dest: Vector3=game.player.position
-	var selected:=patient(preferred)
+	var selected:=patient(game.heal_slot if kind==HEALER and slot==1 and preferred< -1 else preferred)
 	if kind==HEALER and slot==2 and game.heal_slot>=-1:
 		var chosen:int=game.heal_slot
 		if game.mending.health_fraction(game,chosen)<=0.:
@@ -388,11 +388,11 @@ func cast(slot:int, preferred:=-2) -> bool:
 			game.hud.toast("Your healing target is at full health.",.9)
 			return false
 		else:selected=chosen
-	var aid:=kind==HEALER and slot>1
+	var aid:=kind==HEALER
 	var guard:=slot==4 and (kind in [1,4,HEALER] or aspect==2)
 	if aid and not guard:
 		if selected< -1:
-			game.hud.toast("Everyone is at full health.",.9)
+			if slot!=1:game.hud.toast("Everyone is at full health.",.9)
 			return false
 		dest=game.mending.recipient(game,selected).position
 	elif not guard:

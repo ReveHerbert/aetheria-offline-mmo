@@ -162,7 +162,7 @@ func _form(path:int,slot:int,offset:Vector3) -> ArrayMesh:
 		BLOOM: _flowers()
 		WATER: _breakers()
 	if slot==1:
-		# Dawn Ray strikes the foe and leaves a brief glimmer at the caster.
+		# Dawn Ray reaches the patient and leaves a brief glimmer at the caster.
 		_spark(UP*1.27,.20,.27,.87,.19)
 		for i in 4:
 			var start := _ground+UP*.88
