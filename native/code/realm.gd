@@ -184,6 +184,9 @@ var QA=false
 var rng=RandomNumberGenerator.new()
 var dragon_pass={}
 var save_path="user://lysmer.cfg"
+var nacre_spells=preload("res://code/nacre_spells.gd").new()
+var nacre_body=preload("res://code/nacre_body.gd").new()
+var nacre_choice=preload("res://code/nacre_choice.gd").new()
 var free_flight := false
 
 func _ready():
@@ -209,6 +212,10 @@ func _ready():
 	profile.mount_sizes={}
 	profile.healing_path=0
 	profile.aspect=0
+	profile.nacrewing=false
+	profile.nacre_skin=0
+	profile.wizard_school=Schools.ARCANE
+	profile.wizard_aspect=0
 	profile.moonleaf=true
 	profile.order_id=-1
 	profile.previous_passages={}
@@ -227,6 +234,13 @@ func _ready():
 				save_path=arg.trim_prefix("--capture=").path_join("disposable-native-test.cfg")
 		if "--layout-read" in OS.get_cmdline_user_args() and not save_path.begins_with("user://"):
 			load_profile()
+	if not profile.nacrewing is bool:profile.nacrewing=false
+	if not profile.nacre_skin is int or profile.nacre_skin not in range(3):profile.nacre_skin=0
+	if not profile.wizard_school is int or profile.wizard_school not in range(Schools.NAMES.size()):profile.wizard_school=Schools.ARCANE
+	if not profile.wizard_aspect is int or profile.wizard_aspect not in range(Schools.ASPECT_SCHOOLS.size()) or Schools.ASPECT_SCHOOLS[profile.wizard_aspect]!=profile.wizard_school:profile.wizard_aspect=0
+	if profile.nacrewing:
+		profile.school=1
+		profile.aspect=0
 	season.setup(self)
 	profile.music_level=clampi(profile.music_level,0,2) if profile.music_level is int else 1
 	profile.stick_zone=harbor_pad.zone(profile.stick_zone)
@@ -250,6 +264,7 @@ func _ready():
 	add_child(magic);add_child(hud);hud.setup(self)
 	journey.setup(self)
 	add_child(arena);arena.setup(self)
+	add_child(nacre_body);nacre_body.setup(self)
 	add_child(step_mark)
 	add_child(target_plate);target_plate.setup(self)
 	add_child(focus_standard)
@@ -272,8 +287,43 @@ func _ready():
 		set_physics_process(false)
 	else: city()
 	add_child(music)
+	add_child(nacre_choice);nacre_choice.setup(self)
 	magic.contacts.landed.connect(music.touch)
 	if QA:call_deferred("test_game")
+
+func set_nacrewing(enabled:bool,skin:int,resume_damage:=false)->bool:
+	if not town or arena.state!="" or gates.pending>=0:return false
+	# Persist the whole choice once before touching the live rig. Legacy
+	# clients keep the last wizard's normal school and aspect on disk.
+	var before:Dictionary={}
+	for k in ["nacrewing","nacre_skin","wizard_school","wizard_aspect","school","aspect"]:
+		before[k]=profile[k]
+	if enabled and not profile.nacrewing and not resume_damage:
+		profile.wizard_school=profile.school
+		profile.wizard_aspect=profile.aspect
+	profile.nacrewing=enabled
+	profile.nacre_skin=clampi(skin,0,2)
+	if not enabled and before.nacrewing:
+		profile.school=profile.wizard_school
+		profile.aspect=profile.wizard_aspect
+	if save()!=OK:
+		profile.merge(before,true)
+		hud.toast("Could not save your choice",2.)
+		return false
+	if enabled!=before.nacrewing:
+		profile.school=before.school
+		profile.aspect=before.aspect
+		profile.nacrewing=before.nacrewing
+		nacre_spells.reset()
+		schools._equip(1 if enabled else profile.wizard_school,0 if enabled else profile.wizard_aspect,false)
+		profile.nacrewing=enabled
+	if enabled and riding and player.position.y<=0. and not gates.on_stairs():
+		toggle_mount()
+	nacre_body.sync()
+	if is_instance_valid(hud.fight_hud):hud.fight_hud.refresh_tooltips()
+	var look:String=["Stormglass","Sunken Crown","Night Orchid"][profile.nacre_skin] if enabled else schools.title(profile.school)
+	if not resume_damage:hud.toast("Nacrewing   ·   "+look if enabled else "Wizard   ·   "+look,2.)
+	return true
 
 func load_profile():
 	if free_flight:return
@@ -413,6 +463,9 @@ func save()->Error:
 	var file=ConfigFile.new()
 	for k in profile:
 		if k not in ["passage_records","tide_records","previous_passages"]:file.set_value("wizard",k,profile[k])
+	if profile.get("nacrewing",false):
+		file.set_value("wizard","school",profile.wizard_school)
+		file.set_value("wizard","aspect",profile.wizard_aspect)
 	var crown:Dictionary=get_meta(&"crown_records",{})
 	if crown.get("path")!=save_path:crown={}
 	for k in ["passage_records","tide_records"]:
@@ -497,6 +550,7 @@ func end_session(status:int=0) -> void:
 	world.view.release()
 	if ending_session:return
 	ending_session=true
+	if is_instance_valid(nacre_body):nacre_body.set_physics_process(false)
 	set_physics_process(false)
 	set_process_unhandled_input(false)
 	# AudioServer retires stopped voices on the mixer thread. Wait for actual
@@ -614,6 +668,7 @@ func silence_organ() -> void:
 	if is_instance_valid(tidal_organ):tidal_organ.silence()
 
 func reset_stage(asset, actor_models:=PackedStringArray()):
+	nacre_spells.reset()
 	briar=null
 	orders.reset()
 	harbor_pad.suspend()
@@ -705,6 +760,7 @@ func rebuild_player(returning_from_stair:=false):
 	if town and (mounting or (former>4.)!=(current_size>4.)) and is_instance_valid(world.camera):
 		world.initialized=false
 		world.follow(player.position,0.,true)
+	nacre_body.sync()
 func actor(asset,pos,tag):
 	var pivot=Node3D.new();allies_root.add_child(pivot);pivot.position=pos
 	var figure=world.instance(asset);pivot.add_child(figure);animate(figure,"idle")
@@ -762,7 +818,7 @@ func city():
 		hud.flight_tip(true)
 	else:
 		var travel:="Move with the keyboard" if world.mmo else "Left-click to move"
-		hud.welcome(travel+"   ·   Space dashes, then jumps during cooldown   ·   %s for portals"%key_label(KEY_P))
+		hud.welcome(travel+"   ·   F9 wyvern   ·   %s instances   ·   %s portals"%[key_label(KEY_I),key_label(KEY_P)])
 
 func visit_college(lake:=false) -> void:
 	if not town or hud.page!="" or not is_instance_valid(player):return
@@ -1213,6 +1269,10 @@ func movement_hit(screen:Vector2):
 	return Plane(Vector3.UP,player.position.y).intersects_ray(lens.project_ray_origin(screen),lens.project_ray_normal(screen))
 
 func _input(event):
+	if nacre_choice.active:return
+	if event is InputEventKey and event.pressed and not event.echo and not event.alt_pressed and not event.ctrl_pressed and not event.meta_pressed and (event.keycode==KEY_F9 or event.physical_keycode==KEY_F9):
+		if nacre_choice.open():get_viewport().set_input_as_handled()
+		return
 	if (event is InputEventKey or event is InputEventMouseButton) and event.pressed:harbor_pad.using_pad=false
 	if (event is InputEventJoypadMotion or event is InputEventJoypadButton) and harbor_pad.handle(self,event):
 		get_viewport().set_input_as_handled()
@@ -1354,6 +1414,7 @@ func sync_focus_standard() -> void:
 	focus_standard.track(focus_order.target,focus_order.remaining,FocusOrder.DURATION)
 
 func _unhandled_input(event):
+	if nacre_choice.active:return
 	if arena.state=="" and event is InputEventMouseButton and event.pressed and ((world.mmo and event.button_index==MOUSE_BUTTON_LEFT) or world.view.flight_press(self,event)):
 		if world.view.handle(self,event):
 			get_viewport().set_input_as_handled()
@@ -1543,6 +1604,7 @@ func _physics_process(dt):
 		cancel_revive()
 		primary_keys.clear();held_basic=false;auto_attack=false;return
 	if town and gates.crossing(self,dt):return
+	if profile.nacrewing and not town:nacre_spells.tick_pve(self,dt)
 	if town and gates.on_stairs():gates.stair.tick(self,dt)
 	if heal_slot>=0 and (heal_slot>=companions.size() or companions[heal_slot].hp<=0.):heal_slot=-2
 	if not town and hp<=0. and not run_finished:
@@ -1601,6 +1663,7 @@ func _physics_process(dt):
 			aim_last=travel
 			face(player,aim_last)
 		var run_speed:=5.48 if journey.active(4) else 4.65
+		if nacre_spells.flying:run_speed*=1.22
 		if not town and season.wearing(1):run_speed*=1.05
 		player.position=walk_step(player.position+travel*run_speed*pace*dt)
 		if is_instance_valid(ossuary_fossil) and hp > 0. and not run_finished:
@@ -1668,7 +1731,7 @@ func spell_blocker(slot: int, preview_layout := false) -> String:
 	if hp <= 0.: return "Wizard is down"
 	if cooldowns[slot] > 0.: return "Ready in %.1f s" % (ceilf(cooldowns[slot]*10.)/10.)
 	if dodge_time > 0.: return "Mist Step in progress"
-	var cost:float=Schools.BOOK[profile.school][slot-1].cost if slot>=1 and slot<=5 else SPELL_COSTS[slot]
+	var cost:float=schools.book(profile.school)[slot-1].cost if slot>=1 and slot<=5 else SPELL_COSTS[slot]
 	var missing := ceili(cost - mana)
 	if missing > 0: return "Need %d more mana" % missing
 	var support_spell:bool=(profile.school==Schools.HEALER and slot in [1,2,3,4,5]) or (slot==4 and (profile.school in [1,4] or schools.aspect_for(profile.school)==2))
@@ -1700,9 +1763,13 @@ func cast(slot:int, from_belt:bool=false):
 		hud.toast("Time stands still here. Press %s to study."%key_label(KEY_F),1.5)
 		return
 	if town and slot>=1 and slot<=5:
+		if profile.nacrewing and social_magic.blocker(self,slot)=="":nacre_body.cast(slot)
 		social_magic.cast(self,slot,from_belt)
 		return
 	if town or run_finished or hud.page!="" or hp<=0 or slot<1 or slot>7 or cooldowns[slot]>0 or dodge_time>0:return
+	if slot<=5 and profile.nacrewing:
+		nacre_spells.pve(self,slot)
+		return
 	if slot<=5 and (profile.school!=Schools.ARCANE or schools.aspect_for(profile.school)>0):
 		var intended:Dictionary=spell_target(slot,selected_enemy)
 		if schools.cast(slot):orders.cast(self,slot,intended)
@@ -1887,6 +1954,7 @@ func encounter_force()->float:
 	return ENEMY_FORCE*(GrandToll.STRENGTH if toll else endless.damage_scale())
 
 func damage_player(amount: float) -> void:
+	if nacre_spells.protected_ally({}):return
 	if invulnerable > 0. or hp <= 0. or amount <= 0.:
 		return
 	amount=schools.mitigate(amount*Balance.DAMAGE*encounter_force())
@@ -1915,6 +1983,7 @@ func damage_player(amount: float) -> void:
 	cancel_revive()
 
 func damage_companion(ally: Dictionary, amount: float) -> void:
+	if nacre_spells.protected_ally(ally):return
 	if ally.hp <= 0. or amount <= 0.:
 		return
 	if run_clock<crew.revived.get(ally.slot,0.):return

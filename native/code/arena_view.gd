@@ -1,5 +1,6 @@
 extends Control
 const Vesper=preload("res://code/vesper_frames.gd")
+const NacreTable=preload("res://code/nacre_table.gd")
 
 # Everything here is measured on the same canvas, including camera projections
 # and hit testing. The surplus width of an ultrawide stays open to the scene.
@@ -319,7 +320,7 @@ func _school_list() -> void:
 	_line(61,137,606)
 	_text(69,181,160,"School & class",18,SILVER,LEFT,true)
 	_text(259,182,240,arena.game.schools.title(shown,path,aspect),23,tone,LEFT,true)
-	_text(429,181,238,arena.CLASS_ROLE[aspect] if aspect else Schools.ROLES[shown],17,SILVER,RIGHT)
+	_text(429,181,238,"Flight and control" if shown==1 and aspect==0 and arena.game.profile.nacrewing else arena.CLASS_ROLE[aspect] if aspect else Schools.ROLES[shown],17,SILVER,RIGHT)
 	for i in Schools.NAMES.size():
 		var box: Rect2 = _boxes["school%d" % i]
 		var p := box.position
@@ -328,7 +329,7 @@ func _school_list() -> void:
 			_fade(box,Color(tone,.14),Color(tone,0.))
 			draw_line(p+Vector2(0,4),p+Vector2(0,31),tone,2.)
 		_text(p.x+13,p.y+23,21,str(i+1),16,tone if active else MUTED)
-		_text(p.x+42,p.y+24,99,Schools.NAMES[i],18,PAPER if active or i==chosen and current==0 else SILVER)
+		_text(p.x+42,p.y+24,107,"Nacrewing" if i==1 and arena.game.profile.nacrewing else Schools.NAMES[i],17,PAPER if active or i==chosen and current==0 else SILVER)
 		if i==chosen and current==0:
 			_mark(p+Vector2(151,18),0,GOLD)
 	_line(61,457,166,Color(GOLD,.56))
@@ -356,6 +357,9 @@ func _school_list() -> void:
 		var timing:String="100% charge" if i==4 and not timed else _seconds(spell.cd)
 		_text(553,y,114,timing,16,MUTED,RIGHT)
 		var desc:String=spell.text
+		if timed and shown==1 and aspect==0 and arena.game.profile.nacrewing:
+			if i==0:desc="Breathe ice in a narrow fan, grazing two more foes."
+			if i==1:desc="Fly faster, gain reach for 4 s and chill a foe."
 		if timed and shown==3 and aspect==0 and i==0:desc="Strike a single rival with focused starlight."
 		if timed and shown==3 and aspect==0 and i==4:desc="Strike everyone in sight with dragonlight."
 		if _body.get_string_size(desc,LEFT,-1,16).x<=372.:
@@ -592,8 +596,14 @@ func _match_hud() -> void:
 			_text(p.x+80,p.y+34,118,status,15,tone,MID)
 		else:
 			_text(p.x+41,p.y+34,164,status,15,tone,MID)
-		var look:int=arena.game.profile.look if index==0 else index%arena.game.LOOKS.size()
-		Vesper.cameo(self,p+Vector2(21 if strait else 19,21),42. if strait else 49.,look,live,selected or over)
+		var center:=p+Vector2(21 if strait else 19,21)
+		if index==0 and arena.game.profile.get("nacrewing",false):
+			var radius:=18. if strait else 21.
+			NacreTable.crest(self,center,radius,not live)
+			if selected or over:draw_arc(center,radius,0.,TAU,44,GOLD,1.4,true)
+		else:
+			var look:int=arena.game.profile.look if index==0 else index%arena.game.LOOKS.size()
+			Vesper.cameo(self,center,42. if strait else 49.,look,live,selected or over)
 		if selected:
 			_line(p.x+40,p.y+39,168.,SEA if arena.heal_target==index else GOLD)
 			_mark(p+Vector2(210,29),unit.team,GOLD)
@@ -628,6 +638,7 @@ func _plate(index: int,unit: Dictionary,box: Rect2,selected: bool,over: bool,tin
 		draw_line(p+Vector2(99,18),p+Vector2(99,27),edge,2.)
 
 func _unit_school(unit:Dictionary)->String:
+	if arena.game.profile.nacrewing and not arena.units.is_empty() and is_same(unit,arena.units[0]):return "Nacrewing"
 	if unit.get("healing_path",0)==2:return "Holy"
 	if unit.get("healing_path",0)==5:return "Tidecaller"
 	if unit.get("aspect",0)>0:return arena.game.schools.title(unit.school,-1,unit.aspect)
@@ -643,9 +654,11 @@ func _spectator_label()->String:
 	return "Watching "+tag+"    ·    "+_team_name(u.team)+"    ·    Tab   Switch"
 
 func _preview_icon(shown:int,path:int,slot:int,aspect:int=0)->Texture2D:
+	if shown==1 and aspect==0 and arena.game.profile.nacrewing and slot in range(1,6):return preload("res://code/nacre_icons.gd").icon(slot)
 	return SpellArt.icon(shown,slot,path,aspect)
 
 func _ability_icon(player:Dictionary,slot:int)->Texture2D:
+	if arena.game.profile.nacrewing and slot in range(1,6):return preload("res://code/nacre_icons.gd").icon(slot)
 	var path:int=player.get("fallen_path",-1)
 	return SpellArt.icon(player.school,slot,arena.game.profile.healing_path if path<0 else path,player.get("aspect",0))
 
@@ -666,7 +679,7 @@ func _spell_bar(player: Dictionary) -> void:
 		var key := "spell%d" % slot
 		var area: Rect2 = _boxes[key]
 		var over := _hover == key
-		_ability(area,labels[index],slot,player.cd[slot],tone,over,_ability_icon(player,slot),Schools.BOOK[player.school][slot-1].cd)
+		_ability(area,labels[index],slot,player.cd[slot],tone,over,_ability_icon(player,slot),spell.cd)
 		if aspect==Schools.NINJA and slot in [3,5] and player.cd[slot]<=0. and arena.game.schools.echo_ready():
 			draw_rect(Rect2(area.position+Vector2(4,6),Vector2(46,46)),GOLD,false,2.)
 		if over:

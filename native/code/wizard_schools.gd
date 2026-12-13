@@ -163,6 +163,7 @@ func aspect_effect(which:int,slot:int,source:Vector3,dest:Vector3)->void:
 		preload("res://code/wild_aspects.gd").cast(game,which,slot,source,dest)
 
 func book(school:int,path:int=-1,aspect:int=-1)->Array:
+	if school==1 and aspect<=0 and game and game.profile.get("nacrewing",false):return game.nacre_spells.BOOK
 	if aspect<0:aspect=aspect_for(school)
 	if aspect>0 and aspect<ASPECT_SCHOOLS.size() and ASPECT_SCHOOLS[aspect]==school:
 		if _books.has(aspect):return _books[aspect]
@@ -176,6 +177,7 @@ func book(school:int,path:int=-1,aspect:int=-1)->Array:
 	return paths.spells(BOOK[HEALER],game.profile.healing_path if path<0 else path)
 
 func title(school:int,path:int=-1,aspect:int=-1)->String:
+	if school==1 and aspect<=0 and game and game.profile.get("nacrewing",false):return "Nacrewing"
 	if aspect<0:aspect=aspect_for(school)
 	if aspect>0 and aspect<ASPECT_SCHOOLS.size() and ASPECT_SCHOOLS[aspect]==school:return ASPECTS[aspect]
 	if school!=HEALER:return NAMES[school]
@@ -194,8 +196,13 @@ func choose(id:int) -> void:
 func choose_class(which:int)->void:
 	if which>0 and which<ASPECT_SCHOOLS.size():_equip(ASPECT_SCHOOLS[which],which)
 
-func _equip(id:int,which:int)->void:
-	if id<0 or id>=NAMES.size() or (game.profile.school==id and aspect_for(id)==which):return
+func _equip(id:int,which:int,persist:=true)->void:
+	if id<0 or id>=NAMES.size():return
+	if game.profile.get("nacrewing",false):
+		game.profile.nacrewing=false
+		game.nacre_spells.reset()
+		game.nacre_body.sync()
+	elif game.profile.school==id and aspect_for(id)==which:return
 	for mark in game.magic.flashes:
 		if mark.has("summoned") and is_instance_valid(mark.node):
 			mark.node.visible=false
@@ -208,7 +215,7 @@ func _equip(id:int,which:int)->void:
 	game.profile.aspect=which
 	game.heal_slot=-2
 	if is_instance_valid(game.hud.fight_hud):game.hud.fight_hud.refresh_tooltips()
-	game.save()
+	if persist:game.save()
 	# After elimination the choice belongs to the next round. The surviving
 	# support and the school names on the score sheet belong to this round.
 	var match_state = game.arena

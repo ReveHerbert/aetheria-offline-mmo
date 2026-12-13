@@ -27,6 +27,7 @@ var focus_id = -1
 var hero_name = ""
 var school_id := -1
 var displayed_aspect := -1
+var displayed_wyrm:=false
 var district:=-1
 var _last_wing:=-1
 var _place_size:=22
@@ -61,7 +62,7 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var x := 0.0
 	for spec in [
-		["Instances",game.key_label(KEY_I),"finder",164.,"Choose a destination and difficulty."],
+		["Instances",game.key_label(KEY_I),"finder",164.,"Play offline. Choose a dungeon or raid, face AI teams, or try a table game."],
 		["Wizard",game.key_label(KEY_C),"wizard",136.,"Choose your Wizard's name and appearance."],
 		["Equipment",game.key_label(KEY_J),"equipment",168.,"Open season chests and equip your gear."],
 		["Stables",game.key_label(KEY_B),"stable",144.,"Choose a mount and ride through Lysmer."],
@@ -448,14 +449,15 @@ func refresh(dt:=0.):
 		_recharge=remaining
 		queue_redraw()
 	var aspect:int=game.profile.get("aspect",0)
-	var icons_changed:bool=school_id!=game.profile.school or displayed_aspect!=aspect or displayed_path!=game.profile.healing_path
+	var icons_changed:bool=school_id!=game.profile.school or displayed_aspect!=aspect or displayed_path!=game.profile.healing_path or displayed_wyrm!=game.profile.nacrewing
+	displayed_wyrm=game.profile.nacrewing
 	for key in spell_keys:
 		key.visible=_practice>0. and not game.gates.timeless()
 		key.modulate.a=_practice
 		if icons_changed:
 			var spell:Dictionary=game.schools.book(game.profile.school)[key.number-1]
 			key.duration=game.social_magic.period(game.profile.school,key.number)
-			key.art=preload("res://code/spell_art.gd").icon(game.profile.school,key.number,game.profile.healing_path,aspect)
+			key.art=preload("res://code/nacre_icons.gd").icon(key.number) if displayed_wyrm else preload("res://code/spell_art.gd").icon(game.profile.school,key.number,game.profile.healing_path,aspect)
 			key.tooltip_text="%s  [%d]\n%s\nPractice cast   ·   Click to aim forward"%[spell.title,key.number,spell.text]
 			key.accessibility_name=spell.title
 			key.queue_redraw()

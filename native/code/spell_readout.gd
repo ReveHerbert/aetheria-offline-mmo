@@ -36,7 +36,12 @@ func refresh(hud,window:Vector2):
 	binding=""
 	duration=""
 	fraction=0.
-	if school==Schools.HEALER:
+	if g.profile.get("nacrewing",false):
+		var active:Dictionary=g.nacre_spells.readout()
+		if not active.is_empty():
+			caption=active.label
+			_timer(active.left,active.span)
+	elif school==Schools.HEALER:
 		_healer(hud)
 	elif school==Schools.ARCANE and aspect==0 and not hud.starfall_card.is_empty():
 		_star(hud)

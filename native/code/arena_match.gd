@@ -159,10 +159,17 @@ func open(wide:=false,strait:=false):
 	else:_isle.build(game,PILLARS,ROCK,map_id,crown.STRETCH if wide else 1.)
 	game.player.position=Vector3(0,0,2.1 if map_id==0 else 4.55)
 	game.player.rotation.y=-.28
+	_lobby_camera()
+
+func _lobby_camera()->void:
 	var point:Vector3=game.player.position
 	var camera:Camera3D=game.world.camera
-	camera.global_position=point+Vector3(-1.,1.61,5.25)
-	camera.look_at(point+Vector3(-1.06,1.36,0),Vector3.UP)
+	var aspect:=camera.get_viewport().get_visible_rect().size.aspect()
+	var depth:float=(8.8 if game.profile.nacrewing else 5.25)*tan(deg_to_rad(16.))/tan(deg_to_rad(camera.fov*.5))
+	var offset:float=depth*tan(deg_to_rad(camera.fov*.5))*minf(aspect,1.78)*.185
+	var elevation:=.77 if game.profile.nacrewing else 1.36
+	camera.global_position=point+Vector3(-offset,elevation+(2.32 if game.profile.nacrewing else .25),depth)
+	camera.look_at(point+Vector3(-offset,elevation,0),Vector3.UP)
 	game.world.sky_light.global_position=point+Vector3(.4,2.6,1.4)
 	view.queue_redraw()
 
@@ -193,6 +200,7 @@ func respec(id:int):
 	heal_target=-1
 	_preview()
 	if state=="lobby":
+		_lobby_camera()
 		game.magic.clear()
 		if preview_aspect>=Schools.REAPER:game.schools.aspect_effect(preview_aspect,4,game.player.position,game.player.position+Vector3(.92,0,.4))
 		else:Effects.cast(game,id,4,game.player.position,game.player.position+Vector3(.92,0,.4))
@@ -211,6 +219,7 @@ func respec(id:int):
 
 func start():
 	if state not in ["lobby","result"]:return
+	game.nacre_spells.reset()
 	game.leap.reset()
 	game.schools.paths.reset()
 	game.schools.echo_until=0.
@@ -365,7 +374,7 @@ func _preview(hit:="")->void:
 
 func _apply(id:int,aspect:=0):
 	if aspect>0:game.schools.choose_class(aspect)
-	else:game.schools.choose(id)
+	elif id!=1 or not game.profile.nacrewing:game.schools.choose(id)
 	_preview()
 	if choosing:_choose(false)
 	if state=="":
@@ -738,6 +747,7 @@ func _heal(u:Dictionary,ally:Dictionary,amount:float):
 	u.healing+=actual
 
 func _hurt(u:Dictionary,foe:Dictionary,power:float):
+	if game.nacre_spells.protected_ally(foe):return
 	if foe.immune>0. or foe.hp<=0.:return
 	var crit:bool=power>0. and (game.orders.crit(game.profile) if is_same(u,units[0]) else game.orders.rolls.randf()<.1)
 	power*=Balance.DAMAGE*1.35*(2. if crit else 1.)
@@ -800,6 +810,7 @@ func _grove_watch(owner:Dictionary,key:String,dt:float)->void:
 	if tree.age>=duration:owner.erase(key)
 
 func _cast(i:int,slot:int,j:int) -> bool:
+	if i==0 and game.profile.nacrewing:return game.nacre_spells.pvp(self,slot,j)
 	var u:=units[i]
 	if u.hp<=0. or u.cd[slot]>0. or u.stun>0. or (u.cast>.21 and slot==1):return false
 	var kind:int=u.school
@@ -1091,6 +1102,7 @@ func _advance(i:int,dt:float):
 	var previous:Vector3=u.node.position
 	if dir.length()>.02:
 		var speed:=4.85 if i==0 else BOT_SPEED
+		if i==0 and game.nacre_spells.flying:speed*=1.22
 		u.node.position=_floor(u.node.position+dir*dt*speed)
 		if i==0 and u.cast<=0. and not (game.world.mmo and game.world.view.strafing()):game.face(u.node,dir)
 	if i!=0:_bot_stride(u,u.node.position-previous,dt)
@@ -1146,6 +1158,7 @@ func tick(dt:float):
 	if _notice_end<game.clock:notice=""
 	game.harbor_pad.steer(game,dt)
 	time_left=maxf(0.,time_left-dt)
+	if game.profile.nacrewing:game.nacre_spells.tick_pvp(self,dt)
 	dash_cd=maxf(0.,dash_cd-dt)
 	game.schools.paths.tick(game,true)
 	for i in units.size():_advance(i,dt)

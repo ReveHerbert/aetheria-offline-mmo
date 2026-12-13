@@ -106,7 +106,7 @@ func setup(hud, initial_high_tide := false) -> void:
 	if _game.town:
 		var arena:=Button.new()
 		_button(arena,"OpenArena","PvP    "+_game.key_label(KEY_O),_game.arena_lobby)
-		arena.tooltip_text="Arena lobby   ·   Choose a format, view ratings or enter a battleground."
+		arena.tooltip_text="Offline arena   ·   Face AI teams, view local ratings or enter a battleground."
 		top.add_child(arena)
 		_arena_buttons.append(arena)
 		var crew:=Button.new()
@@ -378,13 +378,14 @@ func _setup_roles() -> void:
 	if _damage_school == schools.HEALER:
 		_damage_school = schools.get_meta(&"journal_damage",schools.ARCANE)
 	else:
+		schools.set_meta(&"journal_wyvern",_game.profile.nacrewing)
 		schools.set_meta(&"journal_damage",_damage_school)
 		schools.set_meta(&"journal_aspect",schools.aspect_for(_damage_school))
 	var bar := _horizontal(self,22)
 	var roles := _horizontal(bar,6)
 	roles.custom_minimum_size.x = 291
 	_text(roles,"Role",16,false,SILVER)
-	var title: String = schools.title(_damage_school,-1,int(schools.get_meta(&"journal_aspect",0)))
+	var title: String = "Nacrewing" if schools.get_meta(&"journal_wyvern",false) else schools.title(_damage_school,-1,int(schools.get_meta(&"journal_aspect",0)))
 	_role_button(roles,_damage,"RoleDamage","Damage · "+title,SILVER,_choose_role.bind(false))
 	_damage.tooltip_text = "Fight with %s spells. Companions cover healing." % title
 	_role_button(roles,_healer,"RoleHealer","Healer",Color("#a3e1cf"),_choose_role.bind(true))
@@ -423,7 +424,10 @@ func _choose_role(healing: bool, path := -1) -> void:
 	# Damage. choose and enter_room both assign the first companion's role.
 	if healing and path >= 0: _game.schools.select_path(path)
 	var aspect:int=_game.schools.get_meta(&"journal_aspect",0)
-	if not healing and aspect>0:_game.schools.choose_class(aspect)
+	if not healing and _game.schools.get_meta(&"journal_wyvern",false):
+		if not _game.profile.nacrewing:
+			_game.set_nacrewing(true,_game.profile.nacre_skin,true)
+	elif not healing and aspect>0:_game.schools.choose_class(aspect)
 	else:_game.schools.choose(_game.schools.HEALER if healing else _damage_school)
 	_sync_role()
 	_show_destination(selected_id)

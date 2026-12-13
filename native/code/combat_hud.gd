@@ -194,6 +194,7 @@ func _healing_line(slot:int)->String:
 	return "" if slot==4 else label+"   "+_mend(base)
 
 func _spell_numbers(slot:int,aspect:int)->String:
+	if game.profile.get("nacrewing",false):return ""
 	if slot>5:return ""
 	var kind:=tooltip_school
 	var arcane:=kind==Schools.ARCANE and aspect==0
@@ -253,7 +254,7 @@ func refresh_tooltips():
 			description = spell.text
 			if i==attuned_slot and game.schools.aspect_for(tooltip_school):
 				focus="%s · %s"%[game.FOCI[tooltip_focus],game.schools.focus_text(tooltip_focus)]
-			if i == 2 and Schools.RESONANCE.has(tooltip_school) and game.schools.aspect_for(tooltip_school)==0:
+			if i == 2 and not game.profile.nacrewing and Schools.RESONANCE.has(tooltip_school) and game.schools.aspect_for(tooltip_school)==0:
 				var keys := "1, 2 or 4" if tooltip_school == 5 else "2 or 4"
 				description = "Use %s to mark foes for %.1f s. Consume marks for %s damage." % [keys, Schools.RESONANCE_TIME, game.schools.burst_label()]
 			mana = spell.cost
@@ -269,6 +270,7 @@ func refresh_tooltips():
 		spell_costs.append(mana)
 		spell_durations.append(duration)
 		spells[i].art=SpellArt.icon(tooltip_school,i+1,game.profile.healing_path,game.schools.aspect_for(tooltip_school))
+		if game.profile.nacrewing and i<5:spells[i].art=preload("res://code/nacre_icons.gd").icon(i+1)
 		spells[i].region=Rect2(Vector2.ZERO,spells[i].art.get_size())
 		spells[i].set_school_tint(Schools.COLORS[tooltip_school] if specialized else Color.WHITE)
 		spells[i].binding=active_bindings[i]
@@ -319,7 +321,7 @@ func spell_detail(slot: int) -> Dictionary:
 		else:
 			detail.description += " Shelter at the lit watchfire when Whiteout lands to empower %s."%detail.title
 	if (tooltip_school != Schools.ARCANE or game.schools.aspect_for(tooltip_school)!=0):
-		if slot == 2 and burst_targets > 0 and game.schools.uses_marks(tooltip_school):
+		if slot == 2 and not game.profile.nacrewing and burst_targets > 0 and game.schools.uses_marks(tooltip_school):
 			detail.state += " · %d marked in range" % burst_targets
 		return detail
 	if slot == 2 and not starfall_card.is_empty():

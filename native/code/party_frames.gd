@@ -1,5 +1,6 @@
 extends Control
 const Vesper=preload("res://code/vesper_frames.gd")
+const NacreTable=preload("res://code/nacre_table.gd")
 
 const Portraits = preload("res://code/wizard_portraits.gd")
 const DetailCard = preload("res://code/spell_tooltip.gd")
@@ -251,6 +252,8 @@ func refresh_mend_tip() -> void:
 	if Time.get_ticks_msec()-_tip_since < 250: return
 	if hovered == focus_button:
 		mend_tip.display(focus_button.details,FocusCommand.INSIGNIA,Rect2(Vector2.ZERO,FocusCommand.INSIGNIA.get_size()))
+	elif hovered == mend_button(-1) and game.profile.get("nacrewing",false):
+		mend_tip.display((hovered as MendPortrait).details,NacreTable.FACE,Rect2(1540,73,420,420))
 	else:
 		var portrait := hovered as MendPortrait
 		mend_tip.display(portrait.details,Portraits.ATLAS,Portraits.region(portrait.look_index))
@@ -282,7 +285,7 @@ func refresh():
 			if ally.hp > 0. and not game.watchfire.is_sheltered(ally.node.position):
 				_whiteout_slots |= 1 << int(ally.slot)
 	var school: int = game.profile.get("school",3)
-	var current := [game.profile.hero_name, game.profile.look, school, school_title, direct_heal, _candidate.get("slot",-1),
+	var current := [game.profile.hero_name, game.profile.look, game.profile.get("nacrewing",false), school, school_title, direct_heal, _candidate.get("slot",-1),
 		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots, _whiteout_slots,
 		game.hp, game.armour, roundi(game.mana), game.mending.target_slot, game.mending.requested_slot, roundi(game.mending.remaining*60.),
 		game.town, game.run_finished, game.end_clock > 0., _editing, game.hud.page, game.rally.mode,
@@ -390,7 +393,10 @@ func draw_wizard() -> void:
 	inscription(body,Vector2(57,34),153.,"%d / %d"%[ceili(health),ceili(game.armour)],15,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
 	Vesper.rail(self,Rect2(44,41,169,11),mana*.01,Vesper.MANA)
 	inscription(body,Vector2(55,52),156.,str(roundi(mana)),14,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
-	Vesper.cameo(self,Vector2(25,27),65.,game.profile.look,health>0.,true)
+	if game.profile.get("nacrewing",false):
+		NacreTable.crest(self,Vector2(25,27),29.,health<=0.)
+	else:
+		Vesper.cameo(self,Vector2(25,27),65.,game.profile.look,health>0.,true)
 	draw_circle(Vector2(43,48),10.,BRASS)
 	draw_circle(Vector2(43,48),9.,INK)
 	inscription(body,Vector2(33,53),20.,"80",13,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
