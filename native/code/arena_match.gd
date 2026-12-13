@@ -572,6 +572,7 @@ func _dash(from_pad:=false):
 		pos=dest
 	game.magic.arc(hero.node.position+Vector3.UP,pos+Vector3.UP,Color("#a3d8e6"),.032)
 	game.sound("step",true)
+	game.leap.dash(pos-hero.node.position,0.)
 	hero.node.position=pos
 	hero.immune=.32
 	hero.rooted=0.

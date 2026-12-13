@@ -21,14 +21,20 @@ var bound:=false
 
 static func track(figure:Node3D,step:Vector3,dt:float,allow:bool=true,stairs:Node3D=null)->void:
 	if dt<=0. or not is_instance_valid(figure) or figure.has_node("RiderPose"):return
+	var stride=bind_figure(figure)
+	if stride.bound:
+		stride.gait.stairs=stairs
+		stride.update(figure,step,dt,allow)
+
+# A jump or step may arrive during a cast before the first walking
+# update. Binding alone never switches clips or rotates the figure.
+static func bind_figure(figure:Node3D):
 	var stride=figure.get_meta(&"footwork",null) if figure.has_meta(&"footwork") else null
 	if stride==null:
 		stride=new()
 		stride.bound=stride.gait.bind(figure)
 		figure.set_meta(&"footwork",stride)
-	if stride.bound:
-		stride.gait.stairs=stairs
-		stride.update(figure,step,dt,allow)
+	return stride
 
 func update(figure:Node3D,step:Vector3,dt:float,allow:bool)->void:
 	var anim:=figure.get_node("Animator") as AnimationPlayer

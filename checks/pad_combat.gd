@@ -99,10 +99,18 @@ func _start():
 		tap(JOY_BUTTON_X)
 		expect(g.cooldowns[6]>0.,"dash")
 		axis(JOY_AXIS_LEFT_X,0.)
-		ticks(24)
+		ticks(5)
+		var rig=g.player.get_node("Figure").get_meta("footwork").gait
+		expect(rig._surge.length()>.9 and g.dodge_time>0.,"Mist Step airborne")
+		ticks(19)
 		tap(JOY_BUTTON_X)
 		ticks(6)
-		expect(g.leap.height>0.,"jump between dashes")
+		expect(g.leap.height>0. and rig._flight>0.,"jump between dashes")
+		g.cooldowns[1]=0.
+		g.mana=100.
+		pos=g.player.position
+		tap(JOY_BUTTON_A)
+		expect(g.cooldowns[1]>0. and g.cast_time>0. and g.player.position==pos,"cast instantly while jumping")
 		button(JOY_BUTTON_A,true)
 		Input.joy_connection_changed.emit(33,false)
 		expect(not pad.repeating and pad.movement()==Vector2.ZERO,"disconnect")
@@ -160,12 +168,16 @@ func _start():
 			expect((g.player.position-pos).dot(heading)>.05,"arena walk")
 			tap(JOY_BUTTON_X)
 			expect(a.dash_cd>0.,"arena dash")
+			var crossed:bool=g.leap._push.length()>.0
 			tap(JOY_BUTTON_START)
 			expect(a.state=="paused","arena pause")
 			tap(JOY_BUTTON_START)
 			pos=g.player.position
 			ticks(2)
 			expect(a.state=="battle" and g.player.position==pos,"neutral required")
+			if crossed:
+				var stance=g.player.get_node("Figure").get_meta("footwork").gait
+				expect(stance._compression>0. and stance._surge==Vector3.ZERO,"instant blink landing")
 			axis(JOY_AXIS_LEFT_X,0.)
 			tap(JOY_BUTTON_START)
 			tap(JOY_BUTTON_BACK)

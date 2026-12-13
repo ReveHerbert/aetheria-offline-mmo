@@ -62,6 +62,7 @@ func _begin(g,direction:Vector3,sideways:bool)->void:
 		g.aim_last=heading
 		g.face(g.player,heading)
 	_phase=0.
+	g.leap.dash(_goal-_origin,DURATION)
 	if not g.gates.timeless():preload("res://code/dash_wake.gd").cast(g,_origin,_goal)
 	g.sound("step",true,1.08)
 

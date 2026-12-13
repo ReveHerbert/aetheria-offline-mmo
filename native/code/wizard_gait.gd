@@ -24,32 +24,102 @@ var _weight:=0.
 var _active:=false
 var _flight:=-1.
 
-func air(fraction:float)->void:
+var _surge:=Vector3.ZERO
+var _compression:=0.
+
+func air(fraction:float,surge:=Vector3.ZERO,compression:=0.)->void:
 	_flight=fraction
+	_surge=surge
+	_compression=compression
 	_finish()
 
-func _bound_pose()->void:
-	# Stagger the boots as the rear leg folds. Leave a casting hand free.
-	var old:=_weight
-	var curve:=sin(PI*_flight)
-	var arc:=sqrt(maxf(.0,curve))
-	var reach:=1.-2.*_flight
-	_weight=1.
+func _begin_layer()->void:
+	if _active:return
 	_active=true
 	for i in COUNT:
-		var pose:=_joints[i].transform
-		match i:
-			SHIN_L,SHIN_R:
-				var lead:=i==SHIN_L
-				pose.origin+=Vector3(.0,(.125 if lead else .07)*curve,(.15 if lead else -.09)*arc)
-				pose.basis=Basis.from_euler(Vector3((.47 if lead else .22)*arc+.18*curve*reach,.0,(-.08 if lead else .08)*curve))
-			CAPE:pose.basis=Basis.from_euler(Vector3(.22*arc-.18*curve*reach,.0,-.08*arc))*pose.basis
-			SKIRT:pose.basis=Basis.from_euler(Vector3(.058*arc,.0,.028*arc))*pose.basis
-			FREE_ARM,STAFF_ARM:
-				if _anim.current_animation!=&"cast":
-					pose.basis=Basis.from_euler(Vector3(-.25*arc*reach,.0,(-.49 if i==FREE_ARM else .22)*arc))*pose.basis
-		_write(i,pose)
-	_weight=old
+		_source[i]=_joints[i].transform
+		_written[i]=_source[i]
+
+func _bend(index:int,angles:Vector3)->void:
+	var bone:=_joints[index].transform
+	bone.basis=Basis.from_euler(angles)*bone.basis
+	_place(index,bone)
+
+func _bound_pose()->void:
+	# Start from the feet of the current stride (or tread) instead of
+	# dropping the run cycle abruptly on launch and again on landing.
+	_begin_layer()
+	var arc:=maxf(0.,sin(PI*_flight)) if _flight>=0. else 0.
+	var pull:=arc*(1.-2.*_flight)
+	var wind:=_surge*(1.-arc)
+	var rush:=wind.length()
+	var free:=minf(1.,arc+rush)
+	var load_amount:=_compression
+	var casting:=_anim.current_animation==&"cast"
+	var forward:=_figure.global_basis.z.slide(Vector3.UP).normalized()
+	var upright:=Basis(Vector3.UP,atan2(forward.x,forward.z))
+	var dir:=upright.transposed()*wind
+	var travel:=Vector3(dir.x,0.,dir.z).normalized() if rush>.0001 else Vector3.BACK
+	var legs:=_joints[SHIN_L].get_parent_node_3d()
+	var before:=legs.global_transform
+	var body:=_joints[CHEST].transform
+	var robe:=body*_joints[SKIRT].transform
+	var load_shift:=Vector3(.048*dir.x,.043*arc-.048*rush-.146*load_amount,.059*dir.z+.036*load_amount)
+	var incline:=Vector3(.41*dir.z+.153*load_amount+.106*arc,-.125*free,-.37*dir.x-.044*arc)
+	if casting:incline*=.22
+	var waist:=body*WAIST+load_shift
+	body.basis=Basis.from_euler(incline)*body.basis
+	body.origin=waist-body.basis*WAIST
+	_place(CHEST,body)
+	robe.origin+=load_shift
+	robe.basis=Basis.from_euler(Vector3(.11*dir.z+.05*arc,-.10*pull,-.08*dir.x))*robe.basis
+	robe.basis.y*=1.-.19*free-.148*load_amount
+	_place(SKIRT,body.affine_inverse()*robe)
+	_bend(HEAD,-incline*Vector3(.65,.53,.73)+Vector3(-.14*pull,.0,.0))
+	_bend(CAPE,Vector3(.38*rush+.30*arc-.38*pull+.18*load_amount,.11*arc,.27*dir.x-.10*arc))
+	if not casting:
+		_bend(FREE_ARM,Vector3(.48*dir.z-.48*pull+.12*load_amount,.0,-.55*arc-.27*rush-.23*load_amount))
+		_bend(ELBOW,Vector3(-.54*free-.29*load_amount,.0,.0))
+		_bend(STAFF_ARM,Vector3(-.41*dir.z-.23*arc-.15*load_amount,.0,.18*free+.09*load_amount))
+	var inverse:=legs.global_transform.affine_inverse()
+	for i in 2:
+		var j:=SHIN_L+i
+		var boot:=before*_joints[j].transform
+		var anchor:=boot*SOLE
+		var side:=float(i*2-1)
+		if free>.0:
+			# The lead knee comes up under the robe, the other foot
+			# trails with the toe down. Return to this frame's sole,
+			# including when the stair has rotated during the jump.
+			var jump:=Vector3(side*.139,.24 if i==0 else .19,.193 if i==0 else -.235)
+			var reach:=Vector3(side*.139,.104 if i==0 else .187,.0)+travel*(.197 if i==0 else -.277)
+			reach.x=lerpf(reach.x,side*.19,smoothstep(.04,.44,absf(travel.x)))
+			var target:=jump*arc+reach*rush
+			var origin:=_figure.global_position
+			anchor=anchor.lerp(origin,free)+upright*target*_scale
+			var angle:=(-.06 if i==0 else .53)*arc+(-.16 if i==0 else .46)*dir.z
+			var axes:=upright*Basis.from_euler(Vector3(angle,side*.046*free,0.))
+			var x:=axes.x*_scale/_ratio
+			var z:=axes.z*_scale/_ratio
+			boot.basis.x=boot.basis.x.lerp(x,free)
+			boot.basis.z=boot.basis.z.lerp(z,free)
+			# The boot and shin are one mesh. Keep its long axis inside
+			# the robe without sacrificing the toe angle or shaft length.
+			var socket:=legs.global_transform*Vector3(.108*side,-.16,-.05)
+			var length:=-SOLE.y*_scale
+			var offset:=(socket-anchor).slide(Vector3.UP).limit_length(.74*length)
+			var up:=offset+Vector3.UP*sqrt(length*length-offset.length_squared())
+			boot.basis.y=boot.basis.y.lerp(up/-SOLE.y,smoothstep(.0,.48,free))
+		# Prevent the breathing motion of the idle clip sinking a
+		# planted heel below the floor as the knees take the impact.
+		if load_amount>.0 and not is_instance_valid(stairs):
+			anchor.y=lerpf(anchor.y,maxf(anchor.y,_figure.global_position.y+.001),smoothstep(.0,.21,load_amount))
+		# A fixed sole is essential when the pelvis takes the impact.
+		# Bend the shin forward without displacing or tilting the shoe.
+		var bend:=upright*Vector3(.036*side,.0,.126)*load_amount
+		boot.basis.y=(boot.basis.y+bend).normalized()*boot.basis.y.length()
+		boot.origin=anchor-boot.basis*SOLE
+		_place(j,inverse*boot)
 
 # Cycles/s (two footfalls per cycle). Multiply this by the clip length
 # for AnimationPlayer.speed_scale. Sideways steps are shorter and quicker.
@@ -154,12 +224,12 @@ func _leg(index:int,pose:Transform3D,side:float)->void:
 
 func _finish()->void:
 	_restore()
-	if _flight>=0. and is_instance_valid(_anim) and not _figure.has_node("RiderPose"):
-		_bound_pose()
-		return
+	if not is_instance_valid(_anim) or _figure.has_node("RiderPose"):return
 	_ground()
-	if is_instance_valid(stairs) and is_instance_valid(_anim) and _anim.current_animation in [&"walk",&"idle"] and not _figure.has_node("RiderPose"):
+	if is_instance_valid(stairs) and _anim.current_animation in [&"walk",&"idle"]:
 		_on_steps()
+	if _flight>=0. or _compression>0. or _surge!=Vector3.ZERO:
+		_bound_pose()
 
 func _ground()->void:
 	if _weight<=.00001 or not is_instance_valid(_anim) or not _anim.is_playing():return
@@ -298,11 +368,7 @@ func _on_steps()->void:
 	var ramp:=smoothstep(-.81,-.15,distance)*(1.-smoothstep(Steps.RUN+.24,Steps.RUN+.92,distance))
 	var gather:=smoothstep(-.37,.32,distance)*(1.-smoothstep(Steps.RUN-.14,Steps.RUN+.59,distance))
 	if ramp<=0.:return
-	if not _active:
-		_active=true
-		for i in COUNT:
-			_source[i]=_joints[i].transform
-			_written[i]=_source[i]
+	_begin_layer()
 	var yaw:=actor.basis.get_euler().y+_figure.rotation.y
 	var axes:=Basis(Vector3.UP,yaw)
 	var uphill:=-axes.z.z

@@ -49,6 +49,7 @@ try {
     Invoke-NocturneTest raid_triage triage --free-flight
     Invoke-NocturneTest weight_transfer stance --free-flight
     Invoke-NocturneTest stair_support treads --free-flight
+    Invoke-NocturneTest leap_motion spring --free-flight
     Invoke-NocturneTest veil veil --study
     Invoke-NocturneTest vespers vespers --free-flight
     $padId=[guid]::NewGuid().ToString('N')

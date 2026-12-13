@@ -1686,7 +1686,9 @@ func cast(slot:int, from_belt:bool=false):
 			schools.after_step()
 			invulnerable=.52;dodge_time=.17
 			if walk_target!=null:aim_last=player.position.direction_to(walk_target)
-			face(player,aim_last);walk_target=null;magic.ring(player.position,.85,magic.palette.ice,.38);sound("step")
+			face(player,aim_last);walk_target=null
+			leap.dash(aim_last*20.*dodge_time,dodge_time)
+			magic.ring(player.position,.85,magic.palette.ice,.38);sound("step")
 		7:
 			hp=minf(armour,hp+160.*Balance.RESTORE);potions-=1;magic.ring(player.position,.7,Color("#87d3bd"),.4);sound("tonic")
 	if slot<=6:powers.cast(self,slot,target_enemy)
