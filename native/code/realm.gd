@@ -1989,7 +1989,7 @@ func damage_player(amount: float) -> void:
 		mending.fallen(self,-1)
 		if crew.self_revive(self,-1):return
 		if voyage.active and companions.any(func(a):return a.hp>0.):
-			hud.toast("Downed    ·    Your party is still fighting",2.4)
+			hud.life_notice("Downed    ·    Your party is still fighting",2.4)
 	invulnerable = .29
 	cancel_revive()
 

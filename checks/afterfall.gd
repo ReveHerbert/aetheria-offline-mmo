@@ -93,10 +93,25 @@ func scenario(size:int,waves:bool,mmo:bool):
 	g.damage_player(g.armour*100.)
 	g.hud.refresh(0.)
 	expect(g.hp>0. and g.crew.revived.has(-1) and h.belt.visible,"personal revive stays playable")
-	g.invulnerable=0.
+	expect(g.hud.notice_label.text.contains("You revived"),"initial protection notice")
+	# Preserve the real protection timer. Probe the first lethal hit after
+	# grace, before the next wave can restore anyone or replace the notice.
+	var frames:=0
+	while g.invulnerable>0. and frames<86:
+		g._physics_process(1./60.)
+		frames+=1
+		if frames==30:
+			g.damage_player(g.armour*100.)
+			expect(g.hp>0. and g.hud.notice_label.text.contains("You revived"),"protection still active")
+	expect(frames in [75,76],"grace at 60 fps")
+	expect(not g.hud.notice_label.text.contains("You revived"),"grace expired")
+	print("GRACE ",size," wave=",waves," MMO=",mmo," ticks=",frames," notice=",g.hud.notice_clock)
+	if waves and mmo:g.hud.toast("Wave warning",1.3)
 	g.damage_player(g.armour*100.)
 	g.hud.refresh(0.)
 	await process_frame
+	expect(not g.hud.notice_label.text.contains("You revived"),"no false revive %d %s %s"%[size,waves,mmo])
+	if waves and mmo:expect(g.hud.notice_label.text=="Wave warning","preserve separate warning")
 	expect(g.hp<=0 and g.crew.observed>=0 and group.mend_button(-1).disabled,"watch on second fall")
 	var xp:int=g.season.xp
 	var old_slot:int=g.heal_slot
@@ -160,6 +175,7 @@ func scenario(size:int,waves:bool,mmo:bool):
 	g.hud.refresh(0.)
 	pointer(return_click,false)
 	expect(g.heal_slot==old_slot and g.mending.requested_slot==request,"no heal on release across revive")
+	expect(not g.hud.notice_label.text.contains("Downed"),"recovered ally")
 	expect(h.belt.visible and h.watch_card.is_empty() and group.rally_button.visible,"restore belt and orders")
 	if mmo:
 		pointer(return_click,true)

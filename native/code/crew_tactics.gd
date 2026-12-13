@@ -51,7 +51,7 @@ func self_revive(g,slot:int)->bool:
 	revived[slot]=g.run_clock+RETURN_GRACE
 	if slot==-1:
 		recover(g,g.REVIVE_HEALTH)
-		g.hud.toast("You revived at 45% health    ·    Protected for 1.25 s",2.4)
+		g.hud.life_notice("You revived at 45% health    ·    Protected for 1.25 s",RETURN_GRACE)
 		_next_return_notice=g.run_clock+2.4
 	else:
 		var ally:Dictionary=g.companions[slot]

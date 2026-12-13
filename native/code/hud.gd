@@ -22,6 +22,7 @@ var words=preload("res://art/sourcesans3.ttf")
 var silver=Enamel.IVORY
 var gold=Enamel.LIGHT
 var notice_clock=0.
+var _life_notice:=0
 var _notice_gain:=0.
 var _vignette:=ShaderMaterial.new()
 var _soothing:=false
@@ -119,6 +120,7 @@ func welcome(text:String):
 	_on_foot_tip=text
 
 func flight_tip(intro:=false):
+	_life_notice=0
 	_on_foot_tip=""
 	_flight_intro=intro
 	_flight_tip=true
@@ -143,7 +145,14 @@ func _refresh_flight_tip():
 	notice_label.visible=page==""
 	position_notice()
 
+# A death or revival message is only true for the current life.
+# A newer warning owns its own time and must survive the transition.
+func life_notice(text:String,seconds:float)->void:
+	toast(text,seconds)
+	_life_notice=1 if game.hp>0. else -1
+
 func toast(text:String,seconds=3.0):
+	_life_notice=0
 	_on_foot_tip=""
 	_flight_tip=false
 	notice_label.text=text;notice_clock=seconds;notice_label.visible=page==""
@@ -190,6 +199,9 @@ func _refresh_comfort(dt:float):
 
 func refresh(dt):
 	notice_clock-=dt
+	if _life_notice!=0 and (game.town or (_life_notice>0)!=(game.hp>0.) or notice_clock<=.00001):
+		notice_clock=0.
+		_life_notice=0
 	if not _on_foot_tip.is_empty() and notice_clock>0.:
 		var caption:=_on_foot_tip
 		if game.harbor_pad.using_pad:
