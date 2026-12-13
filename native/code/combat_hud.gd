@@ -216,7 +216,7 @@ func _spell_numbers(slot:int,aspect:int)->String:
 		if slot==3 and game.schools.uses_marks(kind):lines.append(_hit_pair("Marked",raw*game.schools.burst_multiplier()))
 		if aspect==Schools.REAPER and slot==3:lines.append("Per soul   "+_mend(24. if game.profile.focus==1 else 16.)+"   ·   up to 4")
 		if aspect==Schools.REAPER and slot==5:lines.append(_hit_pair("Below 35%",raw*Schools.FINISH_DAMAGE))
-		if aspect==Schools.NINJA and slot in [3,5]:lines.append("Afterimage    ×1.5 for 3 s")
+		if aspect==Schools.SILKBLADE and slot in [3,5]:lines.append("Afterimage    ×1.5 for 3 s")
 		if slot==5 and aspect==3:lines.append(_hit_pair("Marked",raw*1.65))
 		if slot==2 and aspect==2:lines.append(_hit_pair("4 pulses of",30.))
 		if slot==4 and aspect==3:lines.append("%d targets    ·    10%% less per jump"%game.chain_target_limit())
@@ -249,7 +249,7 @@ func _instructions(i:int,keys:Array)->String:
 		if i==2 and not game.profile.nacrewing and Schools.RESONANCE.has(tooltip_school) and aspect==0:
 			var marks:String=("%s, "%keys[0] if tooltip_school==5 else "")+"%s or %s"%[keys[1],keys[3]]
 			return "Use %s to mark foes for %.1f s. Consume marks for %s damage."%[marks,Schools.RESONANCE_TIME,game.schools.burst_label()]
-		if aspect==Schools.NINJA and i==4:
+		if aspect==Schools.SILKBLADE and i==4:
 			return "Strike all foes. Dash to empower %s or %s once for 3 s."%[keys[2],keys[4]]
 		return game.schools.book(tooltip_school)[i].text
 	var attuned:bool=i==FOCUS_SLOTS[tooltip_focus]

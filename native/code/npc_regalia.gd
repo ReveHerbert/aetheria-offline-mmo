@@ -7,12 +7,12 @@ const HOUSES := [
 	["Corven","Merle","Sevrin","Bastien","Ronan","Lyr"], # raven
 	["Miriel","Enid","Yvaine","Maerin","Nimue","Idrys"], # astrolabe
 	["Theon","Berenice","Aldin","Pharos","Aven","Tavia"], # beacon
-	["Isolde","Cerys","Melian","Oriel","Maris","Enne"], # shell
-	["Silas","Adel","Darian","Kest","Varda","Aeron"], # stag
+	["Isolde","Cerys","Mereth","Oriel","Maris","Enne"], # shell
+	["Silas","Adel","Darian","Kest","Veyrin","Aeron"], # stag
 	["Edran","Kellan","Lowen","Thale","Senn","Fenric"], # basalt
-	["Rowan","Nivelle","Ysra","Nara","Cyllen","Briala"], # poppy
+	["Rowan","Nivelle","Ysra","Nessa","Cyllen","Brella"], # poppy
 	["Veyra","Orla","Vesper","Vanis","Oren","Selkie"], # tide
-	["Orrin","Elior","Kelan","Solas","Idris","Lorien"], # flukes
+	["Orrin","Elior","Kelan","Sollan","Idris","Orvane"], # flukes
 	["Iona","Kora","Namir","Mirren","Adair","Asterin"], # star
 ]
 const SILKS := [

@@ -1,6 +1,6 @@
 extends RefCounted
 
-const TITLES:=["Healer","Nature","Holy","Mistweaver","Lifebloom","Water"]
+const TITLES:=["Healer","Nature","Holy","Mistbinder","Budkeeper","Water"]
 const PVE_PULSES:=[0.,10.,84.,52.,13.,138.]
 const SPELLS:=[
 	[],

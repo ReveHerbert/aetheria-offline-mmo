@@ -42,7 +42,7 @@ const CHAIN_REACH := 7.3
 const VAELORA_PHASES = [.67,.32]
 const BOSS_PHASES = [.48]
 const NAMES = ["Aveline","Corven","Miriel","Theon","Isolde","Silas","Lirien","Edran","Yvaine","Rowan","Veyra","Berenice"]
-const CREW_NAMES := ["Tavia","Fenric","Nimue","Oriel","Caelan","Briala","Ronan","Selkie","Lorien","Sorrel","Varda","Asterin"]
+const CREW_NAMES := ["Tavia","Fenric","Nimue","Oriel","Caelan","Brella","Ronan","Selkie","Orvane","Sorrel","Veyrin","Asterin"]
 const ROLES = ["Warden","Mender","Evoker","Invoker"]
 const MAPS = ["belfry","frost","stars","lysmer","reef","eclipse"]
 const FIRST_TOLL_RADIUS = 4.2
@@ -512,7 +512,7 @@ func spell_voice(school:int,slot:int,aspect:int,path:int)->void:
 	var family:=11+aspect if aspect>0 else 6+clampi(path,0,5) if school==Schools.HEALER else school
 	# Reuse the spectral and wind recordings with a distinct sequence per style.
 	if aspect==Schools.REAPER:family=[0,12,4,1,13,14][slot]
-	elif aspect==Schools.NINJA:family=[0,2,5,14,2,12][slot]
+	elif aspect==Schools.SILKBLADE:family=[0,2,5,14,2,12][slot]
 	spell_sound(family,slot)
 
 func sound(key, fixed_pitch: bool=false, pitch: float=1.) -> AudioStreamPlayer:

@@ -582,7 +582,7 @@ func handle(event:InputEvent) -> bool:
 		elif down and key>=KEY_F1 and key<=KEY_F6 and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
 			_apply_path(key-KEY_F1)
 		elif down and key in [KEY_F7,KEY_F8] and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
-			var which:=Schools.REAPER if key==KEY_F7 else Schools.NINJA
+			var which:=Schools.REAPER if key==KEY_F7 else Schools.SILKBLADE
 			_apply(CLASS_SCHOOL[which],which)
 		elif click=="nacre" or (down and key==KEY_F9 and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed)):_apply(1,0,true)
 		elif click.begins_with("path"):_apply_path(click.trim_prefix("path").to_int())
@@ -980,7 +980,7 @@ func _cast(i:int,slot:int,j:int) -> bool:
 	game.animate(u.figure,"cast")
 	var launch:Vector3=origin+Vector3.UP*(game.leap.height if i==0 else .0)
 	var echo:bool=i==0 and game.schools.take_echo(aspect,slot)
-	if i!=0 and aspect==Schools.NINJA:
+	if i!=0 and aspect==Schools.SILKBLADE:
 		echo=slot in [3,5] and u.echo_ready>0. and u.echo_ready>=ROUND-time_left
 		if slot==2:u.echo_ready=ROUND-time_left+3.5
 		if echo:u.echo_ready=0.
@@ -1051,7 +1051,7 @@ func _cast(i:int,slot:int,j:int) -> bool:
 		if aspect==Schools.REAPER:
 			power=[0.,18.,22.,51.,36.,78.][slot]
 			if slot==5 and a.hp<VITALITY*.35:power*=Schools.FINISH_DAMAGE
-		if aspect==Schools.NINJA:
+		if aspect==Schools.SILKBLADE:
 			power=[0.,13.,20.,43.,32.,70.][slot]
 			if echo:power*=Schools.ECHO_DAMAGE
 		if slot==2 or slot==4 and kind in [0,1]:
@@ -1064,7 +1064,7 @@ func _cast(i:int,slot:int,j:int) -> bool:
 			a.rooted=maxf(a.rooted,1.1)
 			a.mark=kind
 			a.mark_time=3.5
-		if (aspect==3 and slot in [1,4]) or (aspect==Schools.NINJA and slot in [2,4]):
+		if (aspect==3 and slot in [1,4]) or (aspect==Schools.SILKBLADE and slot in [2,4]):
 			a.mark=kind
 			a.mark_time=3.5
 		if (slot==2 or kind==5 and slot in [1,4] or slot==4 and kind in [0,1]) and kind in [0,1,3,5]:

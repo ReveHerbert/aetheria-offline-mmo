@@ -325,12 +325,12 @@ collège avec les touches 1 à 5. En expédition, le sort 5 demande une
 charge complète. En arène, il a un délai de récupération. Grimoire.png
 présente les trois premières spécialisations.
 
-F7   Shinigami    /    Feu
+F7   Veilwarden    /    Feu
 Lie les âmes avec 1, 2 ou 4. Tranche les liens avec 3 pour frapper
 plus fort et récupérer de la vie, jusqu'à quatre âmes à la fois.
 Sous 35 % de vie, un ennemi subit 40 % de dégâts en plus du sort 5.
 
-F8   Ninja    /    Tempête
+F8   Silkblade    /    Tempête
 Marque le groupe avec 2 ou 4. Fais une ruée puis frappe avec 3 dans
 les trois secondes. L'écho ajoute 50 % de dégâts au premier sort 3
 ou 5 qui part. Un sort refusé conserve l'écho. Le 5 frappe tout le groupe.

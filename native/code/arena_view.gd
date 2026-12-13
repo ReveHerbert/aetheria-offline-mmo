@@ -342,7 +342,7 @@ func _keys()->Array:
 	return arena.game.harbor_pad.bindings() if _controller() else ["1","2","3","4","5","6"]
 
 func _tactic(page:Array,labels:Array,ink:Color)->void:
-	# Use the live spell bindings, including Mist Step for the Ninja.
+	# Use the live spell bindings, including Mist Step for the Silkblade.
 	var x:=248.
 	for slot in page[5]:
 		var legend:String=labels[slot-1]
@@ -436,7 +436,7 @@ func _school_list() -> void:
 		var timing:String="100% charge" if i==4 and not timed else _seconds(spell.cd)
 		_text(562,y,105,timing,16,MUTED,RIGHT)
 		var desc:String=page[i] if timed else spell.text
-		if not timed and aspect==Schools.NINJA and i==4:
+		if not timed and aspect==Schools.SILKBLADE and i==4:
 			desc="Dash to empower %s or %s once for 3 s."%[labels[2],labels[4]]
 		if not timed and shown==Schools.HEALER and path==0:
 			if i==0:desc="Hold %s to mend your ally or the most wounded."%labels[0]
@@ -1001,7 +1001,7 @@ func _spell_bar(player: Dictionary) -> void:
 		var area: Rect2 = _boxes[key]
 		var over := _hover == key
 		var unavailable:bool=(healthy and slot!=4) or (slot==2 and not patient.is_empty())
-		var echo:bool=aspect==Schools.NINJA and slot in [3,5] and player.cd[slot]<=0. and arena.game.schools.echo_ready()
+		var echo:bool=aspect==Schools.SILKBLADE and slot in [3,5] and player.cd[slot]<=0. and arena.game.schools.echo_ready()
 		_ability(area,labels[index],slot,player.cd[slot],tone,over,_ability_icon(player,slot),spell.cd,unavailable,combo==slot or echo)
 		if over:
 			draw_rect(Rect2(404,657,632,37),Color("#06111aed"))

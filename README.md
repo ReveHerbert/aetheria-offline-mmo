@@ -28,7 +28,7 @@ The seven riding dragons plant broader feet, fold their limbs in flight and trai
 
 ## The two veils
 
-Open **T** and press **F7** for **Shinigami** or **F8** for **Ninja**. Both also appear in the arena lobby. Bind souls with Pale Edge or Funeral Toll, then release them with Reaping Arc to recover health. Last Crossing hits harder against enemies below 35% health. As a Ninja, set Smoke Seal, dash, then cast Silk Guillotine or Night Parade within three seconds. Only the first successful finisher consumes Afterimage. Both styles use five instant spells and share equipment with their parent schools.
+Open **T** and press **F7** for **Veilwarden** or **F8** for **Silkblade**. Both also appear in the arena lobby. Bind souls with Pale Edge or Funeral Toll, then release them with Reaping Arc to recover health. Last Crossing hits harder against enemies below 35% health. As a Silkblade, set Smoke Seal, dash, then cast Silk Guillotine or Night Parade within three seconds. Only the first successful finisher consumes Afterimage. Both styles use five instant spells and share equipment with their parent schools.
 
 ## The Tide Garden
 

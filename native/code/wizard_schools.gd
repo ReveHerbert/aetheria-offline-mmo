@@ -45,7 +45,7 @@ const BOOK := [[
 	],[
 		{"title":"Dawn Ray","text":"Hold 1 to mend your ally or the most wounded.","cd":0.42,"cost":0},
 		{"title":"Silver Current","text":"Click an ally or portrait, then press 2 to heal.","cd":1.8,"cost":12},
-		{"title":"Lifebloom","text":"Restore health to all living allies.","cd":5,"cost":26},
+		{"title":"Orchard Hymn","text":"Restore health to all living allies.","cd":5,"cost":26},
 		{"title":"Sanctuary","text":"Shield the party against incoming damage.","cd":7,"cost":24},
 		{"title":"Second Dawn","text":"A surge of healing reaches every living ally.","cd":21,"cost":0}
 	]]
@@ -56,7 +56,7 @@ const RESONANCE_TIME := 3.5
 const BURST_RADIUS := 2.85
 const FORK_REACH:=7.3
 const MENDERS := [1,6,11,16,21,26,31,36]
-const RAID_NAMES := ["Maerin","Sevrin","Vanis","Irielle","Kelan","Nara","Cyllen","Solas","Aeron","Melian","Oren","Thale","Kest","Namir","Idrys","Mirren","Adair","Kora","Pharos"]
+const RAID_NAMES := ["Maerin","Sevrin","Vanis","Irielle","Kelan","Nessa","Cyllen","Sollan","Aeron","Mereth","Oren","Thale","Kest","Namir","Idrys","Mirren","Adair","Kora","Pharos"]
 var game
 var ward:=0.
 var shield_group:=false
@@ -67,17 +67,17 @@ var _count_credit:=false
 const PARTY_WARD:=.62
 const SOLO_WARD:=.33
 const REAPER:=4
-const NINJA:=5
+const SILKBLADE:=5
 const ASPECT_SCHOOLS:=[-1,1,0,3,5,2]
 var echo_until:=0.
 const ECHO_DURATION:=3.
 const ECHO_DAMAGE:=1.5
 const FINISH_DAMAGE:=1.4
-const ASPECTS:=["","Rimewing","Grovekeeper","Astralist","Shinigami","Ninja"]
+const ASPECTS:=["","Rimewing","Grovekeeper","Astralist","Veilwarden","Silkblade"]
 const CLASS_KEYS:=["","8","9","0","F7","F8"]
 static func aspect_color(kind:int,which:int)->Color:
 	if which==REAPER:return Color("7bf2ca")
-	if which==NINJA:return Color("e6adff")
+	if which==SILKBLADE:return Color("e6adff")
 	return COLORS[kind]
 
 const ASPECT_HITS:=[
@@ -118,26 +118,26 @@ const GRIMOIRE:=[
 	["Night Parade","Strike all foes. Dash to empower 3 or 5 once for 3 s."]]]
 
 func after_step()->void:
-	if aspect_for(game.profile.school)!=NINJA:return
+	if aspect_for(game.profile.school)!=SILKBLADE:return
 	echo_until=game.clock+ECHO_DURATION
 	if game.arena.state=="battle":game.arena._say("Afterimage   ·   Silk Guillotine or Night Parade")
 	else:game.hud.toast("Afterimage   ·   Silk Guillotine or Night Parade",1.3)
 
 func echo_ready()->bool:
-	return echo_until>game.clock and aspect_for(game.profile.school)==NINJA
+	return echo_until>game.clock and aspect_for(game.profile.school)==SILKBLADE
 
 func take_echo(aspect:int,slot:int)->bool:
-	if aspect!=NINJA or slot not in [3,5] or not echo_ready():return false
+	if aspect!=SILKBLADE or slot not in [3,5] or not echo_ready():return false
 	echo_until=0.
 	return true
 
 func uses_marks(kind:int)->bool:
-	return RESONANCE.has(kind) or aspect_for(kind)==NINJA
+	return RESONANCE.has(kind) or aspect_for(kind)==SILKBLADE
 
 func mark_label(kind:int)->String:
 	match aspect_for(kind):
 		REAPER:return "Soulbound"
-		NINJA:return "Sealed"
+		SILKBLADE:return "Sealed"
 	return RESONANCE.get(kind,"Marked")
 
 func aspect_for(school:int)->int:
@@ -155,8 +155,8 @@ func focus_text(id:int)->String:
 		_:return spells[1][0]+" recharges Mist Step on hit."
 
 func aspect_effect(which:int,slot:int,source:Vector3,dest:Vector3)->void:
-	if which in [REAPER,NINJA]:
-		preload("res://code/veil_cuts.gd").cast(game,which==NINJA,slot,source,dest)
+	if which in [REAPER,SILKBLADE]:
+		preload("res://code/veil_cuts.gd").cast(game,which==SILKBLADE,slot,source,dest)
 	elif which==3:
 		preload("res://code/astral_spells.gd").cast(game,slot,source,dest)
 	elif which in [1,2]:
@@ -345,7 +345,7 @@ func _burst_reach(target:Dictionary)->float:
 		2: return 4.1
 		3: return 5.6
 		REAPER: return 4.7
-		NINJA: return 3.9
+		SILKBLADE: return 3.9
 	return BURST_RADIUS
 
 func _plant(slot:int,point:Vector3)->void:
@@ -474,7 +474,7 @@ func cast(slot:int, preferred:=-2) -> bool:
 		if slot==2:reach=4.5
 		if slot==5:reach=INF
 	var harvested:=0
-	if kind==2 and slot==4:reach=9. if aspect==NINJA and game.profile.focus==1 else FORK_REACH
+	if kind==2 and slot==4:reach=9. if aspect==SILKBLADE and game.profile.focus==1 else FORK_REACH
 	for enemy in game.enemies:
 		if enemy.hp<=0.:continue
 		var primary:=is_same(enemy,target)

@@ -16,17 +16,17 @@ static var _finish:ShaderMaterial
 var _tool:=SurfaceTool.new()
 var _count:=0
 
-static func cast(g,ninja:bool,slot:int,source:Vector3,dest:Vector3)->void:
+static func cast(g,silkblade:bool,slot:int,source:Vector3,dest:Vector3)->void:
 	if slot not in range(1,6) or not source.is_finite() or not dest.is_finite():return
 	var delta:Vector3=dest-source
 	var forward:=delta.slide(U).normalized()
 	if forward.is_zero_approx():forward=Z
-	var key:=slot+10*int(ninja)
+	var key:=slot+10*int(silkblade)
 	if not _cache.has(key):
 		var maker:=new()
-		_cache[key]=maker._build(ninja,slot)
+		_cache[key]=maker._build(silkblade,slot)
 	var mark:=MeshInstance3D.new()
-	mark.name=("NightSilk" if ninja else "Soulwake")+str(slot)
+	mark.name=("NightSilk" if silkblade else "Soulwake")+str(slot)
 	mark.mesh=_cache[key]
 	mark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mark.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
@@ -70,15 +70,15 @@ func _stitch(a:Vector3,b:Vector3,w:float,delay:float,ink:Color,kind:=1):
 			_point(p+fold*(s*w*sin(PI*t)),t,s,kind,delay,ink)
 		if i:_join()
 
-func _build(ninja:bool,slot:int)->ArrayMesh:
+func _build(silkblade:bool,slot:int)->ArrayMesh:
 	_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var size:float=[0.,1.05,1.85,2.38,2.52,4.27][slot]
-	var ink:=INDIGO if ninja else GHOST
-	var glow:=PEACH if ninja else GOLD
+	var ink:=INDIGO if silkblade else GHOST
+	var glow:=PEACH if silkblade else GOLD
 	# A filament joins the casting hand to the victim without delaying the hit.
 	for k in 2:
 		_stitch(R*(k-.5)*.12,U*1.15,.048-k*.023,.0,ink if k else glow,2)
-	if ninja:
+	if silkblade:
 		# Needle, tightening knot, crossed silks, fan, then a wheel of blades.
 		var n:int=[0,1,4,2,7,12][slot]
 		for i in n:

@@ -286,12 +286,12 @@ All five spells of each class cast instantly, even on the move.
 Try 1 through 5 at college. In expeditions, 5 requires full charge.
 In the arena it has a cooldown. Grimoire.png shows the first three classes.
 
-F7   Shinigami  /  Fire
+F7   Veilwarden  /  Fire
 Bind souls with 1, 2 or 4. Strike the group with 3 to sever the bonds
 and heal yourself for up to four souls. Use 5 when the boss drops
 below 35% health for 40% extra damage.
 
-F8   Ninja  /  Storm
+F8   Silkblade  /  Storm
 Mark a group with 2 or 4. Dash, then hit with 3 within three seconds.
 Afterimage adds 50% damage to your next 3 or 5. A failed cast keeps it.
 Use 5 to strike the entire enemy group.
@@ -439,8 +439,8 @@ Your staff casts spells while the sheathed sword empowers them.
 
 PLAY A HEALER
 
-Press I and choose Healer. Pick Classic, Nature, Holy, Mistweaver,
-Lifebloom or Water with the mouse or F1 through F6. Double-click a
+Press I and choose Healer. Pick Classic, Nature, Holy, Mistbinder,
+Budkeeper or Water with the mouse or F1 through F6. Double-click a
 dungeon or select it and press Enter. In a dungeon of five, you are
 the only healer. In a raid of twenty, three other healers join you.
 Press T to switch schools. In a dungeon or raid you can use F1 to F6

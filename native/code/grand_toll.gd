@@ -14,7 +14,7 @@ const PENALTY := 23.
 const REDUCED := 21.
 const FULL := 73.
 const CREW := ["Edran","Lowen","Merle","Isolde","Selkie",
-	"Rhosyn","Berenice","Orla","Vesper","Varda",
+	"Rhosyn","Berenice","Orla","Vesper","Veyrin",
 	"Theon","Aven","Cerys","Darian","Fenric",
 	"Nimue","Yvaine","Adel","Nivelle","Elior"]
 # Leave the middle lane clear for the camera behind the player.
