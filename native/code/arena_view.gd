@@ -24,7 +24,7 @@ const PLATE := Vector2(99,28)
 const ROW := Vector2(211,43)
 const SIDES := ["Allies","Rivals"]
 const TEAM_COLORS := [SEA,Color("#ffc077"),Color("#cba4ff")]
-const FORMATS := [2,3,222]
+const FORMATS := [2,3,5,222]
 const MOON_OFFSET := 132.
 const TRIO_CLOCK := Rect2(553,0,334,112)
 const PATH_NOTES := ["Direct heals and group wards","Regrow health over time","Rescue allies below half health","Echo heals to a second ally","Grow three buds for a burst","Heal again as the tide turns"]
@@ -81,7 +81,7 @@ func _layout() -> void:
 				for i in PATH_NOTES.size():
 					_boxes["path%d" % i] = Rect2(1022+184*(i%2),557+50*floori(i/2.),179,45)
 				for i in FORMATS.size():
-					_boxes["mode%d"%FORMATS[i]] = Rect2(354+i*106,72,101,42)
+					_boxes["mode%d"%FORMATS[i]] = Rect2(259+i*103,72,98,42)
 				_boxes.start = Rect2(449,660,218,44)
 		"paused":
 			_boxes.resume = Rect2(547,353,346,45)
@@ -114,6 +114,9 @@ func _at(point: Vector2) -> String:
 	if _page=="battle" and SPELL_BAR.has_point(point):return "hud"
 	for index in _plates:
 		if _plates[index].has_point(point): return "unit%d" % index
+	if _page=="battle" and arena.size_mode==5:
+		for side in 2:
+			if Rect2(_team_origin(side)-Vector2(0,37),Vector2(ROW.x,266)).has_point(point):return "hud"
 	if _page=="battle" and arena.team_count==3:
 		if TRIO_CLOCK.has_point(point):return "hud"
 		for side in 3:
@@ -135,6 +138,9 @@ func _position_units() -> void:
 	var rows := [0,0,0]
 	var occupied: Array[Rect2] = [Rect2(302,690,840,106), Rect2(568,0,304,87),
 		Rect2(24,0,226,194), Rect2(1190,0,226,194)]
+	if arena.size_mode==5:
+		occupied[2].size.y=286.
+		occupied[3].size.y=286.
 	if arena.team_count==3:
 		occupied[1]=TRIO_CLOCK
 		occupied[2]=Rect2(24,0,226,148)
@@ -267,7 +273,7 @@ func _school_list() -> void:
 	# The veil ends before the living wizard on the right.
 	draw_rect(Rect2(_canvas.position,Vector2(634.-_canvas.position.x,_canvas.size.y)),Color("#06111af1"))
 	_fade(Rect2(634,_canvas.position.y,247,_canvas.size.y),Color("#06111af1"),Color("#06111a00"))
-	_text(62,49,595,"Offline skirmish    /    90 seconds" if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
+	_text(62,49,595,"Offline skirmish    /    90 second limit" if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
 	_text(60,109,400,"Arena" if lobby else "Schools",46,PAPER,LEFT,true)
 	if lobby:
 		for mode in FORMATS:
@@ -372,12 +378,12 @@ func _leaderboard(chosen:int,shown:int,path:int) -> void:
 	for idx in order.size():
 		var id:int=order[idx]
 		var data:Dictionary=rows[id]
-		var y:=235.+idx*32.
+		var y:=(228.+idx*19.) if mode==5 else 235.+idx*32.
 		var color:=PAPER if id else SEA
 		var nameplate:String=arena.TITLES[id] if id else arena.game.profile.hero_name
 		if id==0:
-			_fade(Rect2(1022,y-22,367,30),Color(SEA,.19),Color(SEA,.04))
-			draw_line(Vector2(1022,y-22),Vector2(1022,y+8),SEA,2.)
+			_fade(Rect2(1022,y-15,367,18) if mode==5 else Rect2(1022,y-22,367,30),Color(SEA,.19),Color(SEA,.04))
+			draw_line(Vector2(1022,y-(15 if mode==5 else 22)),Vector2(1022,y+(3 if mode==5 else 8)),SEA,2.)
 		_text(1030,y,31,str(arena.Ladder.place(rows,id)),16,GOLD if data.rating==rows[order[0]].rating else MUTED)
 		var span:=100. if trio else 144.
 		_text(1065,y,span,_fit_name(nameplate,span,17),17,color)
@@ -386,7 +392,7 @@ func _leaderboard(chosen:int,shown:int,path:int) -> void:
 			_mark(Vector2(1176,y-5),side,_team_color(side))
 			_text(1189,y,56,_team_name(side),15,_team_color(side))
 		_text(1240 if trio else 1210,y,53 if trio else 83,str(data.wins),16,SILVER,RIGHT)
-		_text(1300,y,80,str(data.rating),18,color,RIGHT,true)
+		_text(1300,y,80,str(data.rating),16 if mode==5 else 18,color,RIGHT,true)
 	_line(1030,412,350)
 	_text(1030,438,355,"Win +25     ·     Loss −15     ·     Draw 0",16,SILVER)
 	_text(1030,463,355,"+5 to the winning damage + healing leader",15,MUTED)
@@ -680,7 +686,7 @@ func _result() -> void:
 	for side in arena.team_count:
 		var count := 0
 		var tint:=_team_color(side)
-		var y:float=273.+side*105. if trio else 282.+side*166.
+		var y:float=269.+side*151. if arena.size_mode==5 else 273.+side*105. if trio else 282.+side*166.
 		if trio:
 			_fade(Rect2(359,y-18,722,24),Color(tint,.19 if arena.winner==side else .085),Color(tint,.005))
 			if arena.winner==side:_text(944,y,130,"Winner",15,tint,RIGHT)
@@ -690,13 +696,13 @@ func _result() -> void:
 			var unit: Dictionary = arena.units[index]
 			if unit.team != side: continue
 			count += 1
-			var baseline:float=y+count*(30. if trio else 35.)
+			var baseline:float=y+count*(24. if arena.size_mode==5 else 30. if trio else 35.)
 			_text(390,baseline,181,_fit_name(unit.tag,181,18),18,GOLD if index == 0 else PAPER)
 			_text(580,baseline,130,_unit_school(unit),17,Schools.COLORS[unit.school])
 			_text(708,baseline,96,str(unit.kills),17,PAPER,RIGHT)
 			_text(815,baseline,121,str(roundi(unit.damage)),17,PAPER,RIGHT)
 			_text(956,baseline,118,str(roundi(unit.healing)),17,PAPER,RIGHT)
-		_line(359,y+(75. if trio else 128.),722)
+		_line(359,y+(129. if arena.size_mode==5 else 75. if trio else 128.),722)
 	var reward:String=arena.game.season.notice
 	if not arena.receipt.is_empty():
 		var r:Dictionary=arena.receipt

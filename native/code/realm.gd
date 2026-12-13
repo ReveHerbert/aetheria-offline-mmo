@@ -275,6 +275,8 @@ func load_profile():
 		# Older builds save the two classic brackets and preserve the archive.
 		if ladder is Dictionary and not ladder.has("222") and archived is Dictionary:
 			ladder["222"]=archived.get("ladder_222",[])
+		if ladder is Dictionary and not ladder.has("5") and archived is Dictionary:
+			ladder["5"]=archived.get("ladder_5",[])
 		profile.arena_ladder=preload("res://code/arena_ladder.gd").clean(ladder)
 		if not profile.mount_sizes is Dictionary:profile.mount_sizes={}
 		profile.transmog=Transmog.sanitize(profile.transmog)
@@ -398,6 +400,7 @@ func save()->Error:
 		var count:int=record.clears-crown.get("counts",{}).get(key,0)
 		if count>0:extra[key]={"clears":count,"best_ms":record.best_ms}
 	var archive:Dictionary=profile.previous_passages.duplicate()
+	if profile.arena_ladder.has("5"):archive["ladder_5"]=profile.arena_ladder["5"]
 	if profile.arena_ladder.has("222"):archive["ladder_222"]=profile.arena_ladder["222"]
 	archive["voyage_v6"]={"passage_records":profile.passage_records,"tide_records":extra}
 	var direct_times:={}

@@ -17,8 +17,11 @@ const ROUND := 90.
 const RANGE := 9.8
 const BOT_SPEED := 3.2
 const BOT_INTERVAL := .84
-const VITALITY := Balance.DUELIST
-const TITLES := ["","Aven","Senn","Idris","Lyr","Enne"]
+# Equal starting armour within a bracket. Pairs have no dedicated
+# bot healer. Larger parties share one and need a smaller reserve.
+const PLATE:={2:6.4,3:3.0,5:4.7,222:4.85}
+var VITALITY:float=Balance.DUELIST*PLATE[2]
+const TITLES := ["","Aven","Senn","Idris","Lyr","Enne","Isolde","Bastien","Vesper","Darian"]
 var game
 var view
 var state := ""
@@ -29,7 +32,7 @@ var preview_aspect := 0
 const CLASS_SCHOOL := Schools.ASPECT_SCHOOLS
 const CLASS_ROLE := ["","Ice and protection","Living sentinels","Gravity and starlight","Soul blades and renewal","Blades and afterimages"]
 var size_mode := 2
-const FORMATS:=[2,3,222]
+const FORMATS:=[2,3,5,222]
 const TEAM_NAMES:=["Tide","Ember","Moon"]
 const HEADINGS:=[Vector3.RIGHT,Vector3(-.5,0,Triad.COS_30),Vector3(-.5,0,-Triad.COS_30)]
 var team_count:=2
@@ -46,7 +49,8 @@ func format_label()->String:
 func set_format(id:int)->void:
 	if id not in FORMATS or state not in ["","lobby"]:return
 	team_count=3 if id==222 else 2
-	size_mode=3 if id==3 else 2
+	size_mode=2 if id==222 else id
+	VITALITY=Balance.DUELIST*PLATE[id]
 	if is_instance_valid(view):view.queue_redraw()
 
 var units: Array[Dictionary] = []
@@ -142,7 +146,7 @@ func respec(id:int):
 		units[0].erase("sapling")
 		units[0].erase("oak")
 		# The support slot can change hands without refreshing any resources.
-		if size_mode==3:
+		if size_mode>=3:
 			units[2].school=1 if id==Schools.HEALER else Schools.HEALER
 			units[2].following=-1
 			Schools.Regalia.dress(units[2].node,units[2].school)
@@ -152,7 +156,7 @@ func start():
 	game.leap.reset()
 	game.schools.paths.reset()
 	game.schools.echo_until=0.
-	# Rematches keep the same island, lighting and six or four dressed actors.
+	# Rematches keep the same island, lighting and dressed actors.
 	# Each receives a new combat record so nothing from a previous round leaks.
 	var rematch:=state=="result"
 	var pool:=units.duplicate() if rematch else []
@@ -169,8 +173,8 @@ func start():
 	notice=""
 	target=size_mode
 	heal_target=-1
-	var allies:=[game.profile.school,2 if game.profile.school!=2 else 4,1 if game.profile.school==6 else 6]
-	var foes:=[5,0 if size_mode==3 else 1,6]
+	var allies:=[game.profile.school,2 if game.profile.school!=2 else 4,1 if game.profile.school==6 else 6,5,0]
+	var foes:=[5,0 if size_mode>=3 else 1,6,3,4]
 	var teams:=[allies,foes,[0,4]]
 	for i in size_mode*team_count:
 		var team:=floori(float(i)/size_mode)
@@ -178,6 +182,11 @@ func start():
 		var school:int=teams[team][offset]
 		var side:=1. if team else -1.
 		var pos:=Vector3(6.4*side,0.,(offset-(size_mode-1)*.5)*2.65)
+		if size_mode==5:
+			# Compact chevron, reflected across the centre. Each team
+			# has one rear support, an open centre and two flanks.
+			var flank:float=[0.,-2.,2.,-3.98,3.98][offset]
+			pos=Vector3(side*(7.3 if offset==2 else 6.15),0.,side*flank)
 		if team_count==3:pos=Triad.spawn(map_id,i)
 		var u:Dictionary
 		if rematch:
@@ -193,7 +202,7 @@ func start():
 			"armour":VITALITY,"max_hp":VITALITY,"hp":VITALITY,
 			"cd":[0.,0.,0.,0.,0.,7.],"shield":0.,"damage":0.,"healing":0.,"kills":0,
 			"stun":0.,"rooted":0.,"immune":0.,"mark":-1,"mark_time":0.,
-			"bloom":0.,"choice":-1,"rethink":0.,"pause":.32+.14*(offset if team_count==3 else i),
+			"bloom":0.,"choice":-1,"rethink":0.,"pause":.32+.14*(offset if team_count==3 or size_mode==5 else i),
 			"barrier":0.,"cast":0.,"lane":pos.z},true)
 		units.append(u)
 		Schools.Regalia.dress(u.node,school)
@@ -398,7 +407,7 @@ func handle(event:InputEvent) -> bool:
 			if down and key==KEY_TAB:
 				var step:=-1 if event.shift_pressed else 1
 				set_format(FORMATS[posmod(FORMATS.find(format_id())+step,FORMATS.size())])
-			if click in ["mode2","mode3","mode222"]:set_format(click.trim_prefix("mode").to_int())
+			if click in ["mode2","mode3","mode5","mode222"]:set_format(click.trim_prefix("mode").to_int())
 			if (down and key in [KEY_ENTER,KEY_KP_ENTER]) or click=="start":start()
 		return true
 	if down and key==KEY_T:

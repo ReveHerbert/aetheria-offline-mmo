@@ -10,7 +10,7 @@ const MVP := 5
 
 static func clean(raw: Variant) -> Dictionary:
 	var board := {}
-	for mode in [2,3,222]:
+	for mode in [2,3,5,222]:
 		var key := str(mode)
 		var roster: Variant = raw.get(key,[]) if raw is Dictionary else []
 		var rows := []
