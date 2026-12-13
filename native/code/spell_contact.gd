@@ -20,6 +20,7 @@ class Contact:
 
 var active: Array[Contact] = []
 var _sequence := 0
+var resonance:=preload("res://code/spell_resonance.gd").new()
 
 # All moving parts share a single indexed surface, including the contact
 # shadow. The vertex shader interprets the position as launch velocity.
@@ -118,9 +119,10 @@ func strike(host: Node3D, hit: Vector3, travel: Vector3, family: int, power: flo
 	slot.visual.set_instance_shader_parameter("soft_contact", 1. if host.get("soothing") else 0.)
 	slot.family = family
 	slot.visual.visible = delay <= 0.
-	if slot.visual.visible: landed.emit(family,slot.phase.y)
+	if slot.visual.visible:_land(slot)
 
 func advance(dt: float) -> void:
+	resonance.advance(dt)
 	for i in range(active.size()-1,-1,-1):
 		var contact := active[i]
 		contact.phase.x += dt
@@ -135,9 +137,18 @@ func advance(dt: float) -> void:
 			# before it arrives also cancels its sound.
 			if not contact.visual.visible:
 				contact.visual.visible = true
-				landed.emit(contact.family,contact.phase.y)
+				_land(contact)
+
+func _land(contact:Contact)->void:
+	var host:=contact.visual.get_parent() as Node3D
+	# Soundings supplies the quiet response. Exactly one layer per setting.
+	if host and host.get("soothing")==false:
+		var at:=contact.visual.position+Vector3.UP*contact.phase.z
+		resonance.impact(host,at,contact.family,contact.phase.y,contact.phase.w)
+	landed.emit(contact.family,contact.phase.y)
 
 func clear() -> void:
+	resonance.clear()
 	for contact in active:
 		contact.visual.free()
 	active.clear()

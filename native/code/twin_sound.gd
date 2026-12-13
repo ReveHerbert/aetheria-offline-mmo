@@ -50,7 +50,8 @@ func _ready()->void:
 		player.panning_strength = 1.32
 		player.attenuation_filter_cutoff_hz = 13000.
 		player.attenuation_filter_db = -8.
-		if AudioServer.get_bus_index(&"SFX")>=0:player.bus=&"SFX"
+		if AudioServer.get_bus_index(&"StillwaterCues")>=0:player.bus=&"StillwaterCues"
+		elif AudioServer.get_bus_index(&"SFX")>=0:player.bus=&"SFX"
 		add_child(player)
 		_voices.append(voice)
 

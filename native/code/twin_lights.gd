@@ -145,6 +145,7 @@ func _launch()->void:
 		screen.add_child(ocean)
 		ocean.build(board,not game or game.profile.get("graphics_mode","auto")!="low")
 	else:ocean.restart(board)
+	if game:ocean.effects._magic.soothing=game.profile.get("soothing",true)
 	page="battle"
 	_collect()
 	marks.queue_redraw()
