@@ -135,12 +135,32 @@ void fragment(){
 	float loop=abs(length((edge_uv-vec2(.73,.79))*vec2(.88,1.))-.49);
 	float edging=line(loop-.086,.024)+line(loop+.038,.013);
 	brass=max(brass,.72*edging*(1.-smoothstep(.85,1.6,edge)));
-	ALBEDO=mix(stone,gilt,brass*.84)+nacre*nacre_band*.15;
-	EMISSION=nacre*(.086*nacre_band+.016*water)+gilt*.043*brass+stone*.042+reflection;
-	ROUGHNESS=mix(.77-.31*water,.32+.24*(1.-cut),brass);
-	METALLIC=.075+.56*brass;
-	SPECULAR=.38;
-	NORMAL_MAP=texture(rock,p*.27).rgb;
-	NORMAL_MAP_DEPTH=.24+.17*(1.-brass);
+	// The slabs are bedded into a sloping mortar lip. A second much
+	// broader patch of damp follows the floor, independent of tile UVs.
+	vec2 tide_uv=mat2(vec2(.73,.68),vec2(-.68,.73))*p;
+	vec3 tide=texture(slate,tide_uv*.067+vec2(.17*seal,.04)).rgb;
+	float puddle=smoothstep(.123,.265,tide.g+.22*leaf.r+.13*grain.r);
+	float wet=clamp(.24*water+.66*puddle+.26*(1.-ao),0.,1.);
+	float wear=smoothstep(.055,.35,grain.g+.33*leaf.g);
+	vec3 patina=mix(vec3(.026,.12,.086),gilt,wear);
+	float fade=1.-smoothstep(.06,.32,length(fwidth(p)));
+	vec2 lip=fract(tile)-.5;
+	vec2 facet=smoothstep(vec2(.414),vec2(.484),abs(lip))*sign(lip);
+	facet*=1.-smoothstep(vec2(.484),vec2(.50),abs(lip));
+	vec2 radial=q/max(.12,r);
+	vec2 edge_dir=mix(transpose(basis)*facet,vec2(-radial.y,radial.x)*facet.x+radial*facet.y,wheel);
+	vec2 detail=texture(rock,p*.27).rg*2.-1.;
+	vec2 pore=texture(rock,tide_uv*1.15+offset_uv).rg*2.-1.;
+	vec2 normal=(detail*.54+pore*.17*fade)*(1.-wet*.71)+edge_dir*.31*fade;
+	normal*=1.-brass*.62;
+	stone*=mix(vec3(.94,.97,.99),vec3(.39,.55,.49),wet)*(.71+.29*ao);
+	ALBEDO=mix(stone,patina,brass*.91)+nacre*nacre_band*.084;
+	EMISSION=nacre*(.052*nacre_band+.007*water)+patina*.019*brass+stone*.023+reflection*(.31+.8*wet);
+	ROUGHNESS=mix(.81-.59*wet,.26+.36*(1.-wear),brass);
+	METALLIC=.032+.68*brass*wear;
+	SPECULAR=.43;
+	AO=.56+.44*ao;
+	AO_LIGHT_AFFECT=.52;
+	NORMAL_MAP=normalize(vec3(normal.x,-normal.y,1.))*.5+.5;
+	NORMAL_MAP_DEPTH=1.;
 }
-

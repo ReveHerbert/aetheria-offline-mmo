@@ -18,10 +18,20 @@ void fragment(){
 	tint*=.53+.47*smoothstep(-1.35,.17,stone.y);
 	vec3 n=FRONT_FACING?NORMAL:-NORMAL;
 	float silhouette=pow(1.-abs(dot(n,VIEW)),3.);
-	NORMAL=n;
-	ALBEDO=tint;
-	METALLIC=.62*metal+.27*glass;
-	ROUGHNESS=mix(.81-.26*salt.r,.41,metal+glass);
-	EMISSION=tint*(.08+silhouette*.097)+c*glass*(.85+.9*silhouette);
+	// Relief follows the original stone coordinates, so it remains
+	// continuous across the bevels, including instanced masonry.
+	float relief=salt.g*.072+wear*.016;
+	vec3 dpdx=dFdx(VERTEX),dpdy=dFdy(VERTEX);
+	vec3 tx=cross(dpdy,n),ty=cross(n,dpdx);
+	float area=dot(dpdx,tx);
+	vec3 slope=(dFdx(relief)*tx+dFdy(relief)*ty)*sign(area)/max(abs(area),.000001);
+	float splash=1.-smoothstep(-.4,.87,stone.y+.42*wear);
+	float sheen=smoothstep(.12,.45,salt.r+wear*.33);
+	float polish=metal*sheen;
+	float damp=splash*(1.-metal)*(1.-glass);
+	NORMAL=normalize(n-slope*(1.-glass)*(.56-.36*polish));
+	ALBEDO=tint*(1.-.33*damp);
+	METALLIC=metal*(.38+.48*sheen)+.18*glass;
+	ROUGHNESS=clamp(.83-.19*salt.r-.44*polish-.36*glass-.42*damp,.17,.94);
+	EMISSION=tint*(.031+silhouette*.064)+c*glass*(.59+.68*silhouette);
 }
-

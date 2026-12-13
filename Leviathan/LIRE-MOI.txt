@@ -1,10 +1,26 @@
-STILLWATER 7.0.13    /    LEVIATHAN RISING
+STILLWATER 7.0.22    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.13.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.22.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
+
+LA LUNE NOIRE
+
+Au collège, appuie sur O, puis sur Tab jusqu'au 5v5 et sur Entrée.
+Les quatre formats ont leur propre cote locale. L'armure renforcée
+laisse davantage de temps pour protéger un allié et retourner le combat.
+Les autres sorciers ont leurs propres spécialités.
+
+Y lance les vagues à cinq, Maj+Y à vingt. Surveille les cercles au sol
+dès que les ennemis passent ensemble sous 70 % de vie. Si tu prends
+ton temps, les renforts arrivent aussi. Deux vagues peuvent se croiser.
+Le groupe reprend des forces à chaque vague terminée.
+
+La lune éclaire les pierres humides du collège et des donjons. Les sept
+dragons ont des hanches plus fortes et une queue plus longue. En combat,
+le compteur de soins ne compte que les points de vie effectivement rendus.
 
 LES PAS DU MÉRIDIEN
 
@@ -101,7 +117,7 @@ continue de changer de cible.
 
 Clique sur Waves 5 ou Waves 20 à côté d'Arena, ou utilise
 Y ou Maj+Y. Il n'y a pas de dernière vague. Un élite apparaît toutes
-les trois vagues. Profite de la pause pour relever tes alliés.
+les trois vagues. Guette les renforts pendant le combat.
 
 Ouvre le journal avec J et descends en bas de la liste des donjons.
 Gagne sur l'un des deux itinéraires ou atteins le seuil d'XP pour
@@ -257,7 +273,7 @@ chaque élite. Les six premières rapportent 20, 25, 70, 75, 80 et 125 XP.
 Tu conserves les gains des vagues terminées.
 
 Si tu tombes, tes alliés peuvent finir la vague. Tu reviens alors avec
-30 % de ta vie. Entre deux vagues, maintiens F près d'un allié à terre
+30 % de ta vie. Maintiens F près d'un allié à terre
 pour le relever. La partie s'arrête lorsque tout le groupe est à terre.
 Appuie sur R pour réessayer. Chaque format conserve son propre record.
 
@@ -279,7 +295,7 @@ la pièce d'origine. Ces pouvoirs s'appliquent aux combats hors arène.
 CLASSEMENT D'ARÈNE
 
 Clique sur Arena ou appuie sur O depuis le collège. Tab fait défiler
-les classements locaux 2v2, 3v3 et 2v2v2. Chaque sorcier commence à 1 000 dans
+les classements locaux 2v2, 3v3, 5v5 et 2v2v2. Chaque sorcier commence à 1 000 dans
 chaque format. Les classements portent sur tes matchs contre l'IA.
 La cote n'influence ni les équipes ni la difficulté.
 

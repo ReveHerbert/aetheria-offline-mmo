@@ -366,7 +366,7 @@ func _draw():
 func draw_wizard() -> void:
 	draw_portrait(Rect2(1,0,45,51),game.profile.look,Color.WHITE,BRASS)
 	inscription(heading,Vector2(56,24),195.,game.profile.hero_name,20,IVORY)
-	inscription(body,Vector2(57,44),190.,"Level 80  Â·  %s  [%s]" % [school_title,_key(KEY_T)],14,school_color)
+	inscription(body,Vector2(57,44),190.,"Level 80  ·  %s  [%s]" % [school_title,_key(KEY_T)],14,school_color)
 	var wizard := mend_button(-1)
 	if not game.town and (game.hp < game.armour or wizard.incoming or wizard.requested):
 		draw_health_rail(Rect2(57,49,116,6),game.hp,game.armour,wizard.incoming_amount)
@@ -417,7 +417,7 @@ func _update_groups()->void:
 		hit.disabled=slot< -1
 		hit.mouse_default_cursor_shape=Control.CURSOR_ARROW if hit.disabled else Control.CURSOR_POINTING_HAND
 		var note:="No wounded survivors" if hit.disabled else "Select "+str(game.profile.hero_name if slot==-1 else game.companions[slot].tag)+" for healing"
-		hit.accessibility_name="Group "+GROUPS[group]+"   Â·   "+note
+		hit.accessibility_name="Group "+GROUPS[group]+"   ·   "+note
 		hit.tooltip_text=hit.accessibility_name
 
 func draw_raid_header(party: Array) -> void:
@@ -728,18 +728,18 @@ class MendPortrait extends BaseButton:
 		if not direct_spell.is_empty():
 			state = "Healing target" if selected else "Select healing target" if available else "Fallen" if health <= 0. else "Unavailable"
 			description = direct_spell + "  [2]"
-			if not blocker.is_empty() and health > 0.: description += "  Â·  " + blocker
+			if not blocker.is_empty() and health > 0.: description += "  ·  " + blocker
 			instruction = ""
 			if available:
 				instruction = "Press 2 to heal. Click again for Auto." if selected else "Click the ally or portrait, then press 2 to heal."
 		if raid or not direct_spell.is_empty():
-			description = "%s  Â·  %s / %s health\n%s" % [role,points(health),points(maximum),description]
+			description = "%s  ·  %s / %s health\n%s" % [role,points(health),points(maximum),description]
 		if not casting_to.is_empty(): description += " Casting on " + casting_to + "."
 		if not instruction.is_empty(): description += (" " if direct_spell.is_empty() else "\n") + instruction
-		if whiteout_exposed: description += "\nWhiteout Â· Outside shelter"
-		if gaze: description += "\nPearl Gaze Â· Exposed"
+		if whiteout_exposed: description += "\nWhiteout · Outside shelter"
+		if gaze: description += "\nPearl Gaze · Exposed"
 		details = {"title":who, "binding":"LMB", "ready":available or underway, "state":state, "description":description}
-		accessibility_name = "Silver Current for " + who if direct_spell.is_empty() else state + "   Â·   " + who + "   Â·   " + direct_spell
+		accessibility_name = "Silver Current for " + who if direct_spell.is_empty() else state + "   ·   " + who + "   ·   " + direct_spell
 		accessibility_description = role + ". " + points(health) + " of " + points(maximum) + " health. " + state + ". " + description
 		if raid and health>0. and health<=maximum*.25:
 			accessibility_description="Critical. "+accessibility_description

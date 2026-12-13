@@ -50,17 +50,31 @@ void fragment(){
  ALBEDO=mix(vec3(.008,.025,.039),vec3(.048,.108,.142),ripple);
  METALLIC=.67;ROUGHNESS=.21+.15*b;
  if (harbor) {
-  // Long cold swells with a much finer, windblown silver edge.
-  float shoal = texture(slate, uv*vec2(.031,.182)-TIME*vec2(.012,.036)).g;
-  float chop = texture(slate, uv*vec2(.17,.51)+vec2(shoal*.17,-.062*TIME)).r;
-  float crest = smoothstep(.56,.75,.49*shoal+.33*chop+.18*a);
-  vec3 deep = mix(vec3(.004,.016,.018),vec3(.022,.082,.062),shoal);
-  ALBEDO = mix(deep,vec3(.11,.29,.233),crest*.40);
-  if (beyond_ice) ALBEDO *= vec3(.68,.75,.73);
-  EMISSION = vec3(.008,.021,.017)*shoal + vec3(.027,.074,.054)*crest;
-  NORMAL_MAP = normalize(vec3((chop-.5)*.33,(shoal-.5)*.68+(a-.51)*.23,1.))*.5+.5;
-  METALLIC = .33;
-  ROUGHNESS = .25+.16*b+.19*crest;
+  // The long swell bends the shorter wind ripples. Use independent
+  // bearings and periods so distant water doesn't form a regular grid.
+  float reach=distance(CAMERA_POSITION_WORLD,world_pos);
+  float pelagic=smoothstep(29.,160.,reach);
+  vec2 bearings=mat2(vec2(.927,.375),vec2(-.375,.927))*uv;
+  float stream=texture(slate,bearings*vec2(.0079,.0161)-vec2(.0016,.0031)*TIME).r-.5;
+  float cross_sea=texture(slate,uv.yx*vec2(.0141,-.0056)+vec2(.0022,.0007)*TIME).g-.5;
+  vec2 swirl=vec2(stream,cross_sea);
+  float phase=dot(bearings,vec2(.085,.29))+stream*2.7+cross_sea*1.9-TIME*.53;
+  vec2 front=uv+vec2(.18,-.34)*sin(phase)+swirl*vec2(4.5,2.1);
+  float shoal=texture(slate,front*vec2(.031,.182)-TIME*vec2(.012,.036)).g;
+  vec2 cut=mat2(vec2(.866,-.5),vec2(.5,.866))*front;
+  float chop=texture(slate,cut*vec2(.17,.51)+vec2(shoal*.17,-.062*TIME)).r;
+  float swell=cos(phase)*.5+.5;
+  float crest=smoothstep(.55,.79,.51*shoal+.24*chop+.14*a+.11*swell+.12*stream);
+  vec3 deep=mix(vec3(.002,.011,.014),vec3(.02,.081,.061),clamp(shoal+.43*stream+.28*cross_sea,0.,1.));
+  float mist=pelagic*(.48+.38*cross_sea);
+  ALBEDO=mix(mix(deep,vec3(.11,.29,.233),crest*.43),vec3(.019,.059,.054),mist);
+  if (beyond_ice) ALBEDO*=vec3(.68,.75,.73);
+  EMISSION=mix(vec3(.008,.021,.017)*shoal+vec3(.027,.074,.054)*crest,vec3(.012,.035,.029),mist);
+  vec2 d=vec2((chop-.5)*.33,(shoal-.5)*.68+(a-.51)*.23)*(1.-.56*pelagic);
+  d+=vec2(.038,.085)*cos(phase)+swirl*.103;
+  NORMAL_MAP=normalize(vec3(d,1.))*.5+.5;
+  METALLIC=.33;
+  ROUGHNESS=.25+.16*b+.19*crest+.14*pelagic;
   if (beyond_ice && abs(uv.x)>2.0 && abs(uv.x)<14. && uv.y>-16. && uv.y<-.9) {
    // The water is opaque. Project the submerged plane along the refracted
    // view ray so the glass shifts relative to the ice as the camera moves.
