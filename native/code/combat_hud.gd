@@ -943,26 +943,6 @@ class SpellKey extends BaseButton:
 		draw_string_outline(font,Vector2(0,y),caption,HORIZONTAL_ALIGNMENT_CENTER,size.x,font_size,2,SHADE)
 		draw_string(font,Vector2(0,y),caption,HORIZONTAL_ALIGNMENT_CENTER,size.x,font_size,tint)
 
-	func shade_wedge(box: Rect2):
-		var tint = Color("#08101acb")
-		if fraction > .998:
-			draw_rect(box,tint)
-			return
-		var angle = TAU*fraction
-		var h = box.size.x*.5
-		var points = PackedVector2Array([box.get_center(),box.get_center()+Vector2.UP*h])
-		for corner in 4:
-			var a = PI*.25+PI*.5*corner
-			if a >= angle:break
-			var v = Vector2(sin(a),-cos(a))
-			points.append(box.get_center()+v*h/maxf(absf(v.x),absf(v.y)))
-		var v = Vector2(sin(angle),-cos(angle))
-		var edge = box.get_center()+v*h/maxf(absf(v.x),absf(v.y))
-		points.append(edge)
-		if fraction > .003:
-			draw_colored_polygon(points,tint)
-			draw_line(box.get_center(),edge,Color("#a3b6b88a"),1.,true)
-
 	func starfall_badge_rect() -> Rect2:
 		return Rect2(size.x-37.,size.x-17.,34.,14.)
 
@@ -1005,12 +985,9 @@ class SpellKey extends BaseButton:
 		var image_rect = Rect2(3,3,w-6,w-6)
 		draw_rect(image_rect.grow(2.),Color("#071219ea"))
 		draw_texture_rect_region(art,image_rect,region,Color("#829198") if unavailable else Color.WHITE)
-		Enamel.socket(self,image_rect.grow(1.),edge)
-		if opportunity or over:draw_rect(image_rect.grow(2.),edge,false,1.)
-		if opportunity:
-			draw_line(Vector2(8,0),Vector2(w-8,0),edge,2.)
+		if seconds > .01:SpellArt.recharge(self,image_rect,fraction)
+		SpellArt.bezel(self,image_rect.grow(2.),over,unavailable or seconds>.01,opportunity)
 		if seconds > .01:
-			shade_wedge(image_rect)
 			centered(figures,w*.5+7., "%.1f" % (ceilf(seconds*10.)/10.),19 if primary else 16,IVORY)
 		elif charge >= 0 and charge < 100:
 			draw_rect(Rect2(3,w*.5-10,w-6,20),Color("#0b1119bb"))

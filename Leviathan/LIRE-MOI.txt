@@ -1,10 +1,23 @@
-STILLWATER 7.0.22    /    LEVIATHAN RISING
+STILLWATER 7.0.23    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.22.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.23.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
+
+LES LITANIES
+
+Au collège, appuie sur T et choisis Astralist avec 0. Lance 3 pour
+faire tomber une comète et 5 pour embraser le ciel. Essaie ensuite
+le sort 3 de Storm et le 5 de Fire au même endroit.
+
+Pour jouer Holy, ouvre le journal avec J, choisis Healer puis F3.
+Le sort 4 élève une voûte sur le groupe. Quand tes alliés sont
+blessés, le 5 déploie les ailes d'Ascension.
+
+Les gestes, les dégâts et les soins restent les mêmes. Les nouvelles
+lueurs suivent tes propres sorts au collège, en expédition et en arène.
 
 LA LUNE NOIRE
 

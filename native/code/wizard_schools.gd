@@ -409,6 +409,7 @@ func cast(slot:int, preferred:=-2) -> bool:
 	if slot==5:game.charge=0.
 	if slot==4 and kind==0:dest=source
 	var launch:Vector3=source+Vector3.UP*game.leap.height
+	game.magic.Litany.cast(game.magic,kind,slot,aspect,game.profile.healing_path,launch+Vector3.UP*1.41,dest,game.player.global_basis.z)
 	if aspect<3:preload("res://code/school_effects.gd").cast(game,kind,slot,launch,dest)
 	if aspect:aspect_effect(aspect,slot,source if slot==4 and aspect<3 else launch,dest)
 	game.spell_voice(kind,slot,aspect,game.profile.healing_path)

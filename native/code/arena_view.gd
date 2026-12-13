@@ -605,7 +605,7 @@ func _spell_bar(player: Dictionary) -> void:
 		var key := "spell%d" % slot
 		var area: Rect2 = _boxes[key]
 		var over := _hover == key
-		_ability(area,labels[index],spell.title,player.cd[slot],tone,over,_ability_icon(player,slot))
+		_ability(area,labels[index],spell.title,player.cd[slot],tone,over,_ability_icon(player,slot),Schools.BOOK[player.school][slot-1].cd)
 		if aspect==Schools.NINJA and slot in [3,5] and player.cd[slot]<=0. and arena.game.schools.echo_ready():
 			draw_rect(Rect2(area.position+Vector2(4,6),Vector2(46,46)),GOLD,false,2.)
 		if over:
@@ -614,7 +614,7 @@ func _spell_bar(player: Dictionary) -> void:
 			var px:=17
 			while px>13 and _body.get_string_size(tip,LEFT,-1,px).x>615.:px-=1
 			_text(413,681,615,tip,px,PAPER,MID)
-	_ability(Rect2(1017,BAR_Y,119,58),labels[5],"Dash",arena.dash_cd,SILVER,false,_ability_icon(player,6))
+	_ability(Rect2(1017,BAR_Y,119,58),labels[5],"Dash",arena.dash_cd,SILVER,false,_ability_icon(player,6),4.)
 	if arena.units[0].hp <= 0.:
 		_text(465,BAR_Y-10,415,_spectator_label(),16,SILVER,MID)
 	elif player.get("stun",0.) > 0.:
@@ -629,14 +629,15 @@ func _spell_bar(player: Dictionary) -> void:
 		elif player.school==Schools.HEALER:move+="    ·    Click ally or name, then 2"
 		_text(462,BAR_Y-10,419,move,16,SILVER,MID)
 
-func _ability(box: Rect2,key: String,caption: String,left: float,tint: Color,over: bool,icon:Texture2D) -> void:
+func _ability(box: Rect2,key: String,caption: String,left: float,tint: Color,over: bool,icon:Texture2D,period:float) -> void:
 	var p := box.position
 	var ready := left <= 0.
 	if over: draw_rect(box,Color(tint,.11))
 	_line(p.x+3,p.y,box.size.x-6,Color(tint,.78 if over else .34 if ready else .11))
 	var crest:=Rect2(p+Vector2(5,7),Vector2(44,44))
 	draw_texture_rect(icon,crest,false,Color.WHITE if ready else Color("#768393"))
-	draw_rect(crest,Color(tint,.9 if over else .52),false,1.)
+	if not ready:SpellArt.recharge(self,crest,left/maxf(.01,period))
+	SpellArt.bezel(self,crest.grow(2.),over,not ready)
 	_text(p.x+54,p.y+20,36,key,13 if key.length()>2 else 15,tint if ready else MUTED)
 	if not ready:
 		_text(p.x+68,p.y+20,box.size.x-74,"%.1f s" % (ceilf(left*10.)/10.),15,GOLD,RIGHT)

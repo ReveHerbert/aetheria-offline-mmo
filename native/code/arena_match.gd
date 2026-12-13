@@ -750,6 +750,7 @@ func _cast(i:int,slot:int,j:int) -> bool:
 		if slot==2:u.echo_ready=ROUND-time_left+3.5
 		if echo:u.echo_ready=0.
 	if echo:game.schools.aspect_effect(aspect,slot,launch+Vector3.RIGHT*.7,dest+Vector3.RIGHT*.55)
+	if i==0:game.magic.Litany.cast(game.magic,kind,slot,aspect,game.profile.healing_path,launch+Vector3.UP*1.41,dest,u.node.global_basis.z)
 	if aspect<3:Effects.cast(game,kind,slot,launch,dest,i == 0)
 	if aspect:
 		# The oak model is offset from the caster. Keep its roots inside the

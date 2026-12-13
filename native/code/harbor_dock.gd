@@ -287,6 +287,8 @@ func _explore(dt:float)->void:
 	modulate.a=move_toward(modulate.a,0. if portrait and not hot and not reveal else 1.,dt*5.)
 
 class HubKey extends BaseButton:
+	const Art=preload("res://code/spell_art.gd")
+	var duration:=1.
 	var art:Texture2D
 	var font:Font
 	var number:int
@@ -304,9 +306,9 @@ class HubKey extends BaseButton:
 		var face:=Rect2(Vector2(1,1),size-Vector2(2,2))
 		draw_rect(face.grow(1.),INK)
 		draw_texture_rect(art,face,false)
-		Enamel.socket(self,face,Enamel.FOAM if is_hovered() or button_pressed else EDGE)
+		if remaining>0:Art.recharge(self,face,remaining*.1/duration)
+		Art.bezel(self,face.grow(1.),is_hovered() or button_pressed,remaining>0)
 		if remaining>0:
-			draw_rect(face,Color("#051121ab"))
 			draw_string_outline(font,Vector2(0,25),"%.1f"%(remaining*.1),HORIZONTAL_ALIGNMENT_CENTER,43.,16,3,INK)
 			draw_string(font,Vector2(0,25),"%.1f"%(remaining*.1),HORIZONTAL_ALIGNMENT_CENTER,43.,16,PAPER)
 		if not controller:draw_string_outline(font,Vector2(4,39),str(number),HORIZONTAL_ALIGNMENT_LEFT,15.,14,4,INK)
@@ -450,6 +452,7 @@ func refresh(dt:=0.):
 		key.modulate.a=_practice
 		if icons_changed:
 			var spell:Dictionary=game.schools.book(game.profile.school)[key.number-1]
+			key.duration=game.social_magic.period(game.profile.school,key.number)
 			key.art=preload("res://code/spell_art.gd").icon(game.profile.school,key.number,game.profile.healing_path,aspect)
 			key.tooltip_text="%s  [%d]\n%s\nPractice cast   ·   Click to aim forward"%[spell.title,key.number,spell.text]
 			key.accessibility_name=spell.title

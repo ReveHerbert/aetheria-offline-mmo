@@ -28,9 +28,11 @@ static func arcane(game,slot:int,hand:Vector3,target:Vector3) -> void:
 	# Dragonsong follows a direction. A distant ground ray has no impact.
 	var end:Vector3=target if slot!=5 else hand-UP*1.41+game.player.global_basis.z*1.94
 	var arrival:float=game.FALLING_STAR_FLIGHT if slot==3 else [.0,.11,.0,.07,.29][slot-1]
+	game.magic.Litany.cast(game.magic,3,slot,0,0,hand,end,game.player.global_basis.z,1 if mark else 3 if slot==3 else 0)
 	_emit(game.magic,family,slot,hand,end,game.player.global_basis.z,arrival,1 if mark else 0)
 
 static func impact(host,at:Vector3,travel:Vector3,charged:bool) -> void:
+	host.Litany.cast(host,4 if charged else 3,1,0,0,at,at-UP*.63,travel,2)
 	_emit(host,SURF if charged else ORBIT,1,at,at-UP*.63,travel,.0,2)
 
 static func school(game,kind:int,slot:int,origin:Vector3,target:Vector3) -> void:

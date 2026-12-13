@@ -48,6 +48,63 @@ const B := "#MID"
 const N := "none"
 static var _cache := {}
 
+# Cast bronze, worn on the top edge, with a bright third point on the
+# crown only for an available combo. A single cached draw per socket.
+static var _bezels:={}
+const FRAME := """<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 100 100">
+<defs>
+<linearGradient id="gold" x2="0.43" y2="1">
+ <stop stop-color="#fff5c3"/><stop offset=".18" stop-color="#ba925a"/><stop offset=".47" stop-color="#59412e"/>
+ <stop offset=".65" stop-color="#a38350"/><stop offset=".85" stop-color="#efd092"/><stop offset="1" stop-color="#53412e"/>
+</linearGradient>
+<linearGradient id="slate" x2=".28" y2="1"><stop stop-color="#486867"/><stop offset=".44" stop-color="#102529"/><stop offset="1" stop-color="#030e14"/></linearGradient>
+</defs>
+<path fill="none" stroke="#041014" stroke-width="8" d="M12 4H88L96 12V88L88 96H12L4 88V12Z"/>
+<path fill="none" stroke="url(#gold)" stroke-width="3.6" d="M11 3H89L97 11V89L89 97H11L3 89V11Z"/>
+<path fill="none" stroke="url(#slate)" stroke-width="3" d="M14 6H86L94 14V86L86 94H14L6 86V14Z"/>
+<path fill="none" stroke="#fff4c4" opacity=".58" stroke-width="1" d="M8 62V15L15 8H82"/>
+@corners
+@signal
+</svg>"""
+const CAP := """<path d="M1 22L1 4L4 1H24L14 6L6 14Z" fill="url(#gold)" stroke="#21180e" stroke-width="1.25"/><path d="M7 3L11 7L7 11L3 7Z" fill="#163a3a"/><circle cx="6.8" cy="6.3" r="1.7" fill="#ffe6aa"/>"""
+const CROWN := """<path d="M5 32L8 9L34 7L50 1L66 7L92 9L95 32 M5 68L8 91L34 93L50 99L66 93L92 91L95 68" fill="none" stroke="#ffb143" stroke-width="8"/><path d="M6 38L9 10L32 8L50 3L68 8L91 10L94 38 M6 62L9 90L32 92L50 97L68 92L91 90L94 62" fill="none" stroke="#fff9cd" stroke-width="3.5"/><path d="M34 4H66L55 10L50 21L45 10Z" fill="#ffda77" stroke="#55381c" stroke-width="1.3"/><path d="M50 4L54 9L50 16L46 9Z" fill="#fffdf3"/>"""
+
+static func bezel(c:CanvasItem,r:Rect2,hover:bool,dim:bool,combo:=false)->void:
+	if not _bezels.has(combo):
+		var corners:=""
+		for i in 4:corners+='<g transform="rotate(%d,50,50)">'%(i*90)+CAP+'</g>'
+		var pixels:=Image.new()
+		var markup:=FRAME.replace("@corners",corners).replace("@signal",CROWN if combo else "")
+		if pixels.load_svg_from_string(markup)!=OK:return
+		pixels.generate_mipmaps()
+		_bezels[combo]=ImageTexture.create_from_image(pixels)
+	var tone:=Color.WHITE if not dim or hover or combo else Color("#8d999e")
+	c.draw_texture_rect(_bezels[combo],r,false,tone)
+	if hover:c.draw_rect(r.grow(-1.),Color("#bcf8ec"),false,1.5)
+
+# The clear sector sweeps clockwise from noon. The same remaining-time
+# fraction drives the quay, expedition and duel bars.
+static func recharge(c:CanvasItem,box:Rect2,left:float)->void:
+	var f:=clampf(left,0.,1.)
+	if f<=.003:return
+	var shade:=Color("#030b14c2")
+	if f>.998:
+		c.draw_rect(box,shade)
+		return
+	var angle:=TAU*f
+	var center:=box.get_center()
+	var half:=box.size*.5
+	var points:=PackedVector2Array([center,center+Vector2.UP*half.y])
+	for corner in 4:
+		var a:=PI*.25+PI*.5*corner
+		if a>=angle:break
+		points.append(center+Vector2(-1. if corner in [0,1] else 1.,-1. if corner in [0,3] else 1.)*half)
+	var v:=Vector2(-sin(angle),-cos(angle))
+	var edge:=center+v*half/maxf(absf(v.x),absf(v.y))
+	points.append(edge)
+	c.draw_colored_polygon(points,shade)
+	c.draw_line(center,edge,Color("#ffe6b7b2"),1.15,true)
+
 static func icon(school:int,slot:int,path:int=0,aspect:int=0) -> Texture2D:
 	var family := _family(school,slot,path,aspect)
 	var key := family*8 + clampi(slot,1,7)

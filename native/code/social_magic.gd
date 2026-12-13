@@ -12,6 +12,9 @@ const REST := [0.,.32,.90,1.10,.95,2.4]
 var ready := PackedFloat64Array([0.,0.,0.,0.,0.,0.])
 var sparks: Array[Dictionary] = []
 
+func period(school:int,slot:int)->float:
+	return Schools.BOOK[school][0].cd if slot==1 else REST[slot]
+
 func reset() -> void:
 	ready.fill(0.)
 	sparks.clear()
@@ -62,9 +65,11 @@ func cast(game, slot:int,from_belt:=false) -> void:
 	if not game.riding:
 		game.animate(game.player.get_node("Figure"),"cast")
 		game.cast_time=.43
-	ready[slot]=game.clock+(Schools.BOOK[school][0].cd if slot==1 else REST[slot])
+	ready[slot]=game.clock+period(school,slot)
 	var aspect:int=game.schools.aspect_for(school)
 	game.spell_voice(school,slot,aspect,game.profile.healing_path)
+	if school!=Schools.ARCANE or aspect:
+		game.magic.Litany.cast(game.magic,school,slot,aspect,game.profile.healing_path,hand,target,game.player.global_basis.z)
 	if aspect:
 		game.schools.aspect_effect(aspect,slot,origin if self_cast else hand-Vector3.UP*1.41,target)
 		if aspect>=3:

@@ -1,10 +1,16 @@
-# Stillwater 7.0.22 · Leviathan Rising
+# Stillwater 7.0.23 · Leviathan Rising
 
 World of Wizard Gang is an offline Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
 
 ## The two veils
 
 Open **T** and press **F7** for **Shinigami** or **F8** for **Ninja**. Both also appear in the arena lobby. Bind souls with Pale Edge or Funeral Toll, then release them with Reaping Arc to recover health. Last Crossing hits harder against enemies below 35% health. As a Ninja, set Smoke Seal, dash, then cast Silk Guillotine or Night Parade within three seconds. Only the first successful finisher consumes Afterimage. Both styles use five instant spells and share equipment with their parent schools.
+
+## The Litanies
+
+Your casting hand, the flight of each spell and its impact share a light cue. Holy wings, thorned vines, frost splinters and solar eclipses unfold around the target. At the college try **T**, **0**, then **3** and **5** for Cometfall and Supernova.
+
+The new effects run on the existing Magic clock. Four active reliefs and two local lights are shared across the player's casts. No extra light sources are added for bots. Run checks/litany.gd on a disposable free-flight profile to exercise all seventeen spell sets and five arena slots.
 
 ## The Black Moon
 
@@ -36,7 +42,7 @@ Open `native/project.godot` with Godot 4.7.2 and press F5. For a Windows build, 
 ./native/Build-Windows.ps1 -Godot "C:/path/to/Godot_v4.7.2-stable_win64_console.exe"
 ```
 
-Launch `Leviathan/Stillwater-7.0.22.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
+Launch `Leviathan/Stillwater-7.0.23.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
 
 [English controls](Leviathan/PLAY.txt) · [Guide en français](Leviathan/LIRE-MOI.txt)
 

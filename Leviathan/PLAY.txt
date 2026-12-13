@@ -1,10 +1,21 @@
-STILLWATER 7.0.22    /    LEVIATHAN RISING
+STILLWATER 7.0.23    /    LEVIATHAN RISING
 
-Close other versions before you start Stillwater-7.0.22.exe. Keep all the
+Close other versions before you start Stillwater-7.0.23.exe. Keep all the
 files in this folder together. This edition continues your Moonwake save.
 Running an older version on that profile can overwrite newer settings.
 
 LEVIATHAN RISING
+
+THE LITANIES
+
+At the college, press T and choose Astralist with 0. Call down a comet
+with 3 and a supernova with 5. Try Storm's Skyfall and Fire's Blue Sun
+in the same spot. For Holy, open the journal with J and choose Healer,
+then F3. Cast 4 for Golden Vault. When your allies need healing, cast
+5 to unfurl the wings of Ascension.
+
+The new effects follow your casts at the college, in expeditions and
+in arenas. Controls, damage, healing and timing are unchanged.
 
 THE BLACK MOON
 

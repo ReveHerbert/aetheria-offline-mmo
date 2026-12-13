@@ -1,6 +1,7 @@
 extends Node3D
 const MendingThread = preload("res://code/mending_thread.gd")
 const AurelBreath = preload("res://code/aurel_breath.gd")
+const Litany = preload("res://code/spell_litany.gd")
 const Contact = preload("res://code/spell_contact.gd")
 var contacts := Contact.new()
 var flashes=[]
@@ -288,6 +289,7 @@ func advance(dt:float):
 		if not is_instance_valid(f.node):
 			flashes.remove_at(i)
 			continue
+		if f.has("litany"):f.node.advance(clampf(1.-f.left/f.max,0.,1.))
 		if f.has("pearl") and f.node.advance(dt):
 			f.left = 0.
 		if f.has("aurel_breath") and f.node.advance(dt):
