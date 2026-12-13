@@ -120,6 +120,9 @@ var voyage:=preload("res://code/voyage.gd").new()
 var direct_mode:=true
 var direct_routes:Array=[]
 var direct_records:Dictionary={}
+const GrandToll=preload("res://code/grand_toll.gd")
+var grand_records:Dictionary={}
+var toll:GrandToll
 const ENEMY_FORCE:=1.45
 var crew:=preload("res://code/crew_tactics.gd").new()
 var quick_choices := [0,10]
@@ -370,6 +373,15 @@ func load_profile():
 		for key in profile.tide_records:
 			if clocks.get(key) is int and clocks[key]>0:direct_tides[key]={"best_ms":clocks[key]}
 		direct_records=PassageRecord.sanitize(direct_data.get("records",{}),direct_routes,profile.clears,direct_tides)
+		var grand_data:Variant=profile.previous_passages.get("grand_v7",{})
+		if not grand_data is Dictionary:grand_data={}
+		var grand_tides:Dictionary={}
+		var times:Variant=grand_data.get("times",{})
+		if times is Dictionary:
+			for id in SeaRoutes.RAIDS:
+				var entry:Variant=times.get(str(id))
+				if profile.tide_records.has(str(id)) and entry is int and entry>0:grand_tides[str(id)]={"best_ms":entry}
+		grand_records=PassageRecord.sanitize(grand_data.get("records",{}),direct_routes,profile.clears,grand_tides)
 		if is_instance_valid(graphics.game):graphics.apply()
 func set_camera_view(over_shoulder:bool)->void:
 	if not is_instance_valid(player) or over_shoulder==world.mmo:return
@@ -413,6 +425,10 @@ func save()->Error:
 	for key in direct_records:
 		direct_times[key]=_direct_best(int(key),true)
 	archive["direct_v6"]={"enabled":direct_mode,"records":direct_records,"times":direct_times}
+	var grand_times:={}
+	for key in grand_records:
+		grand_times[key]=grand_best(int(key),true)
+	archive["grand_v7"]={"records":grand_records,"times":grand_times}
 	file.set_value("wizard","previous_passages",archive)
 	return file.save(save_path)
 
@@ -534,6 +550,10 @@ func set_direct_mode(value:bool)->void:
 	if direct_mode==value or (not town and not run_finished):return
 	direct_mode=value
 	if save()!=OK:hud.toast("Route changed for this session only.",2.)
+
+func grand_best(id:int,tide:bool)->int:
+	var stamps:=PassageRecord._saved_times(grand_records,id,tide)
+	return 0 if stamps.is_empty() else stamps.back()
 
 func _direct_best(id:int,tide:bool)->int:
 	var stamps:=PassageRecord._saved_times(direct_records,id,tide)
@@ -679,6 +699,7 @@ func animate(figure,clip):
 	if clip not in ["idle","walk"] and figure.has_meta(&"footwork"):Stride.rest(figure)
 	if a and a.has_animation(clip) and (a.current_animation!=clip or not a.is_playing()):a.play(clip,.11)
 func city():
+	toll=null
 	voyage.stop()
 	endless.stop()
 	high_tide=false
@@ -817,13 +838,14 @@ func quick_arena(size: int) -> void:
 func chain_expedition() -> void:
 	if hud.page!="result" or not run_finished or hp<=0:return
 	var id := next_expedition()
-	if id>=0:join(id,high_tide)
+	if id>=0:join(id,high_tide,toll!=null)
 
-func join(id:int,high_tide_requested:bool=false):
+func join(id:int,high_tide_requested:bool=false,grand:bool=false):
 	if id<0 or id>=routes.size():return
 	if not endless.launching:endless.stop()
 	if high_tide_requested and not can_enter_high_tide(id):return
 	high_tide=high_tide_requested
+	toll=GrandToll.new() if grand and id in SeaRoutes.RAIDS and not endless.active else null
 	run_finished=false
 	site=id;chamber=0;town=false;riding=false;run_clock=0.;hp=armour;mana=100.;charge=100.;potions=2
 	payout_granted=false
@@ -831,8 +853,9 @@ func join(id:int,high_tide_requested:bool=false):
 	if not endless.active:quick_choices[int(site in SeaRoutes.RAIDS)]=next_expedition()
 	hud.selection=site
 	hud.category=10 if site in SeaRoutes.RAIDS else 0
-	voyage.begin(not endless.active,direct_mode)
-	passage.begin(direct_records if voyage.direct else profile.passage_records, id, high_tide, tide_record(id).best_ms)
+	voyage.begin(not endless.active,direct_mode or toll!=null)
+	if toll:passage.begin(grand_records,id,high_tide,grand_best(id,true))
+	else:passage.begin(direct_records if voyage.direct else profile.passage_records, id, high_tide, tide_record(id).best_ms)
 	cooldowns.fill(0.);enter_room()
 	if endless.active:endless.on_entry(self)
 func enter_room():
@@ -849,9 +872,9 @@ func enter_room():
 	elif site==17:stage_asset="sanctum"
 	var party_looks := PackedInt32Array()
 	var party_models := PackedStringArray()
-	var party_size:=endless.group_size if endless.active else (20 if site in SeaRoutes.RAIDS else 5)
+	var party_size:int=40 if toll else endless.group_size if endless.active else 20 if site in SeaRoutes.RAIDS else 5
 	for i in party_size:
-		var look:int=profile.look if i==0 else (i-1 if party_size==20 else 3+site+i-1)%LOOKS.size()
+		var look:int=profile.look if i==0 else (i-1 if party_size>=20 else 3+site+i-1)%LOOKS.size()
 		party_looks.append(look)
 		party_models.append("wizard%d" % look)
 	var enemy_models := PackedStringArray()
@@ -883,8 +906,10 @@ func enter_room():
 		world.stage.add_child(tidal_organ)
 	for i in party_size-1:
 		var spawn:=player.position+Vector3((i%2*2-1)*1.6,0,(i/2)*1.8-1)
-		if i>=4:spawn=Vector3(voyage.center()-8.22-(i-4)%4*1.52,0,-2.14+(i-4)/4*1.94)
-		var a=actor(party_models[i+1],bound(spawn),Schools.RAID_NAMES[i] if party_size==20 else CREW_NAMES[(3+site+i)%12])
+		if i>=4:
+			spawn=GrandToll.station(i) if toll else Vector3(voyage.center()-8.22-(i-4)%4*1.52,0,-2.14+(i-4)/4*1.94)
+		var tag:String=GrandToll.CREW[i-19] if i>=19 else Schools.RAID_NAMES[i] if party_size>=20 else CREW_NAMES[(3+site+i)%12]
+		var a=actor(party_models[i+1],bound(spawn),tag)
 		a.look = party_looks[i+1]
 		a.fallen_pose = false
 		a.slot=i
@@ -892,7 +917,7 @@ func enter_room():
 		Balance.equip(a,370. if i==0 else 240.)
 		if i>=4:
 			a.node.scale=Vector3.ONE*.86
-			a.wait+=.09*(i-4)
+			a.wait+=.09*((i-4)%15)
 		companions.append(a)
 	schools.assign_roles()
 	meter.begin(false)
@@ -1011,8 +1036,9 @@ func spawn_pack(r:Dictionary,enemy_models:PackedStringArray,arrivals:Array[Vecto
 			base_rating = ITHREN_HEALTH
 			a.answered_chords = 0
 			a.last_chord_gain = {"mana":0., "charge":0.}
+		if toll:base_rating*=GrandToll.HULL if is_boss else GrandToll.RETINUE
 		if summoned:
-			Balance.equip(a,133. if site in SeaRoutes.RAIDS else 104.)
+			Balance.equip(a,133.*GrandToll.RETINUE if toll else 133. if site in SeaRoutes.RAIDS else 104.)
 		elif endless.active:
 			endless.fit(self,a,i)
 		else:
@@ -1347,7 +1373,7 @@ func _world_action(event):
 			return
 		if key==KEY_R and hud.page=="result":
 			if endless.active:endless.start(self,endless.group_size)
-			else:join(site,high_tide)
+			else:join(site,high_tide,toll!=null)
 			return
 		if hud.page!="":return
 		if not town and hp>0. and not run_finished and key>=KEY_F1 and key<=KEY_F6 and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
@@ -1805,6 +1831,7 @@ func hit(enemy,n,personal:=true):
 		hide_score_marks(enemy)
 		if enemy.boss:
 			if enemy.has("summons"):enemy.summons.dismiss(self)
+			if toll:toll.advance(self,0.)
 			if is_instance_valid(tidal_organ):silence_organ()
 			if enemy.get("mourner", false) and is_instance_valid(mourner_pearl) and not mourner_pearl.spent:
 				mourner_pearl.set_state(&"idle")
@@ -1824,10 +1851,13 @@ func hurt(pos:Vector3,amount:float,contains:Callable):
 		if a.hp>0 and contains.call(a.node.position):
 			damage_companion(a, amount*.78)
 
+func encounter_force()->float:
+	return ENEMY_FORCE*(GrandToll.STRENGTH if toll else endless.damage_scale())
+
 func damage_player(amount: float) -> void:
 	if invulnerable > 0. or hp <= 0. or amount <= 0.:
 		return
-	amount=schools.mitigate(amount*Balance.DAMAGE*ENEMY_FORCE*endless.damage_scale())
+	amount=schools.mitigate(amount*Balance.DAMAGE*encounter_force())
 	amount=powers.absorb(self,-1,amount)
 	if amount<=0.:return
 	hp = maxf(0., hp - amount)
@@ -1854,7 +1884,7 @@ func damage_player(amount: float) -> void:
 func damage_companion(ally: Dictionary, amount: float) -> void:
 	if ally.hp <= 0. or amount <= 0.:
 		return
-	amount=schools.mitigate(amount*Balance.DAMAGE*ENEMY_FORCE*endless.damage_scale(),true)
+	amount=schools.mitigate(amount*Balance.DAMAGE*encounter_force(),true)
 	amount=powers.absorb(self,ally.slot,amount)
 	ally.hp = maxf(0., ally.hp - amount)
 	if ally.hp == 0.:
@@ -2406,6 +2436,7 @@ func fight(dt):
 			crew.fire(self,a,foe,style)
 	watchfire.advance(self,dt)
 	if voyage.active and voyage.leg==2:BossSummons.tick(self,dt)
+	if toll:toll.advance(self,dt)
 	for e in enemies:
 		if e.hp<=0:continue
 		e.frozen=maxf(0,e.frozen-dt);e.mark=maxf(0,e.mark-dt);e.cast-=dt;e.wait-=dt
@@ -2495,8 +2526,8 @@ func record_victory():
 	payout_granted=true
 	var grant: int=SeaRoutes.COMPANIONS.get(site,-1)
 	var bond: String="Bonded with "+MOUNTS[grant] if grant>=0 and not owns("stable",grant) else ""
-	var prior_best:int=passage_best_ms(site,high_tide)
-	var improved := passage.record_clear(direct_records if voyage.direct else profile.passage_records, site, high_tide, direct_routes[site] if voyage.direct else route(), run_clock)
+	var prior_best:int=grand_best(site,high_tide) if toll else passage_best_ms(site,high_tide)
+	var improved := passage.record_clear(grand_records if toll else direct_records if voyage.direct else profile.passage_records, site, high_tide, direct_routes[site] if voyage.direct else route(), run_clock)
 	if high_tide:
 		var record:Dictionary=profile.tide_records.get(str(site),{"clears":0,"best_ms":0})
 		var elapsed=maxi(1,roundi(run_clock*1000.))

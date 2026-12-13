@@ -57,7 +57,7 @@ func _process(_delta: float) -> void:
 	# page opens or an expedition begins, without repainting every frame.
 	if arena == null: return
 	var show_hint: bool = arena.state == "" and not arena.choosing and arena.game.town and arena.game.hud.page == "" and arena.game.hud.visible
-	if arena.state=="" and not arena.choosing and arena.game.companions.size()==19:queue_redraw()
+	if arena.state=="" and not arena.choosing and arena.game.companions.size()>=19:queue_redraw()
 	if show_hint != _town_hint:
 		_town_hint = show_hint
 		queue_redraw()
@@ -230,7 +230,7 @@ func _draw() -> void:
 		"paused": _pause()
 		"result": _result()
 		"":
-			if not _town_hint and arena.game.companions.size()==19 and arena.game.hud.page=="" and arena.game.hp>0.:
+			if not _town_hint and arena.game.companions.size()>=19 and arena.game.hud.page=="" and arena.game.hp>0.:
 				var camera:Camera3D=arena.game.world.camera
 				var tip:=_logical(camera.unproject_position(arena.game.player.position+Vector3.UP*2.82))
 				var hook:=PackedVector2Array([tip+Vector2(-9,-5),tip,tip+Vector2(9,-5)])

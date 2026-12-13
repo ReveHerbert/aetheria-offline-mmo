@@ -175,14 +175,15 @@ func choose(game,e:Dictionary,kind:String)->Vector3:
 func choir(game,e:Dictionary)->Array:
 	# The Eclipse puzzle uses the first quintet. Empty or distant sections
 	# fall through to the next active section on the deck.
-	var group:int=e.get("choir_group",0) if game.companions.size()==19 and not e.has("eclipse") else 0
+	var columns:=8 if game.companions.size()==39 else 4
+	var group:int=e.get("choir_group",0) if game.companions.size()>=19 and not e.has("eclipse") else 0
 	var centers:=[]
-	for attempt in 4:
+	for attempt in columns:
 		for id in range(WIZARD,game.companions.size()):
 			if floori((id+1)/5.)!=group or not _reachable(game,id,e.node.position):continue
 			centers.append(_point(game,id))
 			_warn(id,game.run_clock)
-		group=(group+1)%4
+		group=(group+1)%columns
 		if not centers.is_empty():break
 	e.choir_group=group
 	return centers if not centers.is_empty() else [e.node.position]

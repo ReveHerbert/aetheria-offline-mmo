@@ -55,7 +55,7 @@ const RESONANCE := {0:"Rooted", 1:"Chilled", 3:"Stellar", 5:"Kindled"}
 const RESONANCE_TIME := 3.5
 const BURST_RADIUS := 2.85
 const FORK_REACH:=7.3
-const MENDERS := [1,6,11,16]
+const MENDERS := [1,6,11,16,21,26,31,36]
 const RAID_NAMES := ["Maerin","Sevrin","Vanis","Irielle","Kelan","Nara","Cyllen","Solas","Aeron","Melian","Oren","Thale","Kest","Namir","Idrys","Mirren","Adair","Kora","Pharos"]
 var game
 var ward:=0.

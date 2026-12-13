@@ -1,10 +1,29 @@
-STILLWATER 7.0.28    /    LEVIATHAN RISING
+STILLWATER 7.0.29    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.28.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.29.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
+
+LE GLAS DES PROFONDEURS   /   7.0.29
+
+Appuie sur J en ville, ouvre Raids et choisis Grand 40 (B), puis
+Enter Grand Raid. Tu affrontes le boss et ses gardes avec 39 alliés
+locaux, répartis avec toi en huit groupes de cinq. En High Tide, les
+vagues continuent pendant le Glas. R relance et N enchaîne après une
+victoire. Direct et Voyage restent disponibles à vingt.
+
+Observe les clochettes dorées aux pieds des deux groupes menacés.
+Tu as quatre secondes pour briser le Glas. Frappe le boss ou soigne
+les blessés pour vider la jauge Toll en haut à droite. Les soins
+effectifs entre deux appels te donnent une avance. Chaque échec
+renforce le prochain coup. Un succès réduit le choc et annule les échos.
+En soigneur, clique sur le chiffre romain orange pour sélectionner
+le blessé le plus atteint de ce groupe. Maintiens 1 pour le soigner.
+
+Les records à quarante sont séparés. Les victoires et les récompenses
+de saison restent communes aux trois formats de raid.
 
 LES VEILLEURS   /   7.0.28
 

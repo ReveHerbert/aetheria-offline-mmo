@@ -165,8 +165,13 @@ func _outer_ranks(game, goals: PackedVector3Array, reserved: PackedVector3Array,
 		body:=Vector3.ZERO, clearance:=0.) -> void:
 	var count: int = game.companions.size()-goals.size()
 	for i in count:
-		var direction := forward.rotated(Vector3.UP,TAU*(i+.5)/count)
-		var goal := _open_rank(game,anchor+direction*RAID_RADIUS,reserved,body,clearance)
+		# Split the larger force into concentric ranks with stable angles.
+		var outer:=count==35 and i>=13
+		var rank:=i-13 if outer else i
+		var width:=22 if outer else 13 if count==35 else count
+		var radius:=6.34 if outer else RAID_RADIUS
+		var direction := forward.rotated(Vector3.UP,TAU*(rank+.5)/width)
+		var goal := _open_rank(game,anchor+direction*radius,reserved,body,clearance)
 		goals.append(goal)
 		reserved.append(goal)
 

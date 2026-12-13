@@ -1,10 +1,26 @@
-STILLWATER 7.0.28    /    LEVIATHAN RISING
+STILLWATER 7.0.29    /    LEVIATHAN RISING
 
-Close other versions before you start Stillwater-7.0.28.exe. Keep all the
+Close other versions before you start Stillwater-7.0.29.exe. Keep all the
 files in this folder together. This edition continues your Moonwake save.
 Running an older version on that profile can overwrite newer settings.
 
 LEVIATHAN RISING
+
+THE DROWNED TOLL   /   7.0.29
+
+Press J in town, open Raids, choose Grand 40 (B), then Enter Grand Raid.
+Face any raid boss and its guards with 39 local allies in eight groups.
+High Tide adds crossing waves. R retries and N continues after a win.
+Direct and Voyage still field twenty wizards.
+
+Amber bellflowers mark the two threatened groups. You have four seconds
+to break the Toll. Strike the boss or heal wounds to empty the gauge in
+the upper right. Effective healing between calls gives a head start.
+Each missed Toll strengthens the next hit. Breaking it softens the blow
+and clears all echoes. As a healer, click the amber group numeral to
+target its most injured survivor, then hold 1 to heal.
+
+Grand Raid times are separate. Clear counts and season rewards are shared.
 
 THE WATCH   /   7.0.28
 

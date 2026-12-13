@@ -27,6 +27,8 @@ var _dungeons := Button.new()
 var _raids := Button.new()
 var _direct := Button.new()
 var _voyage := Button.new()
+var _forty := Button.new()
+var _grand := false
 var _damage := Button.new()
 var _healer := Button.new()
 var _path_heading: Label
@@ -312,7 +314,11 @@ func _setup_route(parent:Control) -> void:
 	options.custom_minimum_size.x = 221
 	_role_button(options,_direct,"DirectMode","Direct    "+_game.key_label(KEY_D),Color("#f0ca88"),_choose_route.bind(true))
 	_role_button(options,_voyage,"VoyageMode","Voyage    "+_game.key_label(KEY_V),Color("#9de1d6"),_choose_route.bind(false))
-	for control in [_direct,_voyage]:
+	_role_button(options,_forty,"GrandRaid","Grand 40    "+_game.key_label(KEY_B),Color("#e7ad72"),_choose_grand)
+	_grand=_game.toll!=null
+	_forty.tooltip_text="Grand Raid   ·   40 wizards against the boss and guards. Two groups face the Drowned Toll. Each missed Toll strengthens the next one. Damage the boss or heal wounds to reset its power."
+	_forty.accessibility_description=_forty.tooltip_text
+	for control in [_direct,_voyage,_forty]:
 		control.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_direct.tooltip_text = "Direct   ·   Start at the boss and guards in every dungeon and raid."
 	_voyage.tooltip_text = "Voyage   ·   Clear two patrols and cross two bridges before the boss."
@@ -323,24 +329,35 @@ func _setup_route(parent:Control) -> void:
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
+func _choose_grand() -> void:
+	if not is_visible_in_tree() or _hud.page!="finder" or selected_id not in SeaRoutes.RAIDS:return
+	_grand=true
+	_sync_route()
+	_update_mode()
+
 func _choose_route(direct:bool) -> void:
 	if not is_visible_in_tree() or _hud.page!="finder":return
+	_grand=false
 	if direct!=_game.direct_mode:_game.set_direct_mode(direct)
 	_sync_route()
 	_update_mode()
 
 func _sync_route() -> void:
-	var direct:bool=_game.direct_mode
-	_direct.set_pressed_no_signal(direct)
+	_forty.visible=selected_id in SeaRoutes.RAIDS
+	if not _forty.visible:_grand=false
+	var direct:bool=_game.direct_mode or _grand
+	_forty.set_pressed_no_signal(_grand)
+	_direct.set_pressed_no_signal(direct and not _grand)
 	_voyage.set_pressed_no_signal(not direct)
 	_hint.text = "Face the boss and guards." if direct else "Clear two patrols and cross two bridges to reach the boss."
+	if _grand:_hint.text="Hit the boss or heal to break the Toll."
 	for row in _list.item_count:
 		var route:Dictionary=_game.routes[int(SeaRoutes.tab(_category)[row])]
 		var final_room:Dictionary=route.rooms.back()
 		var itinerary:String=final_room.name
 		if not direct:
 			itinerary="%s   ›   %s   ›   %s" % [route.rooms[0].title,route.rooms[1].title,final_room.name]
-		_list.set_item_tooltip(row,"%s   ·   %s\n%s" % [route.name,"Direct" if direct else "Voyage",itinerary])
+		_list.set_item_tooltip(row,"%s   ·   %s\n%s" % [route.name,"Grand 40" if _grand else "Direct" if direct else "Voyage",itinerary])
 		if int(SeaRoutes.tab(_category)[row])==selected_id:_hint.tooltip_text=itinerary+"\n"+route.lore
 
 func _setup_roles() -> void:
@@ -385,7 +402,7 @@ func _sync_role() -> void:
 	if _roster: _update_roster()
 
 func _update_roster() -> void:
-	_roster.text = "20 Wizards   ·   4 healers" if selected_id in SeaRoutes.RAIDS else "5 Wizards   ·   1 healer"
+	_roster.text = "40 Wizards   ·   8 healers" if _grand else "20 Wizards   ·   4 healers" if selected_id in SeaRoutes.RAIDS else "5 Wizards   ·   1 healer"
 	if _game.profile.school == _game.schools.HEALER:
 		_roster.text += " (including you)" if selected_id in SeaRoutes.RAIDS else " (you)"
 
@@ -615,6 +632,7 @@ func _show_destination(id: int) -> void:
 		_encounters.remove_child(old)
 		old.queue_free()
 	var stops: Array[Control] = [_dungeons,_raids,_list,_direct,_voyage]
+	if _forty.visible:stops.append(_forty)
 	var boss := _horizontal(_encounters,12)
 	var boss_label := _text(boss,"Boss",16,false,PEWTER)
 	boss_label.custom_minimum_size.x = 54
@@ -648,7 +666,7 @@ func _update_mode() -> void:
 	var raid := id in SeaRoutes.RAIDS
 	_update_roster()
 	var clears := int(_game.profile.clears.get(str(id),0))
-	var category := "RAID" if raid else "DUNGEON"
+	var category := "GRAND RAID" if _grand else "RAID" if raid else "DUNGEON"
 	if selected_high_tide: category += "   ·   HIGH TIDE"
 	_kind.text = "%s   ·   +%d seasonal XP" % [category,_game.season.expedition_xp(id,selected_high_tide)]
 	_tide_hint.text = "Move into the gap as each wave passes." if selected_high_tide else "Add crossing waves to the fight."
@@ -656,15 +674,15 @@ func _update_mode() -> void:
 	if selected_high_tide:
 		var record: Dictionary = _game.tide_record(id)
 		var victories := int(record.get("clears",0))
-		var tide_best: int = _game.passage_best_ms(id,true)
+		var tide_best: int = _game.grand_best(id,true) if _grand else _game.passage_best_ms(id,true)
 		_record.text = "Best  %s   ·   %s" % [format_clear_time(tide_best),_clear_record(victories)] if tide_best>0 else _clear_record(victories)
 		var recovered: bool = _game.owns("equipment",3)
 		_rewards.text = "Recovered focus   Tideglass Prism" if recovered else "First High Tide victory   ·   Tideglass Prism"
 		_rewards.text += "\nEquip the prism to recharge Mist Step when Frostbind hits."
 		_rewards.visible = true
-		_enter.text = "Enter High Tide"
+		_enter.text = "High Tide  ·  40" if _grand else "Enter High Tide"
 		return
-	var best: int = _game.passage_best_ms(id,false)
+	var best: int = _game.grand_best(id,false) if _grand else _game.passage_best_ms(id,false)
 	_record.text = "Best  %s   ·   %s" % [format_clear_time(best),_clear_record(clears)] if best>0 else _clear_record(clears)
 	var spoils := PackedStringArray()
 	if id in [0,17]:
@@ -678,10 +696,10 @@ func _update_mode() -> void:
 		spoils.append(("First raid mount" if id in SeaRoutes.RAIDS else "First dungeon mount")+"   "+_game.MOUNTS[mount])
 	_rewards.text = "    ·    ".join(spoils)
 	_rewards.visible = not spoils.is_empty()
-	_enter.text = "Enter raid" if id in SeaRoutes.RAIDS else "Enter dungeon"
+	_enter.text = "Enter Grand Raid" if _grand else "Enter raid" if id in SeaRoutes.RAIDS else "Enter dungeon"
 
 func _enter_expedition() -> void:
-	if _hud.page=="finder": _game.join(selected_id,selected_high_tide)
+	if _hud.page=="finder": _game.join(selected_id,selected_high_tide,_grand)
 
 func _close_journal() -> void:
 	_hud.close_journal()
@@ -721,7 +739,7 @@ func _pad_step(current: Control, key: int) -> void:
 	var step := 1 if key in [JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_DPAD_RIGHT] else -1
 	if current == _list:
 		if horizontal:
-			if step > 0: (_direct if _game.direct_mode else _voyage).grab_focus()
+			if step > 0: (_forty if _grand else _direct if _game.direct_mode else _voyage).grab_focus()
 			else: (_dungeons if _category == 0 else _raids).grab_focus()
 			return
 		var ids := SeaRoutes.tab(_category)
@@ -734,7 +752,7 @@ func _pad_step(current: Control, key: int) -> void:
 	# Top links and Endless Tide only exist when opened from town.
 	var rows: Array = [_arena_buttons + [_close], [_damage,_healer] + _paths]
 	if not _endless_buttons.is_empty(): rows.append(_endless_buttons)
-	rows.append_array([[_dungeons,_raids],[_list],[_direct,_voyage],[_boss_detail],[_tide_toggle],[_enter]])
+	rows.append_array([[_dungeons,_raids],[_list],[_direct,_voyage,_forty] if _forty.visible else [_direct,_voyage],[_boss_detail],[_tide_toggle],[_enter]])
 	for i in rows.size():
 		var column: int = rows[i].find(current)
 		if column < 0: continue
@@ -747,7 +765,7 @@ func _pad_step(current: Control, key: int) -> void:
 		else:
 			var group: Array = rows[posmod(i+step,rows.size())]
 			target = group[mini(column,group.size()-1)]
-			if _direct in group: target = _direct if _game.direct_mode else _voyage
+			if _direct in group: target = _forty if _grand else _direct if _game.direct_mode else _voyage
 		target.grab_focus()
 		if target == _list: _list.ensure_current_is_visible()
 		return
@@ -765,7 +783,11 @@ func _input(event: InputEvent) -> void:
 		_close_journal()
 	elif event is InputEventKey and event.pressed and not event.echo and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
-		if key in [KEY_D,KEY_V]:
+		if key==KEY_B and _forty.visible:
+			get_viewport().set_input_as_handled()
+			_choose_grand()
+			_list.grab_focus()
+		elif key in [KEY_D,KEY_V]:
 			get_viewport().set_input_as_handled()
 			_choose_route(key==KEY_D)
 			_list.grab_focus()

@@ -42,6 +42,12 @@ func _process(_delta: float) -> void:
 	if realm == null or thread == null:
 		return
 	var active: bool = not realm.town and realm.hp > 0.0 and not realm.run_finished
+	# Allocate the second wing only if this client enters a Grand Raid.
+	if active and realm.companions.size()>seals.size():
+		for slot in range(seals.size(),realm.companions.size()):
+			var extra:=ornament(seals[0].mesh,seals[0].material_override)
+			extra.set_instance_shader_parameter("phase_offset",slot*1.37)
+			seals.append(extra)
 	var ally: Dictionary = realm.revive_ally if active else {}
 	var progress: float = clampf(realm.revive_elapsed / realm.REVIVE_TIME, 0.0, 1.0)
 	for slot in seals.size():

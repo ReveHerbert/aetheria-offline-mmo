@@ -19,7 +19,8 @@ const AID = Color("#addbd3")
 const HEALTH = Color("#78aea2")
 const FIRST_ROW = 61.
 const ROW_STEP = 48.
-const RAID_SIZE := 20
+const RAID_SIZE := 40
+const BANK_HEIGHT := 234.
 const GROUP_SIZE := 5
 const RAID_ORIGIN := Vector2(1,59)
 const RAID_STEP := Vector2(64,42)
@@ -43,7 +44,8 @@ var rally_button := RallyOrder.new()
 var focus_button := FocusCommand.new()
 var mend_tip := DetailCard.new()
 const URGENT:=Color("#ffcd82")
-const GROUPS:=["I","II","III","IV"]
+const GROUPS=preload("res://code/grand_toll.gd").COLUMNS
+var columns:=4
 var _group_buttons:Array[BaseButton]=[]
 var _mend_buttons: Array[MendPortrait] = []
 var _editing := false
@@ -79,10 +81,10 @@ func setup(realm, heading_font: Font, body_font: Font):
 		_mend_buttons.append(hit)
 		add_child(hit)
 		hit.hide()
-	for group in 4:
+	for group in GROUPS.size():
 		var header:=BaseButton.new()
 		header.name="Group"+GROUPS[group]
-		header.position=Vector2(1.+group*RAID_STEP.x,38.)
+		header.position=Vector2(1.+(group%4)*RAID_STEP.x,38.+(BANK_HEIGHT if group>=4 else 0.))
 		header.size=Vector2(RAID_CELL.x,20.)
 		header.focus_mode=Control.FOCUS_ACCESSIBILITY
 		header.pressed.connect(pick_group.bind(group))
@@ -137,7 +139,9 @@ func arrange_roster(raid: bool) -> void:
 		var hit := _mend_buttons[index]
 		if raid:
 			# One column per five-person group. Slot -1 (the player) leads group I.
-			hit.position = RAID_ORIGIN + RAID_STEP * Vector2(floorf(index / float(GROUP_SIZE)),index % GROUP_SIZE)
+			var column:=floori(index / float(GROUP_SIZE))
+			hit.position = RAID_ORIGIN + RAID_STEP * Vector2(column%4,index % GROUP_SIZE)
+			if column>=4:hit.position.y+=BANK_HEIGHT
 			hit.size = RAID_CELL
 		else:
 			hit.position = Vector2.ZERO if index == 0 else Vector2(1,FIRST_ROW + (index-1)*ROW_STEP)
@@ -297,12 +301,14 @@ func refresh():
 			current.append(distance_in_tenths(offset))
 			current.append(roundi(rad_to_deg(bearing.angle())) if bearing!=Vector2.ZERO else 360)
 	var party_count: int = _sample_party.size() if game.town else game.companions.size()
+	columns=8 if party_count==39 else 4
+	current.append(game.toll.turn%4 if columns==8 and game.toll and game.toll.left>0. else -1)
 	if _raid != (party_count >= GROUP_SIZE):
 		arrange_roster(party_count >= GROUP_SIZE)
 	rally_button.visible = party_count > 0
 	focus_button.visible = party_count > 0 and (_editing or (game.hud.page == "" and not game.run_finished and game.hp > 0))
 	if rally_button.visible:
-		rally_button.position = Vector2(2., RAID_ORIGIN.y + RAID_STEP.y * GROUP_SIZE + 4. if _raid else FIRST_ROW + ROW_STEP * party_count)
+		rally_button.position = Vector2(2., RAID_ORIGIN.y + RAID_STEP.y * GROUP_SIZE + 4. + (BANK_HEIGHT if columns==8 else 0.) if _raid else FIRST_ROW + ROW_STEP * party_count)
 		var mode: String = "" if game.town else game.rally.mode
 		var arrived: int = game.rally.arrived_count(game) if mode == "held" else 0
 		rally_button.update_order(mode, arrived, party_count if game.town else living, _key(KEY_G))
@@ -392,7 +398,7 @@ func draw_wizard() -> void:
 # Group I starts with the player in slot -1. Never sort or move a
 # portrait while a healer is aiming. A steady selection wins exact ties.
 func group_patient(group:int)->int:
-	if group<0 or group>=4:return -2
+	if group<0 or group>=columns:return -2
 	var lowest:=1.
 	var result:=-2
 	for row in GROUP_SIZE:
@@ -419,15 +425,15 @@ func cycle_group(forward:bool)->void:
 	if not _can_triage():return
 	var step:=1 if forward else -1
 	var current:int=floori((game.heal_slot+1)/float(GROUP_SIZE)) if game.heal_slot>=-1 else (-1 if forward else 0)
-	for i in range(1,5):
-		if pick_group(posmod(current+step*i,4)):return
+	for i in range(1,columns+1):
+		if pick_group(posmod(current+step*i,columns)):return
 
 func _update_groups()->void:
 	var live:=_can_triage()
-	for group in 4:
+	for group in _group_buttons.size():
 		var hit:=_group_buttons[group]
-		hit.visible=live
-		if not live:continue
+		hit.visible=live and group<columns
+		if not hit.visible:continue
 		var slot:=group_patient(group)
 		hit.disabled=slot< -1
 		hit.mouse_default_cursor_shape=Control.CURSOR_ARROW if hit.disabled else Control.CURSOR_POINTING_HAND
@@ -444,17 +450,20 @@ func draw_raid_header(party: Array) -> void:
 	inscription(body,Vector2(1,14),78.,"Raid  %d/%d" % [alive,party.size()+1],14,IVORY)
 	inscription(body,Vector2(83,14),63.,"%d healer%s" % [healers,"" if healers==1 else "s"],14,AID)
 	inscription(body,Vector2(148,14),105.,school_title+"  [%s]" % _key(KEY_T),14,school_color,HORIZONTAL_ALIGNMENT_RIGHT)
-	for group in 4:
-		var x:=1.+RAID_STEP.x*group
+	for group in columns:
+		if group==4:draw_set_transform(Vector2(0,20+BANK_HEIGHT))
+		var x:=1.+RAID_STEP.x*(group%4)
 		var hit:=_group_buttons[group]
 		var patient:=group_patient(group)
 		var hp:=health_percentage(game.mending.health_fraction(game,patient))
 		var pinned:bool=game.profile.school==6 and game.heal_slot>=-1 and floori((game.heal_slot+1)/float(GROUP_SIZE))==group and game.mending.health_fraction(game,game.heal_slot)>0.
 		var help:bool=hit.visible and not hit.disabled and (hit.is_hovered() or hit.has_focus())
 		var ink:=URGENT if hp>0 and hp<=25 else FALLEN if hp>0 and hp<=50 else SILVER
-		var color:=AID if pinned or help else ink
-		draw_rect(Rect2(x,19,61,18),Color("#235051") if help else Color("#102e32") if pinned else Color("#412d20") if hp>0 and hp<=25 else Color("#101d22ef"))
+		var marked:bool=columns==8 and game.toll and game.toll.marked(group)
+		var color:=Color("#fff0bd") if marked else AID if pinned or help else ink
+		draw_rect(Rect2(x,19,61,18),Color("#753818") if marked else Color("#235051") if help else Color("#102e32") if pinned else Color("#412d20") if hp>0 and hp<=25 else Color("#101d22ef"))
 		draw_line(Vector2(x,37),Vector2(x+61,37),color if pinned or help else color.darkened(.5),1.)
+		if marked:draw_line(Vector2(x,19),Vector2(x+61,19),URGENT,1.5)
 		if patient< -1:
 			inscription(heading,Vector2(x,33),61.,GROUPS[group],13,color,HORIZONTAL_ALIGNMENT_CENTER)
 		else:

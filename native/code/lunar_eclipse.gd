@@ -40,9 +40,9 @@ func gather(game, h: Dictionary) -> void:
 	for ally in game.companions:
 		if ally.hp <= 0. or ally.role != "Mender": continue
 		if not game.inside_breath(ally.node.position,h.pos,h.aim,h.r): safe += 1
-	lights = maxi(lights, mini(4, safe))
+	lights = maxi(lights, mini(4, safe/2 if game.companions.size()==39 else safe))
 	if lights > 0:
-		game.hud.toast("Moonlight held   ·   %d of 4 healers" % lights, 1.6)
+		game.hud.toast(("Moonlight held   ·   %d of 4 pairs" if game.companions.size()==39 else "Moonlight held   ·   %d of 4 healers") % lights, 1.6)
 
 func release(game, h: Dictionary) -> void:
 	# All five warnings share one strike. Judge the entire footprint even

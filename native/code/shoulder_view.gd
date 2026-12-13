@@ -314,6 +314,12 @@ func follow(w,position:Vector3,dt:float,town:bool,offset:Vector3)->void:
 		angle+=_rear_ease*dip*dip/(dip+.135)
 	else:
 		_rear_ease=.0
+	if not town and g.toll:
+		# See over the second wing without changing the saved orbit.
+		# Taper off in both directions as the player drags away.
+		var echelon:=1.-smoothstep(.0,.54,absf(pitch-.23))
+		angle+=.285*echelon
+		desired+=2.25*echelon*smoothstep(MIN_ZOOM,4.7,zoom)
 	if ridden and desired>23.:angle=maxf(.19,.34+angle*.78)
 	var axis:=-forward*cos(angle)+Vector3.UP*sin(angle)
 	var fov:=59. if ridden else 56. if town else 60.

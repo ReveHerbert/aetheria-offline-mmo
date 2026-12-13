@@ -128,7 +128,7 @@ func _motion(g,event:InputEventJoypadMotion)->bool:
 		var travel:=clampf((value-TRIGGER_REST)/(1.-TRIGGER_REST),0.,1.)
 		var pressure:=travel*(.5+.5*travel) if travel>AXIS_EPSILON else 0.
 		if event.axis==JOY_AXIS_TRIGGER_LEFT:
-			var ready:bool=fighting(g) and g.arena.state=="" and g.profile.school==6 and g.companions.size()==19
+			var ready:bool=fighting(g) and g.arena.state=="" and g.profile.school==6 and g.companions.size()>=19
 			if not ready or travel<.25:_triage=false
 			elif travel>GROUP_PRESS and _triggers.x<=GROUP_THRESHOLD:_triage=true
 			_triggers.x=pressure
@@ -253,7 +253,7 @@ func _battle_button(g,button:int)->void:
 			g.cycle_target(1 if button==JOY_BUTTON_DPAD_RIGHT else -1)
 		JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN:
 			if g.profile.school==g.schools.HEALER:
-				if _triage and g.companions.size()==19:
+				if _triage and g.companions.size()>=19:
 					g.hud.fight_hud.party_frames.cycle_group(button==JOY_BUTTON_DPAD_DOWN)
 					return
 				var next:=ally_index(g.companions,g.companions.size(),g.heal_slot,button==JOY_BUTTON_DPAD_DOWN,true)

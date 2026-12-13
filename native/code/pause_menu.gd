@@ -165,7 +165,7 @@ func location_banner() -> void:
 			var expedition := "Dungeon" if game.site in SeaRoutes.DUNGEONS else "Raid"
 			var destination:String=route.rooms.back().name
 			if game.voyage.active and game.voyage.direct:
-				destination="Direct  ·  "+destination
+				destination=("40  ·  " if game.toll else "Direct  ·  ")+destination
 			elif game.voyage.active:
 				var next:int=game.voyage.leg+int(game.voyage.crossing)
 				var room:Dictionary=route.rooms[next]
@@ -198,7 +198,7 @@ func location_banner() -> void:
 	words.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	words.offset_left = 101.
 	words.offset_right = -20.
-	words.add_child(hud.label("Game Paused     /     Stillwater   7.0.28",16,false,SILVER))
+	words.add_child(hud.label("Game Paused     /     Stillwater   7.0.29",16,false,SILVER))
 	words.add_child(hud.label(title,32,true,IVORY))
 	words.add_child(hud.label(detail,17,false,PEWTER))
 	if not game.town and game.endless.active:
@@ -506,7 +506,7 @@ func _confirm_note():
 		_footer.text="%s   Confirm %s      ·      %s   Cancel"%[labels[0],"quit" if _confirm.name=="QuitToDesktop" else "departure",labels[1]]
 	else:
 		_footer.text="D-pad   Navigate      ·      %s   Choose      ·      %s   Resume"%[labels[0],labels[1]]
-		if not game.town and game.arena.state=="" and game.profile.school==6 and game.companions.size()==19:
+		if not game.town and game.arena.state=="" and game.profile.school==6 and game.companions.size()>=19:
 			_footer.text="%s + D-pad Up / Down    Weakest ally per group      ·      %s   Resume"%[game.harbor_pad.flight_keys()[1],labels[1]]
 	_footer.add_theme_color_override("font_color",SILVER if _confirm else Enamel.FOAM)
 

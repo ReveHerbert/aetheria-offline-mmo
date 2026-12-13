@@ -152,12 +152,13 @@ func _build_plate(game, victory: bool) -> void:
 		_text(inscription,"The party fell on wave %d" % tide.wave,20,SILVER,false,"ResultOutcome")
 		_text(inscription,tide.title(),17,BRASS,false,"EndlessLastWave")
 		return
-	var kind := "RAID" if game.site in SeaRoutes.RAIDS else "DUNGEON"
+	var kind := "GRAND RAID" if game.toll else "RAID" if game.site in SeaRoutes.RAIDS else "DUNGEON"
 	_text(inscription,kind+"    /    "+("HIGH TIDE" if game.high_tide else "STANDARD"),16,BRASS)
 	var title := _text(inscription,game.route().name,34,IVORY,true,"ResultDestination")
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var outcome := "Expedition complete" if victory else "The party has fallen"
 	if game.high_tide and victory: outcome = "High Tide cleared"
+	if game.toll:outcome+="    ·    %d/%d Tolls broken"%[game.toll.broken,game.toll.turn]
 	_text(inscription,outcome,20,SILVER,false,"ResultOutcome")
 	if game.payout_granted:
 		var info:String="+%d seasonal XP    ·    %d total"%[game.season.last_gain,game.season.xp]
@@ -251,7 +252,7 @@ func _build_actions(game, victory: bool) -> void:
 	var journal := _action(actions,"ResultJournal","Instances    J",_hud.open_result_journal)
 	journal.tooltip_text = "Choose a dungeon or raid. Press Esc to return to this result."
 	var caption := "Play again" if victory else "Retry"
-	var retry := _action(actions,"RetryExpedition",caption+"    R",game.join.bind(game.site,game.high_tide))
+	var retry := _action(actions,"RetryExpedition",caption+"    R",game.join.bind(game.site,game.high_tide,game.toll!=null))
 	retry.add_theme_stylebox_override("normal",_hud.style(Color("#25343c"),Color("#9a907a")))
 	var stops := [leave,journal,retry]
 	var next_id: int = game.next_expedition()

@@ -89,7 +89,7 @@ func _hit(g,a:Dictionary,foe:Dictionary,power:float)->void:
 func fire(g,a:Dictionary,foe:Dictionary,style:int)->void:
 	a.volley=a.get("volley",0)+1
 	var strong:bool=a.volley%3==0
-	var power:float=[17.,12.,24.,28.][style]*(.165 if g.companions.size()==19 else 1.)
+	var power:float=[17.,12.,24.,28.][style]*(.165 if g.companions.size()>=19 else 1.)
 	# Apply the specialist bonus once. The existing per-party
 	# coefficient still controls total raid pressure.
 	if a.aspect>0:
