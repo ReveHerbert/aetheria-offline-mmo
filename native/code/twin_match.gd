@@ -13,22 +13,16 @@ const GIFTS:=["Cast with your current school. Bolts chain between enemies.","Swi
 const HEROES:=["You","Lirien","Bastien","Corven","Theon","Veyra"]
 const CHANT:=["Briar","Ice Needle","Spark","Starbolt","Ripple","Cinder","Sunseed"]
 const SURGE:=["Wildwood","White Night","Tempest","Falling Star","High Water","Skyfire","Daybreak"]
-const SKILL_TEXT:=[
-	"Fire at your target. Hold to repeat. Each school adds a distinct effect.",
-	"Root the target and nearby foes for 1.45 seconds. Buildings resist roots.",
-	"Shatter a group for heavy damage. Rooted enemies take double damage.",
-	"Shield your crew and restore health within 6 meters.",
-	"Unleash your school’s strongest spell on an enemy formation.",
-	"Dash in your movement direction or toward the pointer."
-]
-const PASSIVE:=[
-	"Thorns steal health from living targets.",
-	"Ice slows the target for a second.",
-	"Lightning jumps to another target.",
+const ATTACK_DELAY:=[CDS[0],.61,.34,.7]
+const SPELL_POWER:=[0.,57.,122.,0.,296.,79.]
+const SHOT_GIFT:=[
+	"Living targets restore health to you.",
+	"Slow the target for 1 second.",
+	"The second target takes 86% damage.",
 	"Every third hit deals double damage.",
-	"Restore health to the weakest nearby ally.",
-	"Flames scorch nearby enemies.",
-	"Bolts also mend the most wounded ally."
+	"Mend the most wounded ally within 7 m.",
+	"Scorch nearby enemies for 42% damage.",
+	"Heal the most wounded ally within 7 m."
 ]
 class Unit:
 	var id:int
@@ -99,10 +93,9 @@ var _heal:=1.
 var _stride:=1.
 var _hint_time:=-1.
 
-func start(chosen_school:int,chosen_look:int,choice:int,mods:Dictionary={},demo:=false)->void:
-	# A fresh match object is required. Old result messages cannot be re-applied.
+# The gallery and the live board read the same kit, without spawning a preview army.
+func prepare(chosen_school:int,chosen_look:int,choice:int,mods:Dictionary)->void:
 	if not units.is_empty():return
-	_bots=demo
 	school=clampi(chosen_school,0,6)
 	look=clampi(chosen_look,0,5)
 	fighter=clampi(choice,0,3)
@@ -113,6 +106,11 @@ func start(chosen_school:int,chosen_look:int,choice:int,mods:Dictionary={},demo:
 	_guard=clampf(float(mods.get("guard",1.)),1.,2.)
 	_heal=clampf(float(mods.get("heal",1.)),1.,2.)
 	_stride=clampf(float(mods.get("stride",1.)),1.,1.4)
+
+func start(chosen_school:int,chosen_look:int,choice:int,mods:Dictionary={},demo:=false)->void:
+	if not units.is_empty():return
+	_bots=demo
+	prepare(chosen_school,chosen_look,choice,mods)
 	for team in 2:
 		var s:=1.-2.*team
 		cores.append(_spawn(team,"core",0,START[team],1950.,80.,0.,7.5,1.12))
@@ -133,7 +131,7 @@ func start(chosen_school:int,chosen_look:int,choice:int,mods:Dictionary={},demo:
 			m.speed=5.*_stride
 			m.reach=7.15
 			m.damage=45.*_equipped
-			m.delay=CDS[0]
+			m.delay=ATTACK_DELAY[fighter]
 			if fighter:
 				m.title=FIGHTERS[fighter]
 				if fighter==3:
@@ -144,7 +142,6 @@ func start(chosen_school:int,chosen_look:int,choice:int,mods:Dictionary={},demo:
 				m.reach=[0.,2.55,2.1,7.3][fighter]
 				m.damage=[0.,82.,49.,56.][fighter]*_equipped
 				m.speed=[0.,5.35,6.1,4.92][fighter]*_stride
-				m.delay=[0.,.61,.34,.7][fighter]
 	_wave()
 
 func _spawn(team:int,kind:String,lane:int,p:Vector2,hp:float,damage:float,speed:float,reach:float,delay:float)->Unit:
@@ -373,7 +370,7 @@ func cast(i:int)->bool:
 		if fighter==2:
 			for u in units:
 				if u.hp<=0. or u.team==player.team or u.structure:continue
-				if u.p.distance_to(Geometry2D.get_closest_point_to_segment(u.p,player.p,to))<=1.55:_hit(player,u,79.*_equipped)
+				if u.p.distance_to(Geometry2D.get_closest_point_to_segment(u.p,player.p,to))<=1.55:_hit(player,u,SPELL_POWER[5]*_equipped)
 		player.p=to
 		player.face=heading.normalized()
 		destination=Vector2.INF
@@ -393,7 +390,7 @@ func cast(i:int)->bool:
 			0:_attack(player,enemy)
 			1,2,4:
 				var r:=2.68 if i==1 else 3.45 if i==2 else 4.15
-				var damage:=57. if i==1 else 122. if i==2 else 296.
+				var damage:=strike_power(i)
 				var root_for:=1.45 if i==1 else 1.15 if i==4 and school in [0,1] else 0.
 				if i==4 and fighter==1:
 					r=4.6
@@ -401,7 +398,6 @@ func cast(i:int)->bool:
 					player.shield_for=4.
 				if i==4 and fighter==3:root_for=2.2
 				if i==4 and school==4:_ward(7.,116.,49.)
-				if i==4 and school==5:damage+=64.
 				_splash(player,enemy.p,r,damage*_equipped,-1,root_for,i==2)
 				player.face=player.p.direction_to(enemy.p)
 				events.append(["spell",player.p,enemy.p,0,i,r,school])
@@ -416,15 +412,58 @@ func spell(i:int)->String:
 	if fighter==3:return ["Rime breath","Ice prison","Splinter","Frost mantle","Polar night"][i]
 	return [CHANT[school],"Undertow","Shatter","Tide ward",SURGE[school]][i]
 
+func strike_power(i:int)->float:
+	return SPELL_POWER[i]+(64. if i==4 and school==5 else 0.)
+
+func interval(i:int)->float:
+	return ATTACK_DELAY[fighter] if i==0 else CDS[i]
+
+func third_hit()->bool:
+	return fighter in [1,2] or (fighter==0 and school==3)
+
+# Two short lines so the same text fits in the gallery and over the combat bar.
 func description(i:int)->String:
-	if i==0:return GIFTS[fighter] if fighter else SKILL_TEXT[0]+" "+PASSIVE[school]
-	if i==4:
-		if school==6:return "Restore health and shield all allies within 10 meters."
-		if fighter==3:return "Deal heavy frost damage and freeze enemies for 2.2 seconds."
-		if fighter==1:return "Cut through a group and raise your own guard."
-		if fighter==2:return "Burst through a group and heal your nearby crew."
-	if i==5 and fighter==2:return "Dash through opponents and strike everyone along the path."
-	return SKILL_TEXT[i]
+	var power:=roundi(strike_power(i)*_equipped)
+	match i:
+		0:
+			match fighter:
+				1:return "Cleave foes beside your target for 55% damage."
+				2:return "Every third hit deals 65% extra damage."
+				3:return "Breathe frost through enemies in a line."
+			return "Your bolt leaps to a second foe."
+		1:return "Deal %d damage and root foes for 1.45 s."%power
+		2:return "Strike the group for %d damage."%power
+		3:return "Restore health and shield allies within 6 m."
+		4:
+			if school==6:return "Heal and shield your crew within 10 m."
+			return "Strike an enemy formation for %d damage."%power
+		5:return "Dash 3.4 m along your movement or aim."
+	return ""
+
+func detail(i:int)->String:
+	match i:
+		0:
+			match fighter:
+				1:return "Every third cut restores %d health."%roundi(52.*_heal)
+				2:return "It also cuts 0.65 s from Slipstream’s cooldown."
+				3:return "Slow foes for 1.35 s and hit those behind for 47%."
+			return SHOT_GIFT[school]
+		1:return "Follow with %s before the roots fade."%spell(2)
+		2:return "Rooted foes take double damage."
+		3:
+			var heal:= (136. if fighter==1 else 68.)+(48. if school==6 else 0.)
+			return "%d healing and %d shield for 4 s."%[roundi(heal*_heal),roundi((118. if fighter==1 else 84.)*_heal)]
+		4:
+			if fighter==3:return "Freeze the group for 2.2 s, then use Splinter."
+			if fighter==1:return "Gain a shield that absorbs 164 damage for 4 s."
+			if school==6:return "%d healing and %d shield for 4 s."%[roundi(235.*_heal),roundi(175.*_heal)]
+			if school==4:return "Heal and shield your crew within 7 m."
+			if school in [0,1]:return "Root the group for 1.15 s, then use Shatter."
+			return "Hit every enemy within 4.15 m of the target."
+		5:
+			if fighter==2:return "Cut through foes for %d damage each."%roundi(SPELL_POWER[5]*_equipped)
+			return "Break pursuit. Roots prevent dashing."
+	return ""
 
 func cycle()->void:
 	var options:=[]

@@ -16,6 +16,11 @@ const HINTS:=["Your school","Melee   /   Vanguard","Melee   /   Assassin","Range
 const SELECT:=["YOUR WIZARD","ILYR","NAIA","NACREWING"]
 var host
 var art:Texture2D
+var crests:Texture2D
+var sample:=Match.new()
+var inspected:=-1
+const PAD_KEYS:=["A","X","Y","LB","RB","B"]
+const KEY_NAMES:=["1","2","3","4","5","Space"]
 var solid:=FontVariation.new()
 var title_face:=FontVariation.new()
 var over:=Vector2(-100,-100)
@@ -29,6 +34,10 @@ var _shade:GradientTexture2D
 
 func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var atlas:="res://art/twin_crests.png"
+	if ResourceLoader.exists(atlas):
+		crests=load(atlas)
+		texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	solid.base_font=Text
 	solid.variation_opentype={0x77676874:575}
 	title_face.base_font=Serif
@@ -146,13 +155,46 @@ func _roster()->void:
 	button("close",Rect2(33,head-39.,135,40),"Back    Esc")
 	_xp(head-14.)
 	var desc:=minf(canvas.y-132.,maxf(h+91.,cy+228.))
-	var tagline:String=Match.GIFTS[host.choice]
-	label(tagline,Vector2(cx,desc),24,PAPER)
 	if last_page=="loading":
-		label("Lighting the beacons…",Vector2(cx,desc+73),26,GOLD,true,true)
+		label("Lighting the beacons…",Vector2(cx,desc+46),26,GOLD,true,true)
 		return
-	button("start",Rect2(cx-181,desc+26,362,59),"Enter battle",true)
-	label("3 vs 3 with AI     ·     Break a tower, then destroy the enemy lighthouse.",Vector2(cx,desc+118),19,SILVER)
+	if sample.fighter!=host.choice or inspected!=host.school:
+		sample.prepare(host.school,host.look,host.choice,host.modifiers())
+		inspected=host.school
+	var focus:int=host.inspect_slot
+	var y:=desc+33.
+	for i in 6:
+		var r:=Rect2(cx-659.+68.*i,y-38.,61.,61.)
+		zones["inspect"+str(i)]=r.grow(2.)
+		_emblem(sample,i,r)
+		Spell.bezel(self,r,i==focus,false)
+		if i==focus:
+			draw_rect(r.grow(2.),GOLD,false,1.3,true)
+			diamond(Vector2(r.get_center().x,r.position.y-5.),4.,GOLD)
+		label(_keycap(i),r.get_center()+Vector2(0,53),17,GOLD if i==focus else SILVER)
+	var x:=cx-226.
+	_legend(sample,focus,Vector2(x,y-19.),false)
+	button("start",Rect2(cx+382,y-30.,275,60),"Enter battle",true)
+	var how:="D-pad up / down" if host.using_pad else "Hover or use Up / Down"
+	label(how+" to inspect skills",Vector2(cx-460.,desc+117.),17,SILVER)
+	label("3 vs 3 with AI     ·     Break a tower, then destroy the enemy lighthouse.",Vector2(cx+195.,desc+117.),18,SILVER)
+
+func _keycap(i:int)->String:
+	return PAD_KEYS[i] if host.using_pad else KEY_NAMES[i]
+
+func _emblem(b:Match,i:int,r:Rect2)->void:
+	if b.fighter!=0 and crests:
+		var tile:=crests.get_size()/Vector2(6.,3.)
+		var source:=Rect2(Vector2(i,b.fighter-1)*tile,tile).grow(-4.)
+		draw_texture_rect_region(crests,r.grow(-3.),source)
+	else:
+		draw_texture_rect(Spell.icon(b.school,i+1),r.grow(-3.),false)
+
+func _legend(b:Match,i:int,at:Vector2,center:bool)->void:
+	var title:=b.spell(i)+"   ·   "+String.num(b.interval(i),2)+" s"
+	label(title,at,21,GOLD,center,true)
+	label(b.description(i),at+Vector2(0,27),20,PAPER,center)
+	label(b.detail(i),at+Vector2(0,52),19,SILVER,center)
 
 func _xp(y:float)->void:
 	label("%d  XP"%host.xp(),Vector2(canvas.x-104,y+3),21,GOLD)
@@ -290,18 +332,26 @@ func _battle(b:Match)->void:
 		var active:=rect.has_point(over)
 		if active:tip=i
 		var cd:float=b.cooldowns[i]
-		var total:float=b.player.delay if i==0 else b.CDS[i]
-		draw_texture_rect(Spell.icon(b.school,i+1),rect.grow(-3.),false)
+		var total:=b.interval(i)
+		_emblem(b,i,rect)
 		Spell.recharge(self,rect.grow(-3.),cd/total)
-		Spell.bezel(self,rect,active,cd>0.,i==0 and b.automatic)
+		var combo:=i==2 and cd<=0. and b.alive(b.selected) and b.unit(b.selected).root>0. and b.in_range(b.player,b.unit(b.selected),1.85)
+		Spell.bezel(self,rect,active,cd>0.,combo or (i==0 and b.automatic))
+		if i==0 and b.third_hit():
+			var progress:=b.player.attacks%3
+			for gem in 2:
+				var posn:=rect.position+Vector2(11.+gem*11.,rect.size.y-6.)
+				diamond(posn,5.8,BLACK)
+				diamond(posn,4.,GOLD if gem<progress else Color("485866"))
 		if cd>.3:label("%.1f"%cd,rect.get_center()+Vector2(0,8),22,PAPER)
-		label("Space" if i==5 else str(i+1),rect.get_center()+Vector2(0,52),18,SILVER)
+		label(_keycap(i),rect.get_center()+Vector2(0,52),18,SILVER)
 	if tip>=0:
-		draw_rect(Rect2(c.x-371,bottom-223,742,71),INK)
-		label(b.spell(tip),Vector2(c.x,bottom-196),20,GOLD,true,true)
-		label(b.description(tip),Vector2(c.x,bottom-168),18)
+		var panel:=Rect2(c.x-309,bottom-242,618,99)
+		draw_rect(panel,INK)
+		draw_rect(panel,Color(GOLD,.6),false,1.)
+		_legend(b,tip,Vector2(c.x,bottom-211),true)
 	elif b.elapsed<5.:
-		label("Left click to move     ·     Right click to attack     ·     Tab to target",Vector2(c.x,bottom-149.),19)
+		label("Stick to move     ·     A to attack     ·     D-pad up to target" if host.using_pad else "Left click to move     ·     Right click to attack     ·     Tab to target",Vector2(c.x,bottom-149.),19)
 	button("zoom",Rect2(canvas.x-181,bottom-72.,149,42),"Follow   V" if host.ocean.wide else "Overview   V")
 	zones.merge(codes)
 
