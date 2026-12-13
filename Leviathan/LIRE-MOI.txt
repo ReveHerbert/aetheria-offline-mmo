@@ -1,10 +1,25 @@
-STILLWATER 7.0.29    /    LEVIATHAN RISING
+STILLWATER 7.0.30    /    LEVIATHAN RISING
 
-Ferme les autres versions avant de lancer Stillwater-7.0.29.exe.
+Ferme les autres versions avant de lancer Stillwater-7.0.30.exe.
 Garde tout le dossier ensemble. Les versions 3 à 7 utilisent le même profil.
 Évite de relancer une ancienne version avec ta sauvegarde la plus récente.
 
 LEVIATHAN RISING
+
+LA RONCE NOIRE   /   7.0.30
+
+Sur les treize boss de donjon et les huit boss de raid à vingt, des
+racines se referment aux pieds de ton personnage. Franchis le bord
+doré à pied ou en ruée (Espace). Tu peux continuer à lancer tes sorts
+en marchant. Une fois les racines brisées, tu peux revenir sur tes pas.
+
+Tu as 2,65 secondes, ou 2,25 en High Tide. Un saut sur place ne suffit
+pas. Si la ronce te retient encore, tout le groupe subit le choc.
+Chaque échec ajoute 42 % des dégâts de base à la frappe suivante,
+jusqu’à trois fois. Une sortie réussie annule ce surcroît de dégâts.
+
+Le Grand Raid à quarante conserve son Glas. Les patrouilles, les arènes
+et les vagues d’Endless Tide restent à l’abri des ronces.
 
 LE GLAS DES PROFONDEURS   /   7.0.29
 

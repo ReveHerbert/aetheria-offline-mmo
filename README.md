@@ -1,6 +1,10 @@
-# Stillwater 7.0.29 · Leviathan Rising
+# Stillwater 7.0.30 · Leviathan Rising
 
 World of Wizard Gang is an offline Windows RPG. Ride out from Stillwater College, explore the castle or take a party into a dungeon or raid. All other characters run locally.
+
+## Blackbriar
+
+In five-person dungeons and twenty-person raids, run or dash across the gold edge of the roots before the thorns close. Each miss increases the next party hit. One escape clears the accumulated damage bonus. Direct and Voyage share this mechanic in the boss room. Grand Raid retains the Drowned Toll.
 
 ## The Drowned Toll
 
@@ -62,7 +66,7 @@ Open `native/project.godot` with Godot 4.7.2 and press F5. For a Windows build, 
 ./native/Build-Windows.ps1 -Godot "C:/path/to/Godot_v4.7.2-stable_win64_console.exe"
 ```
 
-Launch `Leviathan/Stillwater-7.0.29.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
+Launch `Leviathan/Stillwater-7.0.30.exe` with the matching PCK beside it. Free Flight.cmd lets you explore without loading or saving your profile. The 3.x–7.x Windows builds share a profile, so close other builds before starting. The Windows folder and downloads in the older release notes below predate Leviathan Rising.
 
 [English controls](Leviathan/PLAY.txt) · [Guide en français](Leviathan/LIRE-MOI.txt)
 

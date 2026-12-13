@@ -123,6 +123,8 @@ var direct_records:Dictionary={}
 const GrandToll=preload("res://code/grand_toll.gd")
 var grand_records:Dictionary={}
 var toll:GrandToll
+const Blackbriar=preload("res://code/blackbriar.gd")
+var briar:Blackbriar
 const ENEMY_FORCE:=1.45
 var crew:=preload("res://code/crew_tactics.gd").new()
 var quick_choices := [0,10]
@@ -601,6 +603,7 @@ func silence_organ() -> void:
 	if is_instance_valid(tidal_organ):tidal_organ.silence()
 
 func reset_stage(asset, actor_models:=PackedStringArray()):
+	briar=null
 	orders.reset()
 	harbor_pad.suspend()
 	meter.reset()
@@ -1024,7 +1027,9 @@ func spawn_pack(r:Dictionary,enemy_models:PackedStringArray,arrivals:Array[Vecto
 		if summoned:
 			a.reinforcement=true
 			a.wait=.6+.58*i
-		if is_boss and voyage.active and voyage.leg==2:a.summons=BossSummons.new()
+		if is_boss and voyage.active and voyage.leg==2:
+			a.summons=BossSummons.new()
+			if not toll:briar=Blackbriar.new()
 		if mourner_room and is_boss and kind == "C":
 			a.mourner = true
 			a.mourner_stagger_until = 0.
@@ -1832,6 +1837,7 @@ func hit(enemy,n,personal:=true):
 		if enemy.boss:
 			if enemy.has("summons"):enemy.summons.dismiss(self)
 			if toll:toll.advance(self,0.)
+			if briar:briar.clear()
 			if is_instance_valid(tidal_organ):silence_organ()
 			if enemy.get("mourner", false) and is_instance_valid(mourner_pearl) and not mourner_pearl.spent:
 				mourner_pearl.set_state(&"idle")
@@ -2437,6 +2443,7 @@ func fight(dt):
 	watchfire.advance(self,dt)
 	if voyage.active and voyage.leg==2:BossSummons.tick(self,dt)
 	if toll:toll.advance(self,dt)
+	elif briar and not enemies.is_empty():briar.advance(self,enemies[0],dt)
 	for e in enemies:
 		if e.hp<=0:continue
 		e.frozen=maxf(0,e.frozen-dt);e.mark=maxf(0,e.mark-dt);e.cast-=dt;e.wait-=dt

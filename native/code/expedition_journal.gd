@@ -320,8 +320,9 @@ func _setup_route(parent:Control) -> void:
 	_forty.accessibility_description=_forty.tooltip_text
 	for control in [_direct,_voyage,_forty]:
 		control.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_direct.tooltip_text = "Direct   ·   Start at the boss and guards in every dungeon and raid."
-	_voyage.tooltip_text = "Voyage   ·   Clear two patrols and cross two bridges before the boss."
+	var warning:=" When Blackbriar blooms, run beyond the gold edge. Staying inside hurts the entire party."
+	_direct.tooltip_text = "Direct   ·   Start at the boss and guards in every dungeon and raid."+warning
+	_voyage.tooltip_text = "Voyage   ·   Clear two patrols and cross two bridges before the boss."+warning
 	_direct.accessibility_description = _direct.tooltip_text
 	_voyage.accessibility_description = _voyage.tooltip_text
 	_hint = _text(line,"",16,false,PARCHMENT)

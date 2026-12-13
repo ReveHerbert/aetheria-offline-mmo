@@ -1,10 +1,22 @@
-STILLWATER 7.0.29    /    LEVIATHAN RISING
+STILLWATER 7.0.30    /    LEVIATHAN RISING
 
-Close other versions before you start Stillwater-7.0.29.exe. Keep all the
+Close other versions before you start Stillwater-7.0.30.exe. Keep all the
 files in this folder together. This edition continues your Moonwake save.
 Running an older version on that profile can overwrite newer settings.
 
 LEVIATHAN RISING
+
+BLACKBRIAR   /   7.0.30
+
+All thirteen dungeon bosses and eight twenty-person raid bosses now
+grow thorns at your feet. Run or dash (Space) past the gold edge within
+2.65 seconds, or 2.25 on High Tide. You can cast while moving. Jumping
+in place won't save the group. Once the roots break, you may return.
+
+A missed escape hurts the party and adds 42% of the base damage to
+the next strike, stacking three times. One escape clears the stacks.
+Grand Raid keeps the Drowned Toll. Patrols, arenas and Endless Tide
+are unchanged.
 
 THE DROWNED TOLL   /   7.0.29
 

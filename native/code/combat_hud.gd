@@ -67,7 +67,7 @@ func default_region_rect(id: String) -> Rect2:
 			var half := boss_half_width()+35.
 			return Rect2(roundf(size.x*.5)-half,8.,half*2.,120.)
 		"objective":
-			return Rect2(size.x-325.,10.,300.,135. if game and game.toll else 82.)
+			return Rect2(size.x-325.,10.,300.,135. if game and (game.toll or game.briar) else 82.)
 		"belt":
 			return Rect2(Vector2((size.x-BELT_SIZE.x)*.5,size.y-BELT_SIZE.y),BELT_SIZE)
 	return Rect2()
@@ -600,6 +600,11 @@ func draw_location():
 		cue+=" Drowned Toll on groups "+game.toll.names()+". Damage the boss or heal wounds."
 	if game.toll and game.toll.verdict>0.:
 		cue+=" Toll broken." if not game.toll.echoes else " Toll struck. The next is stronger."
+	var briar=game.briar if not layout_preview and not game.run_finished else null
+	if briar and briar.left>0.:
+		cue+=" Blackbriar. Run past the golden thorns to protect your party."
+	elif briar and briar.verdict>0.:
+		cue+=" Blackbriar struck the party." if briar.rank else "Blackbriar escaped."
 	if accessibility_description != cue: accessibility_description = cue
 	if not game.town and game.endless.active:
 		draw_endless(rect)
@@ -628,7 +633,19 @@ func draw_location():
 	lettering(body_font,Vector2(right-250.,55.),250.,remaining,15,tint,HORIZONTAL_ALIGNMENT_RIGHT)
 	if game.high_tide and game.tide_wave.phase==&"warning":
 		lettering(body_font,Vector2(right-250.,87.),250.,"Incoming surge   %.1f s" % game.tide_wave.remaining,17,Color("#c6e5e9"),HORIZONTAL_ALIGNMENT_RIGHT)
-	if game.toll and game.toll.left>0.:
+	if briar and briar.left>0.:
+		var reach:=ceili(briar.distance_left(game.player.position)*10.)*.1
+		var text:="Blackbriar    ·    %.1f s"%(ceilf(briar.left*10.)*.1)
+		var hint:="Run past the thorns   ·   %.1f m"%maxf(0.,reach) if game.hp>0. else "Party in danger"
+		Enamel.wash(self,Rect2(0,94,rect.size.x,50),true)
+		lettering(title_font,Vector2(6,110),right-6,text,16,Color("#ffd296"),HORIZONTAL_ALIGNMENT_RIGHT)
+		lettering(body_font,Vector2(6,128),right-6,hint,15,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
+		Vesper.rail(self,Rect2(30,133,right-30.,8),briar.left/briar.span,Color("#ce7a41"))
+	elif briar and briar.verdict>0.:
+		var text:="Thorns struck    ·    +%d%% next"%roundi(briar.rank*briar.VENOM*100.) if briar.rank else "Roots torn    ·    Party safe"
+		Enamel.wash(self,Rect2(0,94,rect.size.x,30),true)
+		lettering(body_font,Vector2(6,115),right-6,text,16,Color("#ffd296") if briar.rank else Color("#97f4d0"),HORIZONTAL_ALIGNMENT_RIGHT)
+	elif game.toll and game.toll.left>0.:
 		var t=game.toll
 		var toll_label:String="Toll +%d"%t.echoes if t.echoes>0 else "Toll"
 		var text:="%s    %s    ·    %.1f s"%[toll_label,t.names(),ceilf(t.left*10.)*.1]
