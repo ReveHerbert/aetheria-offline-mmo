@@ -5,6 +5,7 @@ const STEP:=1.0/30.
 const LIMIT:=600.
 const WAVE:=24.
 const WELLS:=Paths.WELLS
+const WELL_RECHARGE:=42.
 const LANES:=[-1,0,1]
 const ROAD:=["North","Middle","South"]
 const BENDS:=[Vector2(-94,8),Vector2(-87,28),Vector2(-79,52),Vector2(-61,68),Vector2(61,68),Vector2(79,52),Vector2(87,28),Vector2(94,8)]
@@ -241,7 +242,7 @@ func _tidewell(u:Unit)->void:
 	if absf(absf(u.p.x)-40.)>2. or absf(absf(u.p.y)-34.)>2.:return
 	var i:=int(u.p.x>0.)*2+int(u.p.y>0.)
 	if well_ready[i]>elapsed or u.p.distance_squared_to(WELLS[i])>4.:return
-	well_ready[i]=elapsed+42.
+	well_ready[i]=elapsed+WELL_RECHARGE
 	u.current_until=elapsed+8.
 	u.hp=minf(u.cap,u.hp+u.cap*.1)
 	if u==player:_hint("Tidewell   ·   +10% health   ·   +35% speed for 8 seconds")

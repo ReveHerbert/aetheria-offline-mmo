@@ -110,11 +110,45 @@ func chart_point(at:Vector2)->Vector2:
 # The drawn jewel covers more than the two-metre trigger. Honour its whole
 # hover area, including taps on the tips of the jewel at low resolution.
 func chart_order(at:Vector2)->Vector2:
-	var raw:=chart_point(at)
-	var scale_map:=mapbox.size/(2.*Paths.HALF)
-	for well:Vector2 in Match.WELLS:
-		if ((raw-well)*scale_map).length_squared()<64.:return well
-	return raw
+	var i:=well_at(at/ratio,false)
+	return Match.WELLS[i] if i>=0 else chart_point(at)
+
+func well_at(point:Vector2,wide:bool)->int:
+	for i in Match.WELLS.size():
+		var well:Vector2=Match.WELLS[i]
+		var at:=pos(well) if wide else mapbox.get_center()+well*mapbox.size/(2.*Paths.HALF)
+		if at.distance_squared_to(point)<64.:return i
+	return -1
+
+func _well_focus(b:Match)->int:
+	# A pinned route stays readable when a rival drinks before we arrive.
+	# Stick users get the same information on approach without a cursor.
+	if not host.using_pad:
+		var on_map:=mapbox.has_point(over)
+		if on_map or host.ocean.wide:
+			var hover:=well_at(over,not on_map)
+			if hover>=0:return hover
+	if b.player.hp<=0.:return -1
+	var near:=-1
+	for i in Match.WELLS.size():
+		var well:Vector2=Match.WELLS[i]
+		if b.destination.is_finite() and b.destination.distance_squared_to(well)<=4.:return i
+		if b.player.p.distance_squared_to(well)<=13.*13.:near=i
+	return near
+
+const WELL_BEARINGS:=["NW","SW","NE","SE"]
+
+func _well_seconds(left:float)->int:
+	# Subtracting fractional simulation times can turn 42 into 42.00000000001.
+	return maxi(1,ceili(left-0.000001))
+
+func _chart_legend(b:Match,i:int)->String:
+	if i<0:
+		var view:="Follow" if host.ocean.wide else "Overview"
+		return ("D-pad down   ·   "+view) if host.using_pad else ("Click to travel   ·   V   "+view)
+	var left:float=b.well_ready[i]-b.elapsed
+	if left>0.:return "%s tidewell  ·  Returns in %ds"%[WELL_BEARINGS[i],_well_seconds(left)]
+	return WELL_BEARINGS[i]+"  ·  +10% HP  ·  +35% speed for 8s"
 
 func _draw()->void:
 	if not host or size.x<=0. or size.y<=0.:return
@@ -282,11 +316,21 @@ func _locator(pt:Vector2,large:bool)->void:
 	draw_circle(pt,radius,PAPER,true,-1.,true)
 	draw_arc(pt,radius+3.,0.,TAU,24,PAPER,1.3,true)
 
-func _well(pt:Vector2,live:bool,large:bool)->void:
-	var r:=5.1 if large else 3.8
-	draw_circle(pt,r+1.6,BLACK,true,-1.,true)
-	draw_circle(pt,r,Color("#48eac4") if live else Color("#54796e"),true,-1.,true)
-	draw_circle(pt,r*.53,Color("#e2fff0") if live else INK,true,-1.,true)
+func _well(pt:Vector2,left:float,large:bool)->void:
+	# A compass star and a hollow dial, distinct even without colour.
+	var r:=6.6 if large else 5.3
+	draw_circle(pt,r+1.5,BLACK,true,-1.,true)
+	if left<=0.:
+		draw_circle(pt,r,Color("#0c5460"),true,-1.,true)
+		draw_arc(pt,r-.6,0.,TAU,24,FOAM,1.2,true)
+		var star:=PackedVector2Array()
+		for i in 8:star.append(pt+Vector2.from_angle(i*TAU/8.)*r*(.94 if i%2==0 else .34))
+		draw_colored_polygon(star,Color("#ebfffa"))
+	else:
+		draw_arc(pt,r-.7,0.,TAU,24,Color("#5e676a"),1.5,true)
+		var progress:=clampf(1.-left/Match.WELL_RECHARGE,0.,1.)
+		if progress>.001:draw_arc(pt,r-.7,-PI*.5,TAU*progress-PI*.5,28,GOLD,2.,true)
+		if large:label("%ds"%_well_seconds(left),pt+Vector2(0,24),17,GOLD)
 
 func _marker(u:Match.Unit,p:Vector2,large:bool,focus:bool)->void:
 	var tone:=FOAM if u.team==0 else AMBER
@@ -306,7 +350,7 @@ func _marker(u:Match.Unit,p:Vector2,large:bool,focus:bool)->void:
 # Wide view switches to symbols placed at the actual ground coordinates.
 # Labels and health bars would cover most units at this scale.
 func _survey(b:Match,hover:int)->void:
-	for i in Match.WELLS.size():_well(pos(Match.WELLS[i]),b.well_ready[i]<=b.elapsed,true)
+	for i in Match.WELLS.size():_well(pos(Match.WELLS[i]),b.well_ready[i]-b.elapsed,true)
 	for pass_id in 3:
 		for u in b.units:
 			if u==b.player or (u.hp<=0. and not u.structure):continue
@@ -330,7 +374,7 @@ func _map(b:Match)->void:
 	label("Wave %d   ·   %ds"%[b.wave,maxi(0,ceili(b.next_wave-b.elapsed))],Vector2(98,h),17,PAPER)
 	label("%d kills"%b.takedowns,Vector2(219,h),17,GOLD)
 	diamond(Vector2(mid.x+9.,h-5.),3.8,GOLD)
-	var legend:="Click to travel     ·     V   Overview"
+	var focus:=_well_focus(b)
 	for side:float in [-1.,1.]:
 		for half:float in [-1.,1.]:
 			# Footpaths give the four tidewells their own visual axis.
@@ -368,12 +412,6 @@ func _map(b:Match)->void:
 			draw_polyline(road,Color(BLACK,.69),5.,true)
 			draw_polyline(road,Color(hue,.56),3.7,true)
 			draw_polyline(road,Color("#e5d7a9"),1.3,true)
-	for i in Match.WELLS.size():
-		var point:Vector2=mid+Match.WELLS[i]*scale_map
-		var active:bool=b.well_ready[i]<=b.elapsed
-		_well(point,active,false)
-		if point.distance_squared_to(over)<64.:
-			legend="Tidewell   ·   +10% HP   +35% speed" if active else "Tidewell returns in %ds"%ceili(b.well_ready[i]-b.elapsed)
 	if not host.ocean.wide:
 		var corners:=PackedVector2Array()
 		for v in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN,Vector2.ZERO]:
@@ -392,6 +430,14 @@ func _map(b:Match)->void:
 		if route.size()>1:draw_polyline(route,Color(PAPER,.93),1.55,true)
 		diamond(mid+b.destination*scale_map,5.4,PAPER,false)
 	else:_route_to=Vector2.INF
+	for i in Match.WELLS.size():
+		var point:Vector2=mid+Match.WELLS[i]*scale_map
+		_well(point,b.well_ready[i]-b.elapsed,false)
+		if focus==i:
+			for side:float in [-1.,1.]:
+				var d:=Vector2.RIGHT*side
+				draw_line(point+d*8.,point+d*13.,BLACK,3.8,true)
+				draw_line(point+d*8.,point+d*13.,PAPER,1.8,true)
 	for pass_id in 3:
 		for u in b.units:
 			if u==b.player or (u.hp<=0. and not u.structure):continue
@@ -399,7 +445,7 @@ func _map(b:Match)->void:
 			_marker(u,mid+u.p*scale_map,false,u.id==b.selected)
 	if b.player.hp>0.:_locator(mid+b.player.p*scale_map,false)
 	draw_rect(mapbox.grow(1.),Color(GOLD,.66),false,1.,true)
-	label(legend,Vector2(mid.x,mapbox.end.y+17.),14,SILVER)
+	label(_chart_legend(b,focus),Vector2(mid.x,mapbox.end.y+17.),15,SILVER if focus<0 else FOAM if b.well_ready[focus]<=b.elapsed else GOLD)
 
 func _current_label(b:Match)->String:
 	if b.player.hp<=0. or b.player.current_until<=b.elapsed:return ""

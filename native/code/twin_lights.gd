@@ -332,10 +332,8 @@ func _input(e:InputEvent)->void:
 		if e.button_index==MOUSE_BUTTON_LEFT:
 			var goal:=ocean.ground(_view_point())
 			if ocean.wide:
-				for well:Vector2 in Match.WELLS:
-					if marks.pos(well).distance_squared_to(pointer/marks.ratio)<64.:
-						goal=well
-						break
+				var well:=marks.well_at(pointer/marks.ratio,true)
+				if well>=0:goal=Match.WELLS[well]
 			if goal.is_finite():board.move_to(goal)
 		elif e.button_index==MOUSE_BUTTON_RIGHT:
 			if act.begins_with("foe"):_action(act)
@@ -345,6 +343,7 @@ func _input(e:InputEvent)->void:
 				else:board.clear_orders()
 	elif e is InputEventJoypadMotion and page=="battle":
 		var v:float=e.axis_value if absf(e.axis_value)>.22 else 0.
+		if v!=0. and e.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:using_pad=true
 		if e.axis==JOY_AXIS_LEFT_X:_stick.x=v
 		if e.axis==JOY_AXIS_LEFT_Y:_stick.y=v
 	elif e is InputEventJoypadButton:
