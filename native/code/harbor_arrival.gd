@@ -3,7 +3,7 @@ extends Control
 const HARBOR := "res://realm.tscn"
 const PAINTING := "res://art/crown_of_the_deep.png"
 const Enamel=preload("res://code/mariner_ui.gd")
-const INK := Color("#110f0b")
+const INK := Color("#061411")
 const PAPER := Enamel.IVORY
 const SILVER := Enamel.SILVER
 const BRONZE := Enamel.BRASS
@@ -24,7 +24,7 @@ func _ready() -> void:
 		get_tree().call_deferred("change_scene_to_file", HARBOR)
 		return
 	prepare_chart()
-	# Present the harbor painting before decoding the city and its cast.
+	# Present the moon keeper before decoding the city and its cast.
 	await RenderingServer.frame_post_draw
 	if "--qa" in OS.get_cmdline_user_args() and "--arrival-qa" in OS.get_cmdline_user_args():
 		var trial = load("res://tests/arrival_trial.gd")
@@ -141,7 +141,7 @@ func prepare_chart()->void:
 	_place_chart()
 
 func _place_chart()->void:
-	# Keep the masthead, title and full ship in the composition even on ultrawide monitors.
+	# Keep the wizard, title and eclipse in the composition even on ultrawide monitors.
 	var dimensions:=Vector2(1440.,810.)*minf(size.x/1440.,size.y/810.)
 	art_rect=Rect2((size-dimensions)*.5,dimensions)
 	if is_instance_valid(retry):
@@ -159,7 +159,7 @@ func _draw() -> void:
 	draw_texture_rect(veil,art_rect,false)
 	draw_set_transform(art_rect.position,0.,Vector2.ONE*art_rect.size.x/1440.)
 	# The compass and rays are aligned with the vertical axis of the chapter title.
-	var at:=Vector2(300.,123.)
+	var at:=Vector2(258.,123.)
 	for j in 56:
 		var ray:=Vector2.from_angle(j*TAU/56.)
 		var h:=44.+(13. if j%7==0 else 8. if j%2==0 else 2.)
@@ -170,10 +170,10 @@ func _draw() -> void:
 		Enamel.gem(self,at+Vector2(107.*side,0),4.,Enamel.LIGHT)
 		for hand:float in [-1.,1.]:
 			Enamel.volute(self,at+Vector2(63.*side,1.*hand),Vector2(side,0),Vector2(0,hand),39.)
-	_ink(body_font,Vector2(60.,196.),"WORLD OF WIZARD GANG",18,Enamel.LIGHT,480.,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(title_font,Vector2(45.,276.),"Leviathan",62,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(title_font,Vector2(45.,348.),"Rising",77,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
-	_ink(body_font,Vector2(60.,392.),"S T I L L W A T E R      /      "+str(ProjectSettings.get_setting("application/config/version","7.0")).replace("."," . "),18,Enamel.FOAM,480.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(body_font,Vector2(18.,196.),"WORLD OF WIZARD GANG",18,Enamel.LIGHT,480.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(title_font,Vector2(3.,276.),"Leviathan",62,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(title_font,Vector2(3.,348.),"Rising",77,PAPER,510.,HORIZONTAL_ALIGNMENT_CENTER)
+	_ink(body_font,Vector2(18.,392.),"S T I L L W A T E R      /      "+str(ProjectSettings.get_setting("application/config/version","7.0")).replace("."," . "),18,Enamel.FOAM,480.,HORIZONTAL_ALIGNMENT_CENTER)
 	var y:=678.
 	var start:=111.
 	var finish:=1329.
