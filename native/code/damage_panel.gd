@@ -45,6 +45,10 @@ static func _avoid(g)->Array[Rect2]:
 			var z:float=view._zoom
 			var origin:Vector2=view._origin
 			var reserved:=[Rect2(24,0,226,194),Rect2(1190,0,226,194),Rect2(298,610,848,190),Rect2(568,0,304,87)]
+			if arena.get("size_mode")==10:
+				reserved[0]=view._strait_roster_box(0)
+				reserved[1]=view._strait_roster_box(1)
+				reserved[3]=view._strait_score_box()
 			if arena.get("size_mode")==5:
 				reserved[0].size.y=286.
 				reserved[1].size.y=286.
@@ -72,6 +76,15 @@ static func _avoid(g)->Array[Rect2]:
 	var notice=g.hud.get("notice_label")
 	if is_instance_valid(notice) and notice.visible and not notice.text.is_empty():areas.append(notice.get_global_rect())
 	return areas
+
+# Use the arena's design units for layout on narrow screens. Return screen
+# coordinates so world-space numbers also stay clear of the scaled panel.
+static func _scaled_box(view:Vector2,count:int,blocked:Array[Rect2],zoom:float)->Rect2:
+	if zoom==1.:return _box(view,count,blocked)
+	var logical:Array[Rect2]=[]
+	for rect in blocked:logical.append(Rect2(rect.position/zoom,rect.size/zoom))
+	var box:=_box(view/zoom,count,logical)
+	return Rect2(box.position*zoom,box.size*zoom)
 
 static func _box(view:Vector2,count:int,blocked:Array[Rect2])->Rect2:
 	var extent:=Vector2(W,63.+count*STEP)

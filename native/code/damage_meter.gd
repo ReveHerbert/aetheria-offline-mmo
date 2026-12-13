@@ -92,7 +92,10 @@ func _draw()->void:
 	if not game or actors.is_empty() or not is_instance_valid(game.world.camera):return
 	rank_party()
 	var occupied:=PanelArt._avoid(game)
-	var box:=PanelArt._box(size,mini(5,rows.size()),occupied)
+	var zoom:=1.
+	if game.arena.state=="battle" and game.arena.size_mode==10:
+		zoom=clampf(game.arena.view._zoom,.01,1.)
+	var box:=PanelArt._scaled_box(size,mini(5,rows.size()),occupied,zoom)
 	if box.has_area():occupied.append(box)
 	for b in bursts:
 		var mark:=placement(b,occupied)
@@ -101,6 +104,9 @@ func _draw()->void:
 	var arena:bool=game.arena.state=="battle"
 	var healer:bool=(game.arena.units[0].school if arena else game.profile.school)==game.Schools.HEALER
 	var healed:float=game.arena.units[0].healing if arena else restored
+	if zoom!=1.:
+		draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*zoom)
+		box=Rect2(box.position/zoom,box.size/zoom)
 	PanelArt.paint(self,game,rows,elapsed,box,healed if healer else -1.)
 
 func placement(b:Dictionary,occupied:Array[Rect2])->Dictionary:
