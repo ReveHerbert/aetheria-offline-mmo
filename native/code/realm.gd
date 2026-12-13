@@ -857,6 +857,7 @@ func join(id:int,high_tide_requested:bool=false,grand:bool=false):
 	hud.selection=site
 	hud.category=10 if site in SeaRoutes.RAIDS else 0
 	voyage.begin(not endless.active,direct_mode or toll!=null)
+	crew.begin_attempt()
 	if toll:passage.begin(grand_records,id,high_tide,grand_best(id,true))
 	else:passage.begin(direct_records if voyage.direct else profile.passage_records, id, high_tide, tide_record(id).best_ms)
 	cooldowns.fill(0.);enter_room()
@@ -1749,7 +1750,7 @@ func cast(slot:int, from_belt:bool=false):
 			dragon_pass = AurelFlight.launch(self, target_pos, target_enemy if from_belt else selected_enemy)
 		6:
 			schools.after_step()
-			invulnerable=.52;dodge_time=.17
+			invulnerable=maxf(invulnerable,.52);dodge_time=.17
 			if walk_target!=null:aim_last=player.position.direction_to(walk_target)
 			face(player,aim_last);walk_target=null
 			leap.dash(aim_last*20.*dodge_time,dodge_time)
@@ -1891,6 +1892,7 @@ func damage_player(amount: float) -> void:
 		player.get_node("Figure/Animator").play("fallen",.1)
 		focus_order.clear()
 		mending.fallen(self,-1)
+		if crew.self_revive(self,-1):return
 		if voyage.active and companions.any(func(a):return a.hp>0.):
 			hud.toast("Downed    ·    Your party is still fighting",2.4)
 	invulnerable = .29
@@ -1899,10 +1901,11 @@ func damage_player(amount: float) -> void:
 func damage_companion(ally: Dictionary, amount: float) -> void:
 	if ally.hp <= 0. or amount <= 0.:
 		return
+	if run_clock<crew.revived.get(ally.slot,0.):return
 	amount=schools.mitigate(amount*Balance.DAMAGE*encounter_force(),true)
 	amount=powers.absorb(self,ally.slot,amount)
 	ally.hp = maxf(0., ally.hp - amount)
-	if ally.hp == 0.:
+	if ally.hp == 0. and not crew.self_revive(self,ally.slot):
 		set_fallen_pose(ally)
 
 func set_fallen_pose(ally: Dictionary) -> void:

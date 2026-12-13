@@ -233,7 +233,8 @@ func update_mend_frames() -> void:
 		hit.update_mend(title, look, available, health, maximum, strength, game.mending.DURATION,
 			amount, waiting, underway, progress, receiving, is_whiteout_exposed(slot),
 			("Mender" if healing else "Wizard") if slot < 0 else str(ally.get("calling",ally.role)),
-			direct_heal if healing else "",_raid,is_gaze_exposed(slot),blocker,selected)
+			direct_heal if healing else "",_raid,is_gaze_exposed(slot),blocker,selected,
+			("Auto-revive used this run" if game.crew.revived.has(slot) else "Auto-revive ready  ·  45% health") if live else "")
 
 func refresh_mend_tip() -> void:
 	var hovered := get_viewport().gui_get_hovered_control()
@@ -285,7 +286,7 @@ func refresh():
 		game.revive_ally.get("slot",-1), roundi(game.revive_elapsed*100.), _gaze_slots, _whiteout_slots,
 		game.hp, game.armour, roundi(game.mana), game.mending.target_slot, game.mending.requested_slot, roundi(game.mending.remaining*60.),
 		game.town, game.run_finished, game.end_clock > 0., _editing, game.hud.page, game.rally.mode,
-		_key(KEY_T), _key(KEY_F)]
+		_key(KEY_T), _key(KEY_F), game.crew.revived.size()]
 	if school == 6:
 		# Portrait selection and spell readiness are independent.
 		current.append(game.heal_slot)
@@ -723,14 +724,14 @@ class MendPortrait extends BaseButton:
 	func update_mend(who: String, look: int, available: bool, health: float, maximum: float,
 			strength: float, duration: float, amount: float, waiting: bool, underway: bool, progress: float, casting_to: String,
 			whiteout_exposed := false, role: String = "", direct_spell := "", raid := false, gaze := false, blocker := "",
-			selected := false) -> void:
+			selected := false, revive_hint := "") -> void:
 		selected_for_heal = selected
 		incoming = underway
 		incoming_amount = amount if underway else 0.
 		requested = waiting
 		casting_progress = progress
 		look_index = look
-		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed,role,direct_spell,raid,gaze,blocker,selected]
+		var reading := [who,look,available,health,maximum,strength,waiting,underway,casting_to,whiteout_exposed,role,direct_spell,raid,gaze,blocker,selected,revive_hint]
 		if reading == _reading:return
 		_reading = reading
 		disabled = not available
@@ -762,6 +763,9 @@ class MendPortrait extends BaseButton:
 		details = {"title":who, "binding":"LMB", "ready":available or underway, "state":state, "description":description}
 		accessibility_name = "Silver Current for " + who if direct_spell.is_empty() else state + "   ·   " + who + "   ·   " + direct_spell
 		accessibility_description = role + ". " + points(health) + " of " + points(maximum) + " health. " + state + ". " + description
+		if not revive_hint.is_empty():
+			details.effects = revive_hint
+			accessibility_description += " " + revive_hint
 		if raid and health>0. and health<=maximum*.25:
 			accessibility_description="Critical. "+accessibility_description
 		tooltip_text = accessibility_name + "\n" + accessibility_description

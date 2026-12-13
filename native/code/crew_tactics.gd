@@ -34,6 +34,42 @@ var next_sound:=0.
 var next_flare:=0.
 var observed:=-1
 
+# The slot survives role changes. The value is the end of its grace period
+# on the paused encounter clock, and the key stays spent until the next join.
+const RETURN_GRACE:=1.25
+var revived:={}
+var _next_return_notice:=0.
+
+func begin_attempt()->void:
+	revived.clear()
+	_next_return_notice=0.
+
+func self_revive(g,slot:int)->bool:
+	if g.town or g.run_finished or g.arena.state!="" or not (g.voyage.active or g.endless.active):return false
+	if revived.has(slot) or slot< -1 or slot>=g.companions.size():return false
+	if (g.hp if slot==-1 else g.companions[slot].hp)>0.:return false
+	revived[slot]=g.run_clock+RETURN_GRACE
+	if slot==-1:
+		recover(g,g.REVIVE_HEALTH)
+		g.hud.toast("You revived at 45% health    ·    Protected for 1.25 s",2.4)
+		_next_return_notice=g.run_clock+2.4
+	else:
+		var ally:Dictionary=g.companions[slot]
+		if helper==slot:_release()
+		g.mending.fallen(g,slot)
+		ally.hp=ally.max_hp*g.REVIVE_HEALTH
+		ally.cast=0.
+		ally.wait=maxf(.45,ally.wait)
+		g.animate(ally.figure,"idle")
+		g.magic.ring(ally.node.position,.59,Color("9cebd9"),.65)
+		# A raid-wide hit gives every member a cue without drowning the
+		# player's message in a burst of sounds and names.
+		if g.run_clock>=_next_return_notice:
+			g.hud.toast("%s revived at 45%% health"%ally.tag,1.6)
+			g.sound("companion_returns",true)
+			_next_return_notice=g.run_clock+1.6
+	return true
+
 func reset(g)->void:
 	helper=-1
 	patient=-2
@@ -142,13 +178,16 @@ func watch(g)->void:
 func recover(g,portion:float)->void:
 	if g.hp>0.:return
 	g.hp=g.armour*portion
-	g.invulnerable=1.25
+	g.invulnerable=RETURN_GRACE
 	g.cast_time=0.
 	g.walk_target=null
 	g.primary_keys.clear()
 	g.held_basic=false
 	g.player.get_node("Figure/Animator").play("idle",.16)
-	g.magic.mend_land(g.player)
+	# mend_land consumes the active beam. Do not cut short a Mender
+	# who is still channelling a heal on someone else.
+	if is_instance_valid(g.magic.mend_thread):g.magic.ring(g.player.position,.72,Color("9cebd9"),.65)
+	else:g.magic.mend_land(g.player)
 	g.sound("companion_returns",true)
 	observed=-1
 
