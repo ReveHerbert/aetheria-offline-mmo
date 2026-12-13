@@ -75,7 +75,7 @@ func suspend()->void:
 class TableView extends Control:
 	const UI=preload("res://code/mariner_ui.gd")
 	const FACE=preload("res://art/cinzel.ttf")
-	const BODY=preload("res://art/sourcesans3.ttf")
+	var body_font:=FontVariation.new()
 	const ROOM=preload("res://art/the_usual_table.png")
 	const NAMES=["Warden","Corsair","Tempest","Seer","Mender","Archer"]
 	const HOUSES=["Ironwake","Nightglass","Tidebloom"]
@@ -134,6 +134,8 @@ class TableView extends Control:
 		_focus(10 if phase=="draft" else (24 if phase=="battle" else 20))
 
 	func _ready()->void:
+		body_font.base_font=preload("res://art/sourcesans3.ttf")
+		body_font.variation_opentype={0x77676874:535}
 		mouse_filter=Control.MOUSE_FILTER_STOP
 		_deal()
 
@@ -375,7 +377,7 @@ class TableView extends Control:
 				_move(Vector2(signf(v.x),0) if absf(v.x)>absf(v.y) else Vector2(0,signf(v.y)))
 
 	func _label(s:String,x:float,y:float,pt:int,color:Color=CREAM,span:=0.,center:=false,title:=false)->void:
-		var f:Font=FACE if title else BODY
+		var f:Font=FACE if title else body_font
 		var size_pt:=pt
 		var length:=f.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size_pt).x
 		while span>0. and size_pt>13 and length>span:

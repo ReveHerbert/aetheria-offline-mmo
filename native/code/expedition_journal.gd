@@ -114,6 +114,11 @@ func setup(hud, initial_high_tide := false) -> void:
 		crew.tooltip_text="The Castaway Table   ·   Draft a crew and win two of three rounds. Esc to suspend."
 		top.add_child(crew)
 		_arena_buttons.append(crew)
+		var cards:=Button.new()
+		_button(cards,"CardDuel","Card duel",_open_cards.bind(cards))
+		cards.tooltip_text="Arcana of the Tides   ·   Build a deck of ten cards and challenge Eira. Esc to suspend."
+		top.add_child(cards)
+		_arena_buttons.append(cards)
 	_button(_close,"CloseJournal","Close   Esc",_close_journal)
 	top.add_child(_close)
 	_rule(self)
@@ -721,6 +726,35 @@ func _open_castaways(button:Button)->void:
 		_game.season.award(_game.season.VICTORY_XP if won else _game.season.FINISH_XP)
 		table.season_xp=_game.season.xp,CONNECT_ONE_SHOT)
 	table.closed.connect(_table_focus.bind(button))
+	_game.add_child(table)
+
+func _open_cards(button:Button)->void:
+	if not _can_play():return
+	var table:=preload("res://code/arcana_table.gd").new()
+	table.name="TableMatch"
+	table.season_xp=_game.season.xp
+	var archive:Dictionary=_game.profile.previous_passages
+	var state:Variant=archive.get("arcana_v10",{})
+	table.restore(state if state is Dictionary else {})
+	var tree:=get_tree()
+	var was_paused:=tree.paused
+	table.checkpoint.connect(func(data:Dictionary):
+		if archive.get("arcana_v10",{})==data:return
+		archive["arcana_v10"]=data
+		# The result and the last move go to disk together in award().
+		if table.duel.result<0:_game.season.saved=_game.save()==OK)
+	table.finished.connect(func(won:bool):
+		var s=_game.season
+		var amount:int=s.VICTORY_XP if won else s.FINISH_XP
+		if table.duel.hp[1]==0:amount+=s.KILL_XP
+		s.award(amount)
+		table.receipt=s.notice
+		table.season_xp=s.xp
+		table.panel.queue_redraw())
+	table.closed.connect(func():
+		tree.paused=was_paused
+		_table_focus(button))
+	tree.paused=true
 	_game.add_child(table)
 
 func _close_journal() -> void:
