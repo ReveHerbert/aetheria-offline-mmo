@@ -21,6 +21,8 @@ var _angle:=INITIAL
 var _pitch:=EYE
 var _spin:=.0
 var _held:=false
+var _zoom:=1.
+var _centre:=Vector2.ZERO
 var _last_move:=0
 
 func setup(g)->void:
@@ -159,6 +161,40 @@ func _aim()->void:
 	var distance:=6.98*maxf(1.,.72/maxf(.4,aspect))
 	_lens.position=AIM+Vector3(.0,sin(_pitch),cos(_pitch))*distance
 	_lens.look_at(AIM)
+	# Keep the point under the cursor on the same ray through the plane of
+	# the robe. Shift the lens in its own plane, respecting portrait aspect.
+	var half_height:=distance*tan(deg_to_rad(12.))
+	_lens.fov=rad_to_deg(2.*atan(tan(deg_to_rad(12.))/_zoom))
+	_lens.position+=_lens.basis*Vector3(_centre.x*aspect,_centre.y,0.)*half_height
+
+func magnify(factor:float,anchor:Vector2)->void:
+	var next:=clampf(_zoom*factor,1.,3.5)
+	if is_equal_approx(next,_zoom):return
+	var screen:=(anchor/size*2.-Vector2.ONE)*Vector2(1.,-1.)
+	var limit:=Vector2.ONE*(1.-1./next)
+	_centre=(_centre+screen*(1./_zoom-1./next)).clamp(-limit,limit)
+	_zoom=next
+	_aim()
+
+func reset_view()->void:
+	_end_drag()
+	_angle=INITIAL
+	_pitch=EYE
+	_zoom=1.
+	_centre=Vector2.ZERO
+	_spin=0.
+	set_process(false)
+	_pivot.rotation.y=_angle
+	_aim()
+
+func turn_stick(look:Vector2,dt:float)->void:
+	if _held:return
+	_spin=0.
+	set_process(false)
+	var step:=look*minf(dt,.06)*(.45+.55*look.length_squared())
+	_angle=wrapf(_angle+step.x*2.65,-PI,PI)
+	_pivot.rotation.y=_angle
+	magnify(exp(step.y*1.35),size*.5)
 
 func _visibility()->void:
 	if not _view:return
@@ -175,16 +211,16 @@ func _end_drag()->void:
 
 func _gui_input(event:InputEvent)->void:
 	if not _pivot:return
-	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		if event.pressed:
+			magnify(1.20 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1./1.20,event.position)
+		accept_event()
+	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_spin=.0
 			set_process(false)
 			if event.double_click:
-				_end_drag()
-				_angle=INITIAL
-				_pitch=EYE
-				_pivot.rotation.y=_angle
-				_aim()
+				reset_view()
 			else:
 				_held=true
 				mouse_default_cursor_shape=CURSOR_MOVE

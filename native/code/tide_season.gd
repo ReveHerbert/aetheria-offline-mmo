@@ -106,22 +106,36 @@ func unlocked(id:int)->bool:
 func owned(id:int)->bool:
 	return id in ORDER and (opened & (1<<id))!=0
 
-func wearing(id:int)->bool:
-	return id in ORDER and (equipped & (1<<id))!=0
+func wearing(id:int,mask:int=-1)->bool:
+	if mask<0:mask=equipped
+	return id in ORDER and (mask & (1<<id))!=0
 
 func next_reward()->int:
 	for id in ORDER:
 		if not owned(id):return id
 	return ORDER.back()
 
-func armour_bonus()->float:
-	return moons.stat(equipped,moons.ARMOUR,100)+(100. if wearing(0) else 0.)+(120. if wearing(6) else 0.)+(240. if wearing(7) else 0.)+(300. if wearing(4) else 0.)
+func armour_bonus(mask:int=-1)->float:
+	if mask<0:mask=equipped
+	return moons.stat(mask,moons.ARMOUR,100)+(100. if wearing(0,mask) else 0.)+(120. if wearing(6,mask) else 0.)+(240. if wearing(7,mask) else 0.)+(300. if wearing(4,mask) else 0.)
 
-func power()->float:
-	return 1.+.01*moons.stat(equipped,moons.POWER,5)+(.06 if wearing(2) else .0)+(.08 if wearing(5) else .0)+(.12 if wearing(8) else .0)
+func power(mask:int=-1)->float:
+	if mask<0:mask=equipped
+	return 1.+.01*moons.stat(mask,moons.POWER,5)+(.06 if wearing(2,mask) else .0)+(.08 if wearing(5,mask) else .0)+(.12 if wearing(8,mask) else .0)
 
-func mending()->float:
-	return 1.+.01*moons.stat(equipped,moons.HEALS,5)+(.10 if wearing(3) else .0)+(.08 if wearing(5) else .0)
+func mending(mask:int=-1)->float:
+	if mask<0:mask=equipped
+	return 1.+.01*moons.stat(mask,moons.HEALS,5)+(.10 if wearing(3,mask) else .0)+(.08 if wearing(5,mask) else .0)
+
+# The comparison panel reads the very same bonuses as a real outfit.
+# The seal bonus in moons.stat() depends on wearing all nine pieces.
+func expedition_stats(mask:int)->Vector4i:
+	return Vector4i(
+		roundi(game.Balance.WIZARD+armour_bonus(mask)),
+		roundi(100.*(power(mask)-1.)),
+		roundi(100.*(mending(mask)-1.)),
+		5 if wearing(1,mask) else 0
+	)
 
 func _sync()->void:
 	if moons.ready and game.profile.has("previous_passages"):

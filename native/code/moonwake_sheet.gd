@@ -1,5 +1,9 @@
 extends Control
 
+const Enamel=preload("res://code/mariner_ui.gd")
+const CHAMBER=preload("res://art/atelier_chamber.webp")
+const AMBER:=Color("#f6ba8e")
+const ATTRIBUTES:=["Armour","Spell power","Healing","Run speed"]
 const Item=preload("res://code/season_icon.gd")
 const Portrait=preload("res://code/season_wizard.gd")
 const LegendaryIcon=preload("res://code/legendary_icons.gd")
@@ -40,7 +44,14 @@ var title:Label
 var story:Label
 var type_text:Label
 var effect:Label
-var totals:Label
+var stat_names:Array[Label]=[]
+var stat_values:Array[Label]=[]
+var seal_note:Label
+var prior_power:Label
+var _aspect:=-1
+var _nacre:=false
+var _stick_ready:=false
+var _pad:=false
 var progress:Label
 var item:Control
 var action:Button
@@ -77,6 +88,8 @@ func _button(key:String,caption:String,callable:Callable,x:float,y:float,w:float
 			var compact:StyleBox=b.get_theme_stylebox(state).duplicate()
 			compact.set_content_margin_all(5.)
 			b.add_theme_stylebox_override(state,compact)
+	b.add_theme_stylebox_override("normal",Enamel.style(Color("#112d31"),Color("#406064"),5.))
+	b.add_theme_stylebox_override("hover",Enamel.style(Color("#1e4243"),Enamel.BRASS,5.))
 	_at(b,x,y,w,height)
 	return b
 
@@ -121,23 +134,27 @@ func setup(hud)->void:
 		_icon(b,57.)
 		gear[id]=b
 	_label("Spin","Drag to turn your wizard",81,435,274,21,15,GREY,false,HORIZONTAL_ALIGNMENT_CENTER)
-	header=_label("Stats","",471,81,294,26,16,GOLD)
-	form_button=_button("Legendaries","Legendaries",_toggle_forms,778,76,181,38)
+	header=_label("Stats","",470,80,303,27,17,GOLD)
+	form_button=_button("Legendaries","Legendaries",_toggle_forms,778,76,181,35)
 	form_button.add_theme_color_override("font_color",s.COLORS[1])
-	totals=_label("Bonuses","",471,115,492,29,20,PEARL)
+	for i in 4:
+		var x:=467+124*i
+		stat_names.append(_label("StatName%d"%i,ATTRIBUTES[i],x,115,119,20,15,GREY,false,HORIZONTAL_ALIGNMENT_CENTER))
+		stat_values.append(_label("StatValue%d"%i,"",x,134,119,26,18,PEARL,false,HORIZONTAL_ALIGNMENT_CENTER))
 	item=Item.new()
-	_at(item,462,155,102,102)
+	_at(item,463,175,92,92)
 	large_icon=LegendaryIcon.new()
 	large_icon.name="LegendaryItem"
-	_at(large_icon,462,155,102,102)
-	type_text=_label("Slot","",578,162,377,24,17,GREY)
-	title=_label("ItemName","",578,188,383,43,26,PEARL,true)
-	effect=_label("Effect","",578,231,381,27,19,SEA)
-	story=_label("Story","",473,265,481,68,18,GREY)
+	_at(large_icon,463,175,92,92)
+	type_text=_label("Slot","",571,174,383,23,16,GREY)
+	title=_label("ItemName","",571,198,386,39,26,PEARL,true)
+	effect=_label("Effect","",571,237,387,26,19,SEA)
+	story=_label("Story","",473,268,481,57,18,GREY)
 	story.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	status=_label("Status","",473,338,475,29,17,GOLD)
-	action=_button("Claim","",_activate,473,377,476,47)
-	_label("Where","Equipment bonuses apply to dungeons and raids.",473,429,481,26,15,GREY)
+	status=_label("Status","",473,326,481,25,17,GOLD)
+	seal_note=_label("SealComparison","",473,351,481,24,16,SEA)
+	action=_button("Claim","",_activate,473,381,481,44)
+	_label("Where","",473,430,481,25,15,GREY)
 	_label("SeasonTitle","Moonwake",14,473,177,40,22,PEARL,true)
 	s.moons.refresh(int(Time.get_unix_time_from_system()))
 	chapter=mini(5,floori(s.moons.rank/30.))
@@ -145,7 +162,9 @@ func setup(hud)->void:
 	track.add_theme_color_override("font_color",SEA)
 	activities=_button("SeasonGuide","Ways to earn XP",_guide,444,472,182,43)
 	activities.tooltip_text="See victory rewards and track your first discoveries."
-	details.assign([header,totals,item,type_text,title,effect,story,status,action,get_node("Where")])
+	details.assign([header,item,type_text,title,effect,story,status,seal_note,action,get_node("Where")])
+	details.append_array(stat_names)
+	details.append_array(stat_values)
 	progress=_label("SeasonXP","",630,476,331,36,19,GOLD,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in s.ORDER.size():
 		var id:int=s.ORDER[i]
@@ -158,10 +177,50 @@ func setup(hud)->void:
 	_show_panel(DETAILS)
 	_refresh()
 	path[selected].grab_focus()
+	_prompts(g.harbor_pad.using_pad)
 
-func _process(_dt:float)->void:
+func _prompts(pad:bool)->void:
+	_pad=pad
+	var key:Array=g.harbor_pad.menu_keys()
+	var shoulders:Array=g.harbor_pad.bindings()
+	get_node("CloseGear").text=("%s    Close"%key[1]) if pad else "Close    Esc"
+	fitting.text=("%s   "%key[3] if pad else "")+("Show my gear" if wizard.preview_set else "Try full set")
+	form_button.text=("%s   "%key[2] if pad else "")+("Item details" if panel==FORMS else "Legendaries")
+	var hint:="Drag to turn    ·    Scroll to zoom"
+	if pad:hint="%s / %s   Slot    ·    Right stick   Inspect"%[shoulders[3],shoulders[4]]
+	_fit(get_node("Spin"),hint,15)
+
+func _input(event:InputEvent)->void:
+	if not is_visible_in_tree() or not is_instance_valid(g) or h.page!="equipment":return
+	if _pad and ((event is InputEventKey or event is InputEventMouseButton) and event.pressed or event is InputEventMouseMotion and event.relative.length_squared()>4.):
+		_stick_ready=g.harbor_pad.inspect_preview().is_zero_approx()
+		_prompts(false)
+
+func pad_button(button:int)->bool:
+	if not _pad:_prompts(true)
+	match button:
+		JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER:
+			var step:=1 if button==JOY_BUTTON_RIGHT_SHOULDER else -1
+			_choose(s.ORDER[posmod(s.ORDER.find(selected)+step,s.ORDER.size())])
+			if panel==FORMS:choices[chosen].grab_focus()
+			else:gear[selected].grab_focus()
+		JOY_BUTTON_X:_try_set()
+		JOY_BUTTON_Y:
+			if panel in [TRACK,GUIDE]:_show_panel(DETAILS)
+			_toggle_forms()
+			if panel==DETAILS:form_button.grab_focus()
+		JOY_BUTTON_RIGHT_STICK:wizard.reset_view()
+		_:return false
+	return true
+
+func _process(dt:float)->void:
 	if not is_visible_in_tree() or not is_instance_valid(g):return
-	if _school!=g.profile.school or _healing_path!=g.profile.healing_path:
+	var look:Vector2=g.harbor_pad.inspect_preview()
+	if look.is_zero_approx():_stick_ready=true
+	elif _stick_ready and h.page=="equipment":
+		if not _pad:_prompts(true)
+		wizard.turn_stick(look,dt)
+	if _school!=g.profile.school or _healing_path!=g.profile.healing_path or _aspect!=g.profile.get("aspect",0) or _nacre!=g.profile.get("nacrewing",false):
 		wizard.refresh()
 		_refresh()
 
@@ -198,6 +257,7 @@ func _refresh_track()->void:
 	track.tooltip_text="Follow six months of permanent upgrades for your gear. Earn 10 XP per enemy plus activity bonuses."
 	get_node("SeasonTitle").text=m.NAMES[chapter] if panel==TRACK else "Moonwake"
 	get_node("Rules").text=("Select an item for details. Upgrades stay on your gear after the season ends." if panel==TRACK else "+10 XP per enemy   ·   Bonus XP for completed activities.  ")+("   Free Flight progress is temporary." if g.free_flight else "")
+	_set_summary()
 	if panel!=TRACK:return
 	_fit(get_node("SeasonNumber"),"Six Moons    /    Rank %d of 180"%m.rank,23)
 	var period:String=("Until "+Time.get_datetime_string_from_unix_time(m.finish,true).substr(0,16)+" UTC") if m.finish>0 else "Six months from your first XP"
@@ -253,7 +313,7 @@ func _show_panel(mode:int)->void:
 	_show_icon()
 	if panel==FORMS:_refresh_forms()
 	form_button.visible=panel not in [GUIDE,TRACK]
-	form_button.text="Item details" if panel==FORMS else "Legendaries"
+	_prompts(_pad)
 	form_button.tooltip_text="Return to the selected item." if panel==FORMS else "Compare eight legendary forms for this slot."
 	activities.text=("Legendaries" if _previous_panel==FORMS else "Item details") if panel==GUIDE else "Ways to earn XP"
 	activities.tooltip_text="Return to the selected item." if panel==GUIDE else "See victory rewards and track your first discoveries."
@@ -271,16 +331,16 @@ func _fit(line:Label,text:String,points:int)->void:
 	line.add_theme_font_size_override("font_size",points)
 	line.text=text
 
-func _power(line:Label,text:String)->void:
+func _power(line:Label,text:String,maximum:=18)->void:
 	line.text=text
-	line.add_theme_font_size_override("font_size",18)
-	for points in [17,16,15]:
-		if line.get_line_count()<=2 or line.get_line_count()<=line.get_visible_line_count():break
+	for points in range(maximum,12,-1):
 		line.add_theme_font_size_override("font_size",points)
+		if line.get_line_count()<=line.get_visible_line_count():break
 
 func _toggle_forms()->void:
 	if panel==FORMS:
 		_show_panel(DETAILS)
+		_refresh()
 		return
 	if forms.is_empty():_build_forms()
 	chosen=maxi(0,s.variant(selected))
@@ -292,29 +352,32 @@ func _build_forms()->void:
 	form_base=_label("BaseStats","",471,115,488,29,18,PEARL)
 	forms.assign([form_title,form_base])
 	for index in 8:
-		var b:=_button("Form%d"%index,"",_select_form.bind(index),469+248*(index%2),155+44*(index/2),242,40)
+		var b:=_button("Form%d"%index,"",_select_form.bind(index),469+248*(index%2),151+37*(index/2),242,34)
 		forms.append(b)
 		choices.append(b)
 		var art:Control=LegendaryIcon.new()
 		art.name="Seal"
 		b.add_child(art)
-		art.position=Vector2(4,2)
-		art.size=Vector2(36,36)
+		art.position=Vector2(4,1)
+		art.size=Vector2(32,32)
 		var caption:Label=h.label("",17,false,PEARL)
 		caption.name="Name"
 		b.add_child(caption)
-		caption.position=Vector2(45,0)
-		caption.size=Vector2(192,40)
+		caption.position=Vector2(41,0)
+		caption.size=Vector2(196,34)
 		caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		caption.clip_text=true
 		b.focus_entered.connect(_select_form.bind(index))
-	form_power=_label("LegendaryPower","",471,329,488,60,17,s.COLORS[1])
+	prior_power=_label("CurrentPower","",471,298,488,46,16,SEA)
+	prior_power.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	prior_power.mouse_filter=MOUSE_FILTER_PASS
+	form_power=_label("LegendaryPower","",471,347,488,44,17,s.COLORS[1])
 	form_power.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	form_power.mouse_filter=MOUSE_FILTER_PASS
-	form_status=_label("LegendaryStatus","",471,389,488,24,16,SEA)
+	form_status=_label("LegendaryStatus","",471,391,488,22,16,GOLD)
 	apply_form=_button("EquipForm","Equip legendary",_attune.bind(false),469,415,242,40)
 	restore_base=_button("RestoreBase","Restore base",_attune.bind(true),717,415,242,40)
-	forms.append_array([form_power,form_status,apply_form,restore_base])
+	forms.append_array([prior_power,form_power,form_status,apply_form,restore_base])
 	for i in 8:
 		var b:=choices[i]
 		if i%2:b.focus_neighbor_left=b.get_path_to(choices[i-1])
@@ -362,17 +425,27 @@ func _preview(index:int)->void:
 		b.add_theme_stylebox_override("hover",h.style(bg.lightened(.11),orange))
 		b.get_node("Name").add_theme_color_override("font_color",orange if i==chosen else SEA if i==current else PEARL)
 	var power:String=s.legendary_text(selected,chosen)
-	_power(form_power,power)
+	var active:String=s.legendary_text(selected) if worn else ""
+	var old:="Worn    /    "+active if not active.is_empty() else "Worn    /    Base stats only. No spell effect."
+	if not worn:old="On equip    /    "+_stat_hint(s.equipped|(1<<selected))
+	elif chosen==current:old="This power is active. Select another form to compare."
+	_power(prior_power,old,16)
+	prior_power.tooltip_text=(_item_name(selected)+"\n" if worn else "")+old
+	prior_power.accessibility_name=old
+	_power(form_power,power,17)
 	form_power.tooltip_text=choices[chosen].tooltip_text
-	var state:String=("Equipped" if worn else "In collection")+"   ·   "+_item_name(selected)
+	var state:String
 	if not owned:
 		state="Open this chest in Item details to equip a legendary." if s.unlocked(selected) else "Unlock this chest at %d seasonal XP."%s.target(selected)
+	elif worn and current==chosen:state="Wearing "+_item_name(selected)
+	elif worn:state=_item_name(selected)+"   →   "+s.legendary_name(selected,chosen)
+	else:state="Preview    /    "+s.legendary_name(selected,chosen)
 	_fit(form_status,state,16)
 	form_status.add_theme_color_override("font_color",SEA if owned else GOLD)
 	apply_form.text="Equipped" if worn and current==chosen else "Replace legendary" if worn and current>=0 else "Equip legendary"
 	apply_form.disabled=not owned or (worn and current==chosen)
 	apply_form.tooltip_text=choices[chosen].tooltip_text
-	apply_form.accessibility_description=choices[chosen].tooltip_text.replace("\n","   ")
+	apply_form.accessibility_description=old+". "+choices[chosen].tooltip_text.replace("\n","   ")
 	restore_base.disabled=not owned or current<0
 	restore_base.tooltip_text="%s\n%s\n%s"%[s.NAMES[selected],s.moons.effect(selected,s.EFFECTS[selected]),s.FLAVOUR[selected]]
 	restore_base.accessibility_description=restore_base.tooltip_text.replace("\n","   ")
@@ -440,9 +513,9 @@ func _build_guide()->void:
 
 func _try_set()->void:
 	wizard.preview_set=not wizard.preview_set
+	_refresh_track()
 	wizard.refresh()
-	fitting.text="Show my gear" if wizard.preview_set else "Try full set"
-	get_node("Spin").text="Full set preview    ·    Drag to turn" if wizard.preview_set else "Drag to turn your wizard"
+	_prompts(_pad)
 
 func _tint_slot(b:Button,id:int,chest:bool,power:String)->void:
 	var earned:bool=s.unlocked(id)
@@ -482,7 +555,60 @@ func _tint_slot(b:Button,id:int,chest:bool,power:String)->void:
 		seal.show()
 		seal.configure(id,index,not bright)
 
+# Show the change for just this slot. A ready chest still needs opening
+# and equipping, so never present its projected stats as already active.
+func _stat(index:int,value:int)->String:
+	return str(value) if index==0 else "+%d%%"%value
+
+func _stat_hint(mask:int)->String:
+	var now:Vector4i=s.expedition_stats(s.equipped)
+	var after:Vector4i=s.expedition_stats(mask)
+	var lines:=PackedStringArray()
+	for i in 4:
+		var delta:=after[i]-now[i]
+		if delta==0:continue
+		lines.append(("%+d"%delta)+("" if i==0 else "%")+" "+ATTRIBUTES[i].to_lower())
+	return "   ·   ".join(lines)
+
+func _compare()->void:
+	var actual:int=s.equipped
+	var projected:=actual^(1<<selected)
+	var worn:bool=s.wearing(selected)
+	var now:Vector4i=s.expedition_stats(actual)
+	var after:Vector4i=s.expedition_stats(projected)
+	var n:=0
+	for slot in s.ORDER:n+=int(s.wearing(slot))
+	header.text=("IF REMOVED" if worn else "IF EQUIPPED")+"     /     %d of 9 worn"%n
+	var spoken:=PackedStringArray()
+	for i in 4:
+		var old:=_stat(i,now[i])
+		var value:=_stat(i,after[i])
+		var change:=after[i]-now[i]
+		var line:=stat_values[i]
+		var ink:=PEARL if change==0 else SEA if change>0 else AMBER
+		line.add_theme_color_override("font_color",ink)
+		_fit(line,old if change==0 else old+"  →  "+value,19)
+		line.accessibility_name=ATTRIBUTES[i]+" "+(old if change==0 else old+" to "+value)
+		spoken.append(line.accessibility_name)
+	var seals:=floori(float(s.moons.best)/30.)
+	var complete:=actual==511 or projected==511
+	var note:="Wear all nine pieces to activate the chapter seals." if seals>0 else "First set bonus at rank 30 with all nine pieces worn."
+	if complete and seals>0:
+		note=("%s set bonus    ·    %d armour, %d%% power, %d%% healing"%["Lose" if worn else "Gain",100*seals,5*seals,5*seals])
+	_fit(seal_note,note,16)
+	seal_note.add_theme_color_override("font_color",(AMBER if worn else SEA) if complete and seals>0 else GREY)
+	_fit(get_node("Where"),"Chest opens first. Equip separately to activate these bonuses." if not s.owned(selected) else "Expedition bonuses apply in dungeons, raids and Endless Tide.",15)
+	var description:=header.text+". "+". ".join(spoken)+". "+note
+	action.accessibility_description=description+" "+action.tooltip_text
+
+func _set_summary()->void:
+	if not wizard.preview_set or panel==TRACK:return
+	var projected:Vector4i=s.expedition_stats(511)
+	_fit(get_node("Rules"),"Full set preview    ·    %d armour    ·    +%d%% power    ·    +%d%% healing    ·    +%d%% speed    ·    Gear unchanged"%[projected.x,projected.y,projected.z,projected.w],16)
+
 func _refresh()->void:
+	_aspect=g.profile.get("aspect",0)
+	_nacre=g.profile.get("nacrewing",false)
 	_school=g.profile.school
 	_healing_path=g.profile.healing_path
 	var school:String=g.schools.title(_school).to_upper()
@@ -495,8 +621,6 @@ func _refresh()->void:
 	var worn:bool=s.wearing(id)
 	var owned:bool=s.owned(id)
 	var unlocked:bool=s.unlocked(id)
-	header.text="EXPEDITION GEAR"
-	totals.text="%d armour    ·    +%d%% power    ·    +%d%% healing"%[roundi(g.armour),roundi((s.power()-1.)*100.),roundi((s.mending()-1.)*100.)]
 	type_text.text=s.RARITY[grade].to_upper()+"     /     "+s.SLOTS[id].to_upper()
 	type_text.add_theme_color_override("font_color",tint)
 	_fit(title,_item_name(id),26)
@@ -517,7 +641,7 @@ func _refresh()->void:
 	status.text="Equipped" if worn else "In your collection" if owned else "A chest is waiting for you." if unlocked else "%d seasonal XP to go"%remaining
 	action.text="Unequip" if worn else "Equip" if owned else "Open chest" if unlocked else "Unlock at %d XP"%s.target(id)
 	action.tooltip_text=power
-	action.accessibility_description=power
+	_compare()
 	action.disabled=not unlocked
 	action.add_theme_stylebox_override("normal",h.style(Color("#14383a"),tint))
 	for slot in s.ORDER:
@@ -550,16 +674,28 @@ func _activate()->void:
 
 func _draw()->void:
 	if not s:return
-	for y in [70.,466.]:draw_line(Vector2(11,y),Vector2(963,y),LINE,1.)
-	draw_line(Vector2(448,81),Vector2(448,449),LINE,1.)
-	var divider:=212 if not itinerary.is_empty() and itinerary[0].visible else 148
-	draw_line(Vector2(469,divider),Vector2(951,divider),LINE,1.)
-	var c:=Vector2(221,255)
-	for radius in [102.,117.,121.]:
-		draw_arc(c,radius,0.,TAU,104,Color("#6b998944"),.93,true)
-	for j in 36:
-		var ray:=Vector2.from_angle(j*TAU/36.)
-		draw_line(c+ray*111.,c+ray*(126. if j%3==0 else 116.),Color(GOLD,.33),1.,true)
+	# Keep the torso and shoes legible against the atelier floor. The chamber
+	# sits behind the rig, never in the 3D viewport or any focus path.
+	var page:=Rect2(Vector2.ZERO,size)
+	Enamel.plate(self,page,Color("#11272c"),Color("#070f15"),Color("#b09d724d"))
+	draw_texture_rect(Enamel.SLATE,page.grow(-1),false,Color("#91bec113"))
+	var recess:=Rect2(6,72,431,390)
+	draw_texture_rect(CHAMBER,recess,false,Color("#b3c8cb"))
+	draw_rect(recess,Color("#99805887"),false,1.)
+	for corner in [Vector2(81,79),Vector2(354,79),Vector2(81,429),Vector2(354,429)]:
+		var step:=Vector2(1 if corner.x<100. else -1,1 if corner.y<200. else -1)
+		Enamel.volute(self,corner,Vector2(step.x,0),Vector2(0,step.y),83.)
+		Enamel.gem(self,corner,3.,GOLD)
+	for y in [70.,466.]:draw_line(Vector2(9,y),Vector2(963,y),Color("#8b825b9f"),1.)
+	draw_line(Vector2(448,81),Vector2(448,451),LINE,1.)
+	var divider:=[165.,146.,212.,146.]
+	draw_line(Vector2(469,divider[panel]),Vector2(956,divider[panel]),LINE,1.)
+	if panel==DETAILS:
+		for i in range(1,4):
+			var x:=464.+i*124.
+			draw_line(Vector2(x,119.),Vector2(x,155.),LINE,1.)
+	elif panel==FORMS:
+		draw_line(Vector2(469.,345.),Vector2(956.,345.),LINE,1.)
 	for i in 8:
 		var start:=Vector2(92.+108.*i,555.)
 		var t:=clampf(float(s.xp-s.MILESTONES[i])/(s.MILESTONES[i+1]-s.MILESTONES[i]),0.,1.)

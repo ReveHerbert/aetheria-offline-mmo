@@ -73,7 +73,7 @@ func _reset_view()->void:
 
 func _process(dt:float)->void:
 	if not is_visible_in_tree() or hud.page!="stable" or selected<0:return
-	var look:Vector2=g.harbor_pad.inspect_mount()
+	var look:Vector2=g.harbor_pad.inspect_preview()
 	if look.is_zero_approx():
 		_neutral=true
 		return

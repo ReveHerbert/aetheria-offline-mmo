@@ -155,7 +155,7 @@ func _motion(g,event:InputEventJoypadMotion)->bool:
 		if g.hud.page in ["pause","layout"]:
 			if _focused and absf(value)>.5:using_pad=true
 			return true
-		return g.hud.page in ["finder","stable"] or g.hud.harbor_dock.pad_item!=null
+		return g.hud.page in ["finder","stable","equipment"] or g.hud.harbor_dock.pad_item!=null
 	if absf(value)>_dead:using_pad=true
 	if _left.length()<=_dead:_block_left=false
 	if _right.length()<=_dead:_block_right=false
@@ -198,6 +198,11 @@ func handle(g,event:InputEvent)->bool:
 		g.hud.open("pause")
 		g.hud.modal.find_child("GraphicsSettings",true,false).grab_focus()
 		return true
+	if g.hud.page=="equipment":
+		var sheet=g.hud.modal.find_child("Moonwake",true,false)
+		if sheet and sheet.pad_button(button):
+			_held[button]=true
+			return true
 	if g.hud.page=="stable":
 		var stable=g.hud.modal.find_child("TideStables",true,false)
 		if stable and stable.pad_button(button):
@@ -310,7 +315,7 @@ static func ally_index(roster:Array,count:int,current:int,forward:bool,expeditio
 
 # The stable reads the same curved dead zone without releasing the
 # camera lock. Leave the stick neutral before steering in town again.
-func inspect_mount()->Vector2:
+func inspect_preview()->Vector2:
 	return radial(_right,_dead) if _focused and _device>=0 else Vector2.ZERO
 
 func movement()->Vector2:

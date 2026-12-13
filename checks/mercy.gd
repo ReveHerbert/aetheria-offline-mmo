@@ -62,6 +62,10 @@ func _start():
 		expect(boss.hp==initial and is_same(g.selected_enemy,boss),"no strike")
 		for id in [0,6,7,8]:
 			for variant in [1,2,5]:
+				var text:String=g.season.legendary_text(id,variant)
+				if id==0 and variant==2:expect("half ally HP" in text,"healer threshold")
+				elif id in [6,7]:expect("Basic heals mend" in text and "Other casts" in text,"conditional extra")
+				else:expect(("Mend up to two" if variant==1 else "Mend one") in text,"healer extra")
 				g.powers._activate(g,id,variant,boss,true)
 				expect(boss.hp==initial,"legendary from heal %d/%d"%[id,variant])
 		expect(g.Schools.base_hit(6,0,1)==0.,"tooltip")
