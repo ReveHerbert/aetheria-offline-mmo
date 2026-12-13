@@ -970,6 +970,11 @@ func _cast(i:int,slot:int,j:int) -> bool:
 		if i==0 and (slot!=1 or not auto):_say("Move closer" if origin.distance_to(dest)>RANGE else "Stone blocks the cast")
 		return false
 	u.cd[slot]=Schools.BOOK[kind][slot-1].cd
+	# Last Watch's compact rows have no room for a spell log. Only record
+	# casts that passed all checks. The round clock also stops while paused.
+	if size_mode==20 and u.team==1:
+		u.last_spell=slot
+		u.cast_at=time_left
 	u.cast=.35
 	game.face(u.node,dest-origin)
 	game.animate(u.figure,"cast")

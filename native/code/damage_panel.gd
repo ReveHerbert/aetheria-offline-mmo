@@ -49,6 +49,9 @@ static func _avoid(g)->Array[Rect2]:
 				reserved[0]=view._strait_roster_box(0)
 				reserved[1]=view._strait_roster_box(1)
 				reserved[3]=view._strait_score_box()
+				if arena.size_mode==20:
+					var rival:Rect2=view._rival_box()
+					if rival.has_area():reserved.append(rival)
 			if arena.get("size_mode")==5:
 				reserved[0].size.y=286.
 				reserved[1].size.y=286.

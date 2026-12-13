@@ -132,7 +132,7 @@ func _at(point: Vector2) -> String:
 			return key
 	if _page=="battle" and SPELL_BAR.has_point(point):return "hud"
 	if _page=="battle" and (arena.size_mode>=10 or arena.elimination):
-		if _strait_score_box().has_point(point):return "hud"
+		if _strait_score_box().has_point(point) or _rival_box().has_point(point):return "hud"
 		for side in 2:
 			if _strait_roster_box(side).has_point(point):return "hud"
 		if arena.notice!="" and STRAIT_NOTICE.has_point(point):return "hud"
@@ -183,6 +183,8 @@ func _position_units() -> void:
 		occupied[2]=_strait_roster_box(0)
 		occupied[3]=_strait_roster_box(1)
 		occupied.append(STRAIT_TIP)
+		var rival:=_rival_box()
+		if rival.has_area():occupied.append(rival.grow(6.))
 	if arena.team_count==3:
 		occupied[1]=TRIO_CLOCK
 		occupied[2]=Rect2(24,0,226,148)
@@ -751,6 +753,8 @@ func _match_hud() -> void:
 			_line(p.x+40,p.y+39,168.,SEA if arena.heal_target==index else GOLD)
 			_mark(p+Vector2(210,29),unit.team,GOLD)
 		if _plates.has(index): _plate(index,unit,_plates[index],selected,over,tint)
+	var rival:=_rival_box()
+	if rival.has_area():_draw_rival(rival,arena.units[arena.target])
 	if not arena.units.is_empty(): _spell_bar(arena.units[0])
 	if not arena.notice.is_empty():
 		_inscription(STRAIT_NOTICE,arena.notice,PAPER,18)
@@ -759,6 +763,46 @@ func _match_hud() -> void:
 static func _percent(unit:Dictionary)->int:
 	if unit.hp>=unit.max_hp:return 100
 	return clampi(ceili(100.*unit.hp/unit.max_hp),0,99)
+
+# A single pinned rival between the clock and the Ember roster. This
+# remains readable when the field is too crowded to fit a floating name.
+func _rival_box()->Rect2:
+	if arena.size_mode!=20 or arena.state!="battle" or arena.choosing:return Rect2()
+	if arena.units.is_empty() or arena.units[0].hp<=0. or not arena._enemy(0,arena.target):return Rect2()
+	return Rect2(959,14,221,99 if arena.units[arena.target].has("last_spell") else 55)
+
+func _rival_status(u:Dictionary)->String:
+	if u.immune>0.:return "Immune"
+	if u.stun>0.:return "Stunned"
+	if u.rooted>0.:return "Rooted"
+	if u.shield>0.:return "Shielded"
+	var start:Vector3=arena.units[0].node.position
+	var finish:Vector3=u.node.position
+	if start.distance_to(finish)>arena.RANGE:return "Out of range"
+	return "Behind cover" if arena._blocked(start,finish) else "In reach"
+
+func _last_spell_label(u:Dictionary)->String:
+	var age:=floori(u.cast_at-arena.time_left)
+	return "Last spell" if age<2 else "Last spell   ·   %d s ago"%age
+
+func _draw_rival(box:Rect2,u:Dictionary)->void:
+	var p:=box.position
+	_fade(box,Color("#060f10fa"),Color("#0d1919e6"),true)
+	_line(p.x,p.y,box.size.x,Color(GOLD,.55))
+	_line(p.x,box.end.y,box.size.x,Color(GOLD,.38))
+	_mark(p+Vector2(15,13),u.team,TEAM_COLORS[1])
+	_text(p.x+29,p.y+19,128,u.tag,18,PAPER)
+	_text(p.x+159,p.y+19,52,"%d%%"%_percent(u),16,GOLD,RIGHT)
+	Vesper.rail(self,Rect2(p+Vector2(11,25),Vector2(199,5)),u.hp/u.max_hp,Vesper.ENEMY)
+	if u.shield>0.:_line(p.x+11,p.y+23,199,GOLD)
+	_text(p.x+10,p.y+49,100,_unit_school(u),15,Schools.aspect_color(u.school,u.aspect))
+	_text(p.x+111,p.y+49,100,_rival_status(u),15,SILVER,RIGHT)
+	if not u.has("last_spell"):return
+	var slot:int=u.last_spell
+	var spell:Dictionary=_unit_book(u)[slot-1]
+	draw_texture_rect(_ability_icon(u,slot),Rect2(p+Vector2(9,55),Vector2(39,39)),false)
+	_text(p.x+56,p.y+69,156,_last_spell_label(u),14,GOLD)
+	_text(p.x+56,p.y+89,156,spell.title,17,PAPER)
 
 func _company_row(index:int,u:Dictionary,box:Rect2,tint:Color,hue:Color,selected:bool,over:bool)->void:
 	var p:=box.position
@@ -844,10 +888,17 @@ func _preview_icon(shown:int,path:int,slot:int,aspect:int=0)->Texture2D:
 	if shown==1 and aspect==0 and arena.preview_nacre and slot in range(1,6):return preload("res://code/nacre_icons.gd").icon(slot)
 	return SpellArt.icon(shown,slot,path,aspect)
 
-func _ability_icon(player:Dictionary,slot:int)->Texture2D:
-	if player.get("nacrewing",false) and slot in range(1,6):return preload("res://code/nacre_icons.gd").icon(slot)
-	var path:int=player.get("fallen_path",-1)
-	return SpellArt.icon(player.school,slot,arena.game.profile.healing_path if path<0 else path,player.get("aspect",0))
+# Rival spells must use the caster's training even when the player is
+# Nacrewing or is browsing another healing path while spectating.
+func _unit_book(unit:Dictionary)->Array:
+	if unit.get("nacrewing",false):return arena.game.nacre_spells.BOOK
+	if unit.school==1 and unit.aspect==0:return Schools.BOOK[1]
+	return arena.game.schools.book(unit.school,unit.get("fallen_path",unit.get("healing_path",-1)),unit.aspect)
+
+func _ability_icon(unit:Dictionary,slot:int)->Texture2D:
+	if unit.get("nacrewing",false) and slot in range(1,6):return preload("res://code/nacre_icons.gd").icon(slot)
+	var path:int=unit.get("fallen_path",unit.get("healing_path",-1))
+	return SpellArt.icon(unit.school,slot,arena.game.profile.healing_path if path<0 else path,unit.get("aspect",0))
 
 # Only the direct heal stays locked to a healthy ally. Other cures
 # fall back to the weakest reachable ally, even with a portrait pinned.
@@ -926,7 +977,7 @@ func _spell_bar(player: Dictionary) -> void:
 	var aspect:int=player.get("aspect",0)
 	var nacre:bool=player.get("nacrewing",false)
 	var frost:bool=player.school==1 and aspect==0
-	var spells:Array=arena.game.nacre_spells.BOOK if nacre else Schools.BOOK[1] if frost else arena.game.schools.book(player.school,path,aspect)
+	var spells:=_unit_book(player)
 	var page:=Fieldbook.page(player.school,arena.game.profile.healing_path if path<0 else path,aspect,nacre)
 	var healer:bool=player.school==Schools.HEALER and player.hp>0.
 	var patient:=_patient_note() if healer else ""
