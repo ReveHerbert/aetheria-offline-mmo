@@ -56,6 +56,8 @@ func clear() -> void:
 	if is_instance_valid(_magic):
 		_magic.clear()
 		for finished in _magic.get_children():
+			# Magic.clear() silences the contact voices and reuses them next match.
+			if finished is AudioStreamPlayer3D:continue
 			finished.free()
 	for piece in _live:
 		piece.free()

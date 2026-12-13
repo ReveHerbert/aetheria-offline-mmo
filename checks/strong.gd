@@ -93,7 +93,13 @@ func _probe()->void:
 	root.add_child(g)
 	g.set_physics_process(false)
 	check(g.QA and g.town,"real realm setup")
-	var control:Shader=load("res://control.gdshader")
+	# The reference shader ships with the test suite, outside the game export.
+	var fixture:String=get_script().resource_path.get_base_dir().path_join("control.gdshader")
+	var control:=load(fixture) as Shader
+	if not control or control.code.is_empty() or control==Contacts.CONTACT_SHADER:
+		printerr("Missing or invalid impact reference shader: ",fixture)
+		quit(2)
+		return
 	Contacts._surface=Contacts._build()
 	for kind in 7:
 		baseline.clear()

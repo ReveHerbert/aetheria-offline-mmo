@@ -157,11 +157,16 @@ func _free_keys()->void:
 		board.firing=false
 		board.moving=Vector2.ZERO
 
+func _halt_audio()->void:
+	if not ocean:return
+	if ocean.sound:ocean.sound.halt()
+	if ocean.effects:ocean.effects._magic.contacts.resonance.clear()
+
 func exit_mode()->void:
 	if not _attached:return
 	# A final on-press hit can precede the next fixed simulation step.
 	if board and not board.events.is_empty():_collect()
-	if ocean and ocean.sound:ocean.sound.halt()
+	_halt_audio()
 	_restore()
 	page="closed"
 	hide()
@@ -188,7 +193,7 @@ func _pause()->void:
 		_collect()
 		if page!="battle":return
 		_free_keys()
-		if ocean.sound:ocean.sound.halt()
+		_halt_audio()
 		page="pause"
 	else:page="battle"
 	marks.queue_redraw()
@@ -228,7 +233,7 @@ func _action(id:String)->void:
 		"change":
 			frame.hide()
 			page="choose"
-			if ocean.sound:ocean.sound.halt()
+			_halt_audio()
 		"pause","resume":_pause()
 		"zoom":ocean.wide=not ocean.wide
 		"heart","siege":board.promote(int(id=="heart"))
