@@ -1,0 +1,1877 @@
+diff --git a/Full/game/code/arena_capture.gd b/Full/game/code/arena_capture.gd
+index d068867..f3e1e8e 100644
+--- a/Full/game/code/arena_capture.gd
++++ b/Full/game/code/arena_capture.gd
+@@ -35,7 +35,7 @@ func begin(arena)->void:
+ 	arena._isle.add_child(root)
+ 	for team in 2:
+ 		var base:=_ring(team)
+-		base.position=bases[team]
++		base.position=bases[team]+Vector3.UP*.065
+ 		root.add_child(base)
+ 		var banner:=_banner(team)
+ 		banner.name="TideFlag" if team==0 else "EmberFlag"
+@@ -56,7 +56,6 @@ func _ring(team:int)->MeshInstance3D:
+ 	mesh.bottom_radius=1.67
+ 	mesh.height=.12
+ 	body.mesh=mesh
+-	body.position.y=.065
+ 	var mat:=StandardMaterial3D.new()
+ 	mat.albedo_color=(TIDE if team==0 else EMBER).darkened(.35)
+ 	mat.roughness=.76
+@@ -114,7 +113,7 @@ func _drop(arena,id:int)->void:
+ 	u.erase("carries_flag")
+ 	flags[team].state="dropped"
+ 	flags[team].carrier=-1
+-	flags[team].point=u.node.position
++	flags[team].point=Vector3(u.node.position.x,0.,u.node.position.z)
+ 	_say(arena,"%s flag dropped"%["Tide" if team==0 else "Ember"])
+ 
+ func on_death(arena,id:int)->void:
+@@ -129,12 +128,14 @@ func advance(arena,_dt:float)->void:
+ 		var f:Dictionary=flags[team]
+ 		var carrier:int=int(f.carrier)
+ 		if f.state=="carried" and (carrier<0 or carrier>=arena.units.size() or arena.units[carrier].hp<=0.):
+-			_drop(arena,carrier)
++			if carrier<0 or carrier>=arena.units.size():_home_flag(team)
++			else:_drop(arena,carrier)
+ 			continue
++		if f.state=="carried":continue
+ 		for i in arena.units.size():
+ 			var u:Dictionary=arena.units[i]
+ 			if u.hp<=0.:continue
+-			var gap:float=u.node.position.distance_to(f.point)
++			var gap:float=Vector2(u.node.position.x-f.point.x,u.node.position.z-f.point.z).length()
+ 			if f.state=="dropped" and u.team==team and gap<=1.65:
+ 				_home_flag(team)
+ 				_say(arena,"%s flag returned"%["Tide" if team==0 else "Ember"])
+@@ -150,7 +151,7 @@ func advance(arena,_dt:float)->void:
+ 		if u.hp<=0. or not u.has("carries_flag"):continue
+ 		var enemy_flag:int=int(u.carries_flag)
+ 		var own_flag:int=int(u.team)
+-		if flags[own_flag].state=="home" and u.node.position.distance_to(bases[own_flag])<=1.95:
++		if flags[own_flag].state=="home" and u.node.position.slide(Vector3.UP).distance_to(bases[own_flag])<=1.95:
+ 			scores[u.team]+=1
+ 			u.erase("carries_flag")
+ 			_home_flag(enemy_flag)
+@@ -164,26 +165,27 @@ func bot_goal(arena,id:int)->Variant:
+ 	if not enabled or flags.size()!=2 or id<0 or id>=arena.units.size():return null
+ 	var u:Dictionary=arena.units[id]
+ 	if u.hp<=0.:return null
+-	if u.has("carries_flag"):return bases[u.team]
++	if u.has("carries_flag"):
++		return u.node.position if u.node.position.distance_to(bases[u.team])<1.2 else bases[u.team]
+ 	var slot:int=id%arena.size_mode
+ 	var own:Dictionary=flags[u.team]
+ 	var foe:Dictionary=flags[1-u.team]
+-	if own.state=="dropped" and slot in [1,2]:return own.point
+-	if slot in [1,2] and foe.state in ["home","dropped"]:return foe.point
++	if slot in [3,4] and own.state=="carried":
++		return arena.units[own.carrier].node.position
++	if own.state=="dropped" and slot in [1,3,4]:return own.point
++	# Leave the healers free to look after their team.
++	if slot in [1,6] and foe.state in ["home","dropped"]:return foe.point
+ 	return null
+ 
+ func carry_slow(arena,id:int)->bool:
+ 	return enabled and id>=0 and id<arena.units.size() and arena.units[id].has("carries_flag")
+ 
+ func status()->String:
+-	return "Capture the flags   ·   %d–%d   ·   first to %d"%[scores[0],scores[1],GOAL]
+-
+-func _capture_winner(arena)->int:
+-	if not enabled:return -2
+-	if winner>=0:return winner
+-	if time_left(arena)>0.:return -1
+-	if scores[0]!=scores[1]:return 0 if scores[0]>scores[1] else 1
+-	return -2
+-
+-func time_left(arena)->float:
+-	return arena.time_left
++	return "Tide  %d   –   %d  Ember    ·    First to %d"%[scores[0],scores[1],GOAL]
++
++func flag_label(team:int)->String:
++	if flags.size()!=2:return ""
++	match flags[team].state:
++		"carried":return "Taken"
++		"dropped":return "Dropped"
++		_:return "Home"
+diff --git a/Full/game/code/arena_match.gd b/Full/game/code/arena_match.gd
+index fbc1bb5..44a856c 100644
+--- a/Full/game/code/arena_match.gd
++++ b/Full/game/code/arena_match.gd
+@@ -655,7 +655,7 @@ func handle(event:InputEvent) -> bool:
+ 			if down and key==KEY_G and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+ 				battleground(10)
+ 				return true
+-			if down and key==KEY_C and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
++			if click=="capture" or (down and key==KEY_C and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed)):
+ 				capture.toggle(self)
+ 				return true
+ 			if down and key==KEY_N:
+@@ -870,6 +870,10 @@ func _best_enemy(id:int) -> int:
+ 		var covered:=_blocked(u.node.position,candidate.node.position)
+ 		if covered:weight+=4.
+ 		if candidate.school==6:weight-=.8
++		if capture.enabled and id!=0 and candidate.has("carries_flag"):
++			# Defenders converge on the stolen flag. A clear shot still
++			# wins over an unreachable target behind a pillar.
++			weight-=16. if id%size_mode in [3,4] else 5.
+ 		# Estimate pressure from the visible third duo, without consulting
+ 		# another wizard's private target or the player's selection.
+ 		if team_count==3 and id!=0:
+@@ -928,35 +932,48 @@ func recovery_scale() -> float:
+ 	# Arena healing and shields stay at full strength for the whole match.
+ 	return 1.
+ 
+-func _proc_multiplier(u:Dictionary) -> float:
++func _cast_scale(u:Dictionary,snapshot:float)->float:
++	if not is_same(u,units[0]):return 1.
++	return snapshot if snapshot>=0. else game.ten.factor
++
++func _proc_multiplier(u:Dictionary,healing:=false,surge:=false) -> float:
+ 	# Every combatant can trigger a burst proc. The player's equipped
+ 	# specialization supplies their chance; AI combatants use the same 10%
+ 	# baseline. A proc multiplies this event by 2x–5x, never more.
+ 	var triggered:bool=game.orders.crit(game.profile) if is_same(u,units[0]) else game.orders.rolls.randf()<.1
+-	if not triggered:return 1.
+-	if not is_same(u,units[0]):game.orders.criticals+=1
+-	var multiplier:float=game.orders.rolls.randf_range(2.,5.)
+-	u.proc_until=game.clock+1.
+-	u.proc_multiplier=multiplier
++	if not triggered and not surge:return 1.
++	if triggered and not is_same(u,units[0]):game.orders.criticals+=1
++	# Four equal tiers make an actual 5x possible. Preserve the strongest
++	# pulse of a multi-target spell long enough to read on its caster.
++	var multiplier:int=game.orders.rolls.randi_range(2,5) if triggered else 1
++	# A Fervor surge and a critical compete for the same burst slot.
++	# A saved periodic pulse keeps its cast's surge, never a later cast's.
++	if surge:multiplier=maxi(3,multiplier)
++	if u.get("proc_until",0.)<=game.clock or multiplier>=u.get("proc_multiplier",0):
++		u.proc_until=game.clock+1.25
++		u.proc_multiplier=multiplier
++		u.proc_heal=healing
+ 	return multiplier
+ 
+-func _heal(u:Dictionary,ally:Dictionary,amount:float):
++func _heal(u:Dictionary,ally:Dictionary,amount:float,snapshot:float=-1.):
+ 	if ally.hp<=0. or ally.hp>=VITALITY or amount<=0.:return
+-	if is_same(u,units[0]):amount*=game.ten.factor
++	var scale:=_cast_scale(u,snapshot)
++	amount*=game.ten.PVP if scale>=2. else scale
+ 	if u.school==Schools.HEALER:amount*=HEALER_POWER
+ 	if u.has("season_item"):amount*=1.10 if u.season_item==3 else 1.08 if u.season_item==5 else 1.
+ 	if u.get("healing_path",0)==2 and not is_same(u,units[0]) and ally.hp<ally.max_hp*.5:amount*=4./3.
+-	amount*=_proc_multiplier(u)
++	amount*=_proc_multiplier(u,true,scale>=2.)
+ 	var actual:=minf(VITALITY-ally.hp,amount*Balance.RESTORE)
+ 	ally.hp+=actual
+ 	u.healing+=actual
+ 	if size_mode==HOST and u.school==Schools.HEALER:ally.care=game.clock
+ 
+-func _hurt(u:Dictionary,foe:Dictionary,power:float):
++func _hurt(u:Dictionary,foe:Dictionary,power:float,snapshot:float=-1.):
+ 	if game.nacre_spells.protected_ally(foe):return
+ 	if foe.immune>0. or foe.hp<=0.:return
+-	var proc:float=_proc_multiplier(u) if power>0. else 1.
+-	if is_same(u,units[0]):power*=game.ten.factor
++	var scale:=_cast_scale(u,snapshot)
++	var proc:float=_proc_multiplier(u,false,scale>=2.) if power>0. else 1.
++	power*=game.ten.PVP if scale>=2. else scale
+ 	if u.get("eons",0.)>game.clock:power*=1.14
+ 	power*=Balance.DAMAGE*1.35*proc
+ 	if u.has("season_item"):power*=1.06 if u.season_item==2 else 1.08 if u.season_item==5 else 1.
+@@ -1006,7 +1023,7 @@ func _grove_watch(owner:Dictionary,key:String,dt:float)->void:
+ 				if ally.hp<=0. or ally.hp>=VITALITY:continue
+ 				var spot:Vector3=ally.node.position
+ 				if spot.distance_to(trunk)>4.6 or _blocked(trunk,spot):continue
+-				_heal(owner,ally,6.*tree.get("fervor",1.))
++				_heal(owner,ally,6.,tree.get("fervor",1.))
+ 				if size_mode!=HOST or (_field_fx(owner) and _field_fx(ally)):game.magic.arc(trunk+Vector3.UP*2.,spot+Vector3.UP,Color("#a3e6ba"),.021)
+ 			continue
+ 		var closest:=-1
+@@ -1021,7 +1038,7 @@ func _grove_watch(owner:Dictionary,key:String,dt:float)->void:
+ 		if closest>=0:
+ 			var rival:=units[closest]
+ 			if size_mode!=HOST or _field_fx(rival):game.magic.arc(trunk+Vector3.UP*2.15,rival.node.position+Vector3.UP*.92,Color("#9ae093"),.027)
+-			_hurt(owner,rival,7.*tree.get("fervor",1.))
++			_hurt(owner,rival,7.,tree.get("fervor",1.))
+ 	if tree.age>=duration:owner.erase(key)
+ 
+ # Every spell retains its team-coloured projectile and gameplay. Only the
+@@ -1048,7 +1065,7 @@ func _chant(u:Dictionary,slot:int,j:int,amount:float,kind:String,color:Color)->v
+ 	var list:Array=u.chants
+ 	for i in range(list.size()-1,-1,-1):
+ 		if list[i].slot==slot and list[i].id==j:list.remove_at(i)
+-	list.append({"slot":slot,"id":j,"kind":kind,"power":amount*game.ten.factor,"color":color,"left":3 if kind=="hot" else 4,"time":.65})
++	list.append({"slot":slot,"id":j,"kind":kind,"power":amount,"scale":game.ten.factor,"color":color,"left":3 if kind=="hot" else 4,"time":.65})
+ 
+ func _advance_chants(u:Dictionary,dt:float)->void:
+ 	var list:Array=u.chants
+@@ -1064,8 +1081,8 @@ func _advance_chants(u:Dictionary,dt:float)->void:
+ 		var at:Vector3=ally.node.position
+ 		var source:Vector3=u.node.position
+ 		if source.distance_to(at)>RANGE or _blocked(source,at):continue
+-		if c.kind=="hot":_heal(u,ally,c.power)
+-		else:_hurt(u,ally,c.power)
++		if c.kind=="hot":_heal(u,ally,c.power,c.scale)
++		else:_hurt(u,ally,c.power,c.scale)
+ 		if DisplayServer.get_name()=="headless":continue
+ 		if c.kind=="summon":
+ 			var wing:=source+Vector3(.65*cos(c.left*2.),1.8,.65*sin(c.left*2.))
+@@ -1496,6 +1513,7 @@ func _spell_centre(id:int,slot:int,foe:int)->int:
+ 		if u.aspect==1 and marked and slot==3:radius=4.1
+ 		if u.school==2 and slot==4:radius=6.
+ 		var score:=.44 if j==foe else .0
++		if capture.enabled and id%size_mode in [3,4] and candidate.has("carries_flag"):score+=12.
+ 		if slot==3 and marked:score+=2.5
+ 		if slot==2 and candidate.stun>0.:score-=1.
+ 		if candidate.hp<VITALITY*.18:score+=1.
+@@ -1526,7 +1544,7 @@ func _rotation(id:int,reachable:int)->Array:
+ 			if ally.hp<VITALITY*.55 and ally.shield<=0.:danger=true
+ 	if u.school==Schools.HEALER:
+ 		var hurt:float=(VITALITY-units[reachable].hp)/Balance.ARMOUR
+-		if recovery_scale()<.31 or (duel_seconds>0. and hurt<82.):return [1,4,2]
++		if duel_seconds>0. and hurt<82.:return [1,4,2]
+ 		if size_mode==HOST:
+ 			if wounded>=4 and hurt>180.:return [5,3,2,4,1]
+ 			if wounded>=2 and not danger:return [3,2,5,4,1]
+@@ -1639,7 +1657,7 @@ func _bot(id:int,dt:float) -> Vector3:
+ 	# Don't spend the next cast on a ward that cannot reach the injured
+ 	# wizard. Keep the opening until an existing cast delay expires.
+ 	var patient:=aid if aid>=0 else reachable
+-	if patient!=id and units[patient].hp<VITALITY*.5 and recovery_scale()>=.31:
++	if patient!=id and units[patient].hp<VITALITY*.5:
+ 		var goal:Vector3=units[patient].node.position
+ 		var ready:float=minf(u.cd[2],minf(u.cd[3],u.cd[5]))
+ 		# Silver Current is worth eight Dawn Ray heals. Keep an imminent
+@@ -1762,7 +1780,7 @@ func _advance(i:int,dt:float):
+ 	if u.bloom>0.:
+ 		u.bloom-=dt
+ 		if u.bloom<=0.:
+-			_hurt(units[u.seed_owner],u,4.*u.get("seed_scale",1.))
++			_hurt(units[u.seed_owner],u,4.,u.get("seed_scale",1.))
+ 			if u.hp<=0.:return
+ 	var dir:=_manual() if i==0 else _field_direction(i,u,dt) if size_mode==HOST else _bot(i,dt)
+ 	if capture.enabled and i>0:
+@@ -1793,16 +1811,15 @@ func _resolve(dt:float):
+ 			lives[u.team]+=1
+ 			life[u.team]+=u.hp
+ 			living+=1
+-	var flag_winner:int=capture._capture_winner(self)
+-	if flag_winner>=0:
+-		winner=flag_winner
+-	elif groups>1 and (elimination() or time_left>0.):
++	if capture.enabled and capture.winner>=0:
++		winner=capture.winner
++	elif groups>1 and (time_left>0. or (elimination() and not capture.enabled)):
+ 		if living==2:duel_seconds+=dt
+ 		return
+ 	else:
+-		# A knockout removes just that duo. At the time limit capture score
+-		# breaks ties before remaining health is compared.
+-		if capture.enabled and capture.scores[0]!=capture.scores[1]:
++		# A wipe decides the match even if the losing side banked a flag.
++		# At the horn compare captures, then surviving HP, then draw.
++		if groups>1 and capture.enabled and capture.scores[0]!=capture.scores[1]:
+ 			winner=0 if capture.scores[0]>capture.scores[1] else 1
+ 		else:
+ 			var peak:float=life.max()
+diff --git a/Full/game/code/arena_view.gd b/Full/game/code/arena_view.gd
+index f00b0cd..1096aa2 100644
+--- a/Full/game/code/arena_view.gd
++++ b/Full/game/code/arena_view.gd
+@@ -94,6 +94,7 @@ func _layout() -> void:
+ 				for i in FORMATS.size():
+ 					_boxes["mode%d"%FORMATS[i]] = Rect2(181+i*70,73,66,45)
+ 				_boxes.start = Rect2(284,660,383,44)
++				if arena.notice.is_empty():_boxes.capture=Rect2(261,749,206,39)
+ 				_boxes.court_prev = Rect2(348,20,47,38)
+ 				_boxes.court_next = Rect2(620,20,47,38)
+ 		"paused":
+@@ -369,7 +370,9 @@ func _school_list() -> void:
+ 		draw_line(Vector2(x,144),Vector2(x,653),Color(GOLD,.3),1.,true)
+ 		Inlay.gem(self,Vector2(x,138),5.,GOLD)
+ 		Inlay.gem(self,Vector2(x,658),5.,GOLD)
+-	_text(62,49,595,("Battleground   ·   10v10   ·   Capture the flags" if arena.capture.enabled else ("Offline   ·   Team elimination" if arena.elimination() else "Offline skirmish   ·   90 seconds")) if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
++	var heading:="Offline   ·   Team elimination" if arena.elimination() else "Offline skirmish   ·   90 seconds"
++	if arena.capture.enabled:heading="Capture the flag   ·   90 seconds"
++	_text(62,49,277 if lobby else 595,heading if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
+ 	if arena.capture.enabled and not lobby:_text(62,77,595,arena.capture.status(),16,SEA)
+ 	_text(60,109,400,"Arena" if lobby else "Schools",38 if lobby else 46,PAPER,LEFT,true)
+ 	if lobby:
+@@ -466,12 +469,15 @@ func _school_list() -> void:
+ 		_action("start","A" if pad else "Enter","Start match    ·    "+arena.format_label(),true)
+ 		_action("close","B" if pad else "Esc","Back to hub")
+ 		var briefing:="One life each   ·   Eliminate the opposing team" if arena.elimination() else "One life each   ·   Last team standing"
+-		if arena.capture.enabled:briefing="10v10   ·   Capture 3 flags   ·   One life   ·   no respawns"
++		if arena.capture.enabled:briefing="First to 3   ·   Score with your flag home   ·   One life"
+ 		if arena.size_mode==50:briefing="10 healers per side    ·    49 AI allies vs 50 rivals    ·    One life"
+ 		_text(62,740,605,briefing,16 if arena.size_mode==50 else 20,PAPER,MID,true)
+ 		if arena.notice.is_empty():
+-			var keys:="D-pad   Format     ·     Y   Capture flags     ·     LB / RB   Court     ·     A   Fight" if pad else "Tab   Format     ·     C   Capture flags     ·     Enter   Fight"
+-			_text(62,776,605,keys,16,SILVER,MID)
++			var accent:=SEA if _hover=="capture" else GOLD if arena.capture.enabled else SILVER
++			Inlay.plate(self,_boxes.capture,Color(accent,.18),Color(accent,.035),Color(accent,.50),5.)
++			_text(62,774,194,"D-pad   Format" if pad else "Tab   Format",16,SILVER,MID)
++			_text(262,774,204,("Y" if pad else arena.game.key_label(KEY_C))+"   Capture the flag"+("   ✓" if arena.capture.enabled else ""),17,accent,MID)
++			_text(472,774,194,"A   Fight" if pad else "Enter   Fight",16,SILVER,MID)
+ 	else:
+ 		_action("close","Esc","Cancel")
+ 	if not arena.notice.is_empty():
+@@ -624,11 +630,13 @@ func _mark(center: Vector2,team: int,tint: Color) -> void:
+ 		draw_polyline(PackedVector2Array([center+Vector2(-6,-4),center+Vector2(0,4),center+Vector2(6,-4)]),tint,1.8,true)
+ 		draw_line(center+Vector2(0,-6),center+Vector2(0,-2),tint,1.6,true)
+ 
+-func _team_score(controller:bool,_scale_pct:int)->void:
+-	var clock:=maxi(0,floori(arena.elapsed()))
++func _team_score(controller:bool)->void:
++	var flags:bool=arena.capture.enabled
++	var clock:=maxi(0,ceili(arena.time_left) if flags else floori(arena.elapsed()))
+ 	var box:=_team_score_box()
+ 	_fade(box,Color("#08131afb"),Color("#05111b26"),true)
+-	_text(497,19,446,arena.map_name()+"    ·    "+arena.format_label()+"    ·    Elimination",15,SILVER,MID,true)
++	var headline:String=arena.capture.status() if flags else arena.map_name()+"    ·    "+arena.format_label()+"    ·    Elimination"
++	_text(497,19,446,headline,17 if flags else 15,GOLD if flags else SILVER,MID,true)
+ 	_text(667,54,106,"%d:%02d"%[floori(clock/60.),clock%60],27,PAPER,MID,true)
+ 	for side in 2:
+ 		var tint:=_team_color(side)
+@@ -642,9 +650,22 @@ func _team_score(controller:bool,_scale_pct:int)->void:
+ 		for j in arena.size_mode:
+ 			var bar:=Rect2(x+j*step,61,step-1.6,3.)
+ 			draw_rect(bar,tint if j<count else Color(MUTED,.19))
+-	var rules:="One life    ·    Heal steady    ·    Burst procs 2×–5×"
++		if flags:_text(x,84,156,"Flag   ·   "+arena.capture.flag_label(side),16,tint,MID)
++	if flags:
++		_text(655,84,130,"One life",15,SILVER,MID)
++		return
++	var rules:="One life    ·    Full healing    ·    2×–5× bursts"
+ 	_text(497,84,446,rules+("    ·    Start   Pause" if controller else "    ·    Esc   Pause"),15,SILVER,MID)
+ 
++# Mark the caster in the roster. A plus distinguishes healing without
++# relying on tint, and expired bursts leave the normal layout untouched.
++func _burst(unit:Dictionary)->String:
++	if unit.hp<=0. or unit.get("proc_until",0.)<=arena.game.clock:return ""
++	return ("+" if unit.proc_heal else "")+str(unit.proc_multiplier)+"×"
++
++func _burst_ink(unit:Dictionary)->Color:
++	return Color("#8cffcc") if unit.proc_heal else Color("#ffcf77")
++
+ func _compact_row(index:int,unit:Dictionary,box:Rect2,selected:bool,over:bool)->void:
+ 	var p:=box.position
+ 	var live:bool=unit.hp>0.
+@@ -659,8 +680,11 @@ func _compact_row(index:int,unit:Dictionary,box:Rect2,selected:bool,over:bool)->
+ 	else:
+ 		var look:int=arena.game.profile.look if index==0 else index%arena.game.LOOKS.size()
+ 		Vesper.cameo(self,center,30.,look,live,lit)
+-	var nameplate:=_fit_name(unit.tag,100,15)
+-	_text(p.x+34,p.y+16,100,nameplate,15,MUTED if not live else GOLD if index==0 else PAPER)
++	var burst:=_burst(unit)
++	var span:=100 if burst.is_empty() else 65
++	var nameplate:=_fit_name(unit.tag,span,15)
++	_text(p.x+34,p.y+16,span,nameplate,15,MUTED if not live else GOLD if index==0 else PAPER)
++	if not burst.is_empty():_text(p.x+100,p.y+16,35,burst,15,_burst_ink(unit),RIGHT)
+ 	_text(p.x+136,p.y+16,70,str(ceili(unit.hp)) if live else "Out",14,tint if live else MUTED,RIGHT)
+ 	_health(Rect2(p+Vector2(35,21),Vector2(171,6)),unit,tint)
+ 	if lit:
+@@ -684,7 +708,11 @@ func _host_row(index:int,unit:Dictionary,box:Rect2,selected:bool,over:bool)->voi
+ 	var nameplate:String=unit.tag
+ 	if not _short_names.has(nameplate):_short_names[nameplate]=_fit_name(nameplate,83.,14)
+ 	var text_color:=GOLD if index==0 else PAPER if live else MUTED
+-	draw_string(_body,p+Vector2(17,14),_short_names[nameplate],LEFT,83.,14,text_color)
++	var burst:=_burst(unit)
++	if burst.is_empty():draw_string(_body,p+Vector2(17,14),_short_names[nameplate],LEFT,83.,14,text_color)
++	else:
++		draw_string(_body,p+Vector2(17,14),_fit_name(nameplate,51.,14),LEFT,51.,14,text_color)
++		_text(p.x+69,p.y+14,32,burst,14,_burst_ink(unit),RIGHT)
+ 	var width:=96.*clampf(unit.hp/maxf(unit.max_hp,1.),0.,1.)
+ 	draw_rect(Rect2(p+Vector2(4,17),Vector2(96,4)),Color("#334146"))
+ 	if live:
+@@ -706,8 +734,7 @@ func _match_hud() -> void:
+ 	var trio:bool=arena.team_count==3
+ 	var teams:bool=arena.elimination()
+ 	var controller:bool=arena.game.get("harbor_pad")!=null and arena.game.harbor_pad.using_pad
+-	var scale_pct:=roundi(arena.recovery_scale()*100.)
+-	if teams:_team_score(controller,scale_pct)
++	if teams:_team_score(controller)
+ 	else:
+ 		_fade(TRIO_CLOCK if trio else Rect2(581,0,278,86),Color("#0b1817c7"),Color("#05111b00"),true)
+ 		_text(589,20,262,arena.map_name(),17,SILVER,MID,true)
+@@ -762,11 +789,17 @@ func _match_hud() -> void:
+ 		Vesper.rail(self,Rect2(p+Vector2(34,21),Vector2(173,16)),unit.hp/maxf(unit.max_hp,1.),hue)
+ 		if unit.shield>0.:_line(p.x+41,p.y+19,165.,GOLD)
+ 		var status:String=str(ceili(unit.hp)) if live else "Out"
++		var burst:=_burst(unit)
+ 		if teams:
+ 			_text(p.x+46,p.y+34,31,"You" if index==0 else "AI",13,GOLD if index==0 else SILVER)
+-			_text(p.x+80,p.y+34,118,status,15,tone,MID)
++			_text(p.x+80,p.y+34,118 if burst.is_empty() else 76,status,15,tone,MID)
+ 		else:
+ 			_text(p.x+41,p.y+34,164,status,15,tone,MID)
++		if not burst.is_empty():_text(p.x+159,p.y+34,44,burst,17,_burst_ink(unit),RIGHT)
++		if unit.has("carries_flag"):
++			var pole:=p+Vector2(2,1)
++			draw_line(pole,pole+Vector2(0,19),PAPER,2.)
++			draw_colored_polygon(PackedVector2Array([pole,pole+Vector2(15,4),pole+Vector2(0,10)]),_team_color(unit.carries_flag))
+ 		var center:=p+Vector2(21 if teams else 19,21)
+ 		if unit.get("nacrewing",false):
+ 			var radius:=18. if teams else 21.
+diff --git a/Full/game/code/healing_paths.gd b/Full/game/code/healing_paths.gd
+index f96aa7e..19b37d0 100644
+--- a/Full/game/code/healing_paths.gd
++++ b/Full/game/code/healing_paths.gd
+@@ -234,20 +234,20 @@ func _weakest(g,pvp:bool,omit:int=-9)->int:
+ 			best=id
+ 	return best
+ 
+-func _mend(g,id:int,amount:float,pvp:bool,shine:bool)->float:
++func _mend(g,id:int,amount:float,pvp:bool,shine:bool,snapshot:float=-1.)->float:
+ 	if id< -1 or amount<=0.:return 0.
+ 	var ratio:=_ratio(g,id,pvp)
+ 	if ratio<=.0 or ratio>=1.:return 0.
+ 	if not pvp:return g.schools.restore(id,amount,shine)
+ 	var u:Dictionary=g.arena.units[id]
+ 	var before:float=u.hp
+-	g.arena._heal(g.arena.units[0],u,amount)
++	g.arena._heal(g.arena.units[0],u,amount,snapshot)
+ 	if shine:g.magic.mend_land(u.node)
+ 	return u.hp-before
+ 
+ func _later(g,id:int,amount:float,delay:float,pvp:bool,secondary:bool=false)->void:
+ 	if _pending.size()>=256:return
+-	_pending.append({"id":id,"value":amount*g.ten.factor,"at":g.clock+delay,"pvp":pvp,"redirect":secondary})
++	_pending.append({"id":id,"value":amount if pvp else amount*g.ten.factor,"scale":g.ten.factor,"at":g.clock+delay,"pvp":pvp,"redirect":secondary})
+ 
+ func tick(g,pvp:bool)->void:
+ 	if pvp and not _arena_ally.is_empty():
+@@ -271,7 +271,7 @@ func tick(g,pvp:bool)->void:
+ 		if pulse.redirect:
+ 			var second:=_weakest(g,pvp,id)
+ 			if second>=-1:id=second
+-		_mend(g,id,pulse.value,pvp,pulse.redirect)
++		_mend(g,id,pulse.value,pvp,pulse.redirect,pulse.scale)
+ 
+ # Both combat modes keep their own range, line of sight, healing caps,
+ # attrition, and resource rules. The player path only shapes the pulses.
+diff --git a/Full/game/code/nacre_spells.gd b/Full/game/code/nacre_spells.gd
+index 2b78b7b..81d90d9 100644
+--- a/Full/game/code/nacre_spells.gd
++++ b/Full/game/code/nacre_spells.gd
+@@ -70,8 +70,8 @@ func _reach(a)->float:
+ func _clear(a,first:Vector3,last:Vector3)->bool:
+ 	return not a or not a._blocked(first,last)
+ 
+-func _deal(g,a,target:Dictionary,field:float,duel:float)->void:
+-	if a:a._hurt(a.units[0],target,duel)
++func _deal(g,a,target:Dictionary,field:float,duel:float,snapshot:float=-1.)->void:
++	if a:a._hurt(a.units[0],target,duel,snapshot)
+ 	else:g.hit(target,field)
+ 
+ func pve(g,slot:int)->bool:
+@@ -234,7 +234,7 @@ func _compel(g,a)->void:
+ 		g.face(follower.node,at-source)
+ 		g.animate(follower.figure,"cast")
+ 		g.magic.arc(source+U,at+U*.85,HAUNT,.026)
+-		_deal(g,a,victim,15.*_accord.fervor,5.*_accord.fervor)
++		_deal(g,a,victim,15.*_accord.fervor,5.,_accord.fervor)
+ 
+ func _move_comet(g,a,dt:float)->void:
+ 	_comet.age+=dt
+@@ -257,14 +257,14 @@ func _move_comet(g,a,dt:float)->void:
+ 	var coefficient:float=_comet.fervor
+ 	_comet={}
+ 	g.magic.frost(at)
+-	_deal(g,a,target,117.*coefficient,46.*coefficient)
++	_deal(g,a,target,117.*coefficient,46.,coefficient)
+ 	var count:=0
+ 	for other in (a.units if a else g.enemies):
+ 		if is_same(target,other) or other.hp<=0. or (a and other.team==0):continue
+ 		var point:Vector3=other.node.global_position
+ 		if point.distance_to(at)>4.65 or not _clear(a,at,point):continue
+ 		g.magic.arc(finish,point+U*.85,ICE,.027)
+-		_deal(g,a,other,57.*coefficient,21.*coefficient)
++		_deal(g,a,other,57.*coefficient,21.,coefficient)
+ 		count+=1
+ 		if count==4:break
+ 
+@@ -295,7 +295,7 @@ func _advance(g,a,dt:float)->void:
+ 			g.magic.contacts.strike(g.magic,point+U*.68,Vector3.DOWN,g.magic.Contact.FROST,.79)
+ 			if a:foe.rooted=maxf(foe.rooted,.16)
+ 			elif not foe.boss:foe.frozen=maxf(foe.frozen,.16)
+-			_deal(g,a,foe,15.*_wind.fervor,5.*_wind.fervor)
++			_deal(g,a,foe,15.*_wind.fervor,5.,_wind.fervor)
+ 		if _wind.age>=4.-.00001:
+ 			_wind={}
+ 			flying=false
+diff --git a/Full/game/code/salt_codex.gd b/Full/game/code/salt_codex.gd
+index 1627be3..0cde0a1 100644
+--- a/Full/game/code/salt_codex.gd
++++ b/Full/game/code/salt_codex.gd
+@@ -63,7 +63,7 @@ func build(h,box)->void:
+ 	ritual=h.label("",18)
+ 	benefit=h.label("",16,false,UI.FOAM)
+ 	for label in [title,ritual,benefit]:add_child(label)
+-	footer=h.label("Cast the pair within 4s.   ·   8 extra mana in PvE   ·   7s recovery   ·   Critical hits deal double damage.",15)
++	footer=h.label("Pair within 4s   ·   7s recovery   ·   PvE +8 mana, ×2 crits   ·   Arena crits ×2–5 on damage or healing",15)
+ 	add_child(footer)
+ 	var actions:=HBoxContainer.new()
+ 	add_child(actions)
+diff --git a/Full/game/export_presets.cfg b/Full/game/export_presets.cfg
+index 43c5440..5cfd277 100644
+--- a/Full/game/export_presets.cfg
++++ b/Full/game/export_presets.cfg
+@@ -17,6 +17,6 @@ binary_format/architecture="x86_64"
+ application/modify_resources=false
+ application/product_name="Oriveldra Online — Full"
+ application/file_description="Oriveldra Online — Full"
+-application/file_version="10.0.0.0"
+-application/product_version="10.0.0.0"
++application/file_version="10.0.12.0"
++application/product_version="10.0.12.0"
+ 
+diff --git a/Full/game/project.godot b/Full/game/project.godot
+index 93fcb2e..b42384f 100644
+--- a/Full/game/project.godot
++++ b/Full/game/project.godot
+@@ -2,7 +2,7 @@
+ config_version=5
+ 
+ [application]
+-config/version="10.0.0"
++config/version="10.0.12"
+ config/name="Oriveldra Online — Full"
+ run/max_fps=60
+ ; Separate offline save for this edition.
+diff --git a/Lite/game/code/arena_capture.gd b/Lite/game/code/arena_capture.gd
+index d068867..f3e1e8e 100644
+--- a/Lite/game/code/arena_capture.gd
++++ b/Lite/game/code/arena_capture.gd
+@@ -35,7 +35,7 @@ func begin(arena)->void:
+ 	arena._isle.add_child(root)
+ 	for team in 2:
+ 		var base:=_ring(team)
+-		base.position=bases[team]
++		base.position=bases[team]+Vector3.UP*.065
+ 		root.add_child(base)
+ 		var banner:=_banner(team)
+ 		banner.name="TideFlag" if team==0 else "EmberFlag"
+@@ -56,7 +56,6 @@ func _ring(team:int)->MeshInstance3D:
+ 	mesh.bottom_radius=1.67
+ 	mesh.height=.12
+ 	body.mesh=mesh
+-	body.position.y=.065
+ 	var mat:=StandardMaterial3D.new()
+ 	mat.albedo_color=(TIDE if team==0 else EMBER).darkened(.35)
+ 	mat.roughness=.76
+@@ -114,7 +113,7 @@ func _drop(arena,id:int)->void:
+ 	u.erase("carries_flag")
+ 	flags[team].state="dropped"
+ 	flags[team].carrier=-1
+-	flags[team].point=u.node.position
++	flags[team].point=Vector3(u.node.position.x,0.,u.node.position.z)
+ 	_say(arena,"%s flag dropped"%["Tide" if team==0 else "Ember"])
+ 
+ func on_death(arena,id:int)->void:
+@@ -129,12 +128,14 @@ func advance(arena,_dt:float)->void:
+ 		var f:Dictionary=flags[team]
+ 		var carrier:int=int(f.carrier)
+ 		if f.state=="carried" and (carrier<0 or carrier>=arena.units.size() or arena.units[carrier].hp<=0.):
+-			_drop(arena,carrier)
++			if carrier<0 or carrier>=arena.units.size():_home_flag(team)
++			else:_drop(arena,carrier)
+ 			continue
++		if f.state=="carried":continue
+ 		for i in arena.units.size():
+ 			var u:Dictionary=arena.units[i]
+ 			if u.hp<=0.:continue
+-			var gap:float=u.node.position.distance_to(f.point)
++			var gap:float=Vector2(u.node.position.x-f.point.x,u.node.position.z-f.point.z).length()
+ 			if f.state=="dropped" and u.team==team and gap<=1.65:
+ 				_home_flag(team)
+ 				_say(arena,"%s flag returned"%["Tide" if team==0 else "Ember"])
+@@ -150,7 +151,7 @@ func advance(arena,_dt:float)->void:
+ 		if u.hp<=0. or not u.has("carries_flag"):continue
+ 		var enemy_flag:int=int(u.carries_flag)
+ 		var own_flag:int=int(u.team)
+-		if flags[own_flag].state=="home" and u.node.position.distance_to(bases[own_flag])<=1.95:
++		if flags[own_flag].state=="home" and u.node.position.slide(Vector3.UP).distance_to(bases[own_flag])<=1.95:
+ 			scores[u.team]+=1
+ 			u.erase("carries_flag")
+ 			_home_flag(enemy_flag)
+@@ -164,26 +165,27 @@ func bot_goal(arena,id:int)->Variant:
+ 	if not enabled or flags.size()!=2 or id<0 or id>=arena.units.size():return null
+ 	var u:Dictionary=arena.units[id]
+ 	if u.hp<=0.:return null
+-	if u.has("carries_flag"):return bases[u.team]
++	if u.has("carries_flag"):
++		return u.node.position if u.node.position.distance_to(bases[u.team])<1.2 else bases[u.team]
+ 	var slot:int=id%arena.size_mode
+ 	var own:Dictionary=flags[u.team]
+ 	var foe:Dictionary=flags[1-u.team]
+-	if own.state=="dropped" and slot in [1,2]:return own.point
+-	if slot in [1,2] and foe.state in ["home","dropped"]:return foe.point
++	if slot in [3,4] and own.state=="carried":
++		return arena.units[own.carrier].node.position
++	if own.state=="dropped" and slot in [1,3,4]:return own.point
++	# Leave the healers free to look after their team.
++	if slot in [1,6] and foe.state in ["home","dropped"]:return foe.point
+ 	return null
+ 
+ func carry_slow(arena,id:int)->bool:
+ 	return enabled and id>=0 and id<arena.units.size() and arena.units[id].has("carries_flag")
+ 
+ func status()->String:
+-	return "Capture the flags   ·   %d–%d   ·   first to %d"%[scores[0],scores[1],GOAL]
+-
+-func _capture_winner(arena)->int:
+-	if not enabled:return -2
+-	if winner>=0:return winner
+-	if time_left(arena)>0.:return -1
+-	if scores[0]!=scores[1]:return 0 if scores[0]>scores[1] else 1
+-	return -2
+-
+-func time_left(arena)->float:
+-	return arena.time_left
++	return "Tide  %d   –   %d  Ember    ·    First to %d"%[scores[0],scores[1],GOAL]
++
++func flag_label(team:int)->String:
++	if flags.size()!=2:return ""
++	match flags[team].state:
++		"carried":return "Taken"
++		"dropped":return "Dropped"
++		_:return "Home"
+diff --git a/Lite/game/code/arena_match.gd b/Lite/game/code/arena_match.gd
+index d86fc2d..44a856c 100644
+--- a/Lite/game/code/arena_match.gd
++++ b/Lite/game/code/arena_match.gd
+@@ -655,7 +655,7 @@ func handle(event:InputEvent) -> bool:
+ 			if down and key==KEY_G and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+ 				battleground(10)
+ 				return true
+-			if down and key==KEY_C and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
++			if click=="capture" or (down and key==KEY_C and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed)):
+ 				capture.toggle(self)
+ 				return true
+ 			if down and key==KEY_N:
+@@ -870,6 +870,10 @@ func _best_enemy(id:int) -> int:
+ 		var covered:=_blocked(u.node.position,candidate.node.position)
+ 		if covered:weight+=4.
+ 		if candidate.school==6:weight-=.8
++		if capture.enabled and id!=0 and candidate.has("carries_flag"):
++			# Defenders converge on the stolen flag. A clear shot still
++			# wins over an unreachable target behind a pillar.
++			weight-=16. if id%size_mode in [3,4] else 5.
+ 		# Estimate pressure from the visible third duo, without consulting
+ 		# another wizard's private target or the player's selection.
+ 		if team_count==3 and id!=0:
+@@ -928,35 +932,48 @@ func recovery_scale() -> float:
+ 	# Arena healing and shields stay at full strength for the whole match.
+ 	return 1.
+ 
+-func _proc_multiplier(u:Dictionary) -> float:
++func _cast_scale(u:Dictionary,snapshot:float)->float:
++	if not is_same(u,units[0]):return 1.
++	return snapshot if snapshot>=0. else game.ten.factor
++
++func _proc_multiplier(u:Dictionary,healing:=false,surge:=false) -> float:
+ 	# Every combatant can trigger a burst proc. The player's equipped
+ 	# specialization supplies their chance; AI combatants use the same 10%
+ 	# baseline. A proc multiplies this event by 2x–5x, never more.
+ 	var triggered:bool=game.orders.crit(game.profile) if is_same(u,units[0]) else game.orders.rolls.randf()<.1
+-	if not triggered:return 1.
+-	if not is_same(u,units[0]):game.orders.criticals+=1
+-	var multiplier:float=game.orders.rolls.randf_range(2.,5.)
+-	u.proc_until=game.clock+1.
+-	u.proc_multiplier=multiplier
++	if not triggered and not surge:return 1.
++	if triggered and not is_same(u,units[0]):game.orders.criticals+=1
++	# Four equal tiers make an actual 5x possible. Preserve the strongest
++	# pulse of a multi-target spell long enough to read on its caster.
++	var multiplier:int=game.orders.rolls.randi_range(2,5) if triggered else 1
++	# A Fervor surge and a critical compete for the same burst slot.
++	# A saved periodic pulse keeps its cast's surge, never a later cast's.
++	if surge:multiplier=maxi(3,multiplier)
++	if u.get("proc_until",0.)<=game.clock or multiplier>=u.get("proc_multiplier",0):
++		u.proc_until=game.clock+1.25
++		u.proc_multiplier=multiplier
++		u.proc_heal=healing
+ 	return multiplier
+ 
+-func _heal(u:Dictionary,ally:Dictionary,amount:float):
++func _heal(u:Dictionary,ally:Dictionary,amount:float,snapshot:float=-1.):
+ 	if ally.hp<=0. or ally.hp>=VITALITY or amount<=0.:return
+-	if is_same(u,units[0]):amount*=game.ten.factor
++	var scale:=_cast_scale(u,snapshot)
++	amount*=game.ten.PVP if scale>=2. else scale
+ 	if u.school==Schools.HEALER:amount*=HEALER_POWER
+ 	if u.has("season_item"):amount*=1.10 if u.season_item==3 else 1.08 if u.season_item==5 else 1.
+ 	if u.get("healing_path",0)==2 and not is_same(u,units[0]) and ally.hp<ally.max_hp*.5:amount*=4./3.
+-	amount*=_proc_multiplier(u)
++	amount*=_proc_multiplier(u,true,scale>=2.)
+ 	var actual:=minf(VITALITY-ally.hp,amount*Balance.RESTORE)
+ 	ally.hp+=actual
+ 	u.healing+=actual
+ 	if size_mode==HOST and u.school==Schools.HEALER:ally.care=game.clock
+ 
+-func _hurt(u:Dictionary,foe:Dictionary,power:float):
++func _hurt(u:Dictionary,foe:Dictionary,power:float,snapshot:float=-1.):
+ 	if game.nacre_spells.protected_ally(foe):return
+ 	if foe.immune>0. or foe.hp<=0.:return
+-	var proc:float=_proc_multiplier(u) if power>0. else 1.
+-	if is_same(u,units[0]):power*=game.ten.factor
++	var scale:=_cast_scale(u,snapshot)
++	var proc:float=_proc_multiplier(u,false,scale>=2.) if power>0. else 1.
++	power*=game.ten.PVP if scale>=2. else scale
+ 	if u.get("eons",0.)>game.clock:power*=1.14
+ 	power*=Balance.DAMAGE*1.35*proc
+ 	if u.has("season_item"):power*=1.06 if u.season_item==2 else 1.08 if u.season_item==5 else 1.
+@@ -1006,7 +1023,7 @@ func _grove_watch(owner:Dictionary,key:String,dt:float)->void:
+ 				if ally.hp<=0. or ally.hp>=VITALITY:continue
+ 				var spot:Vector3=ally.node.position
+ 				if spot.distance_to(trunk)>4.6 or _blocked(trunk,spot):continue
+-				_heal(owner,ally,6.*tree.get("fervor",1.))
++				_heal(owner,ally,6.,tree.get("fervor",1.))
+ 				if size_mode!=HOST or (_field_fx(owner) and _field_fx(ally)):game.magic.arc(trunk+Vector3.UP*2.,spot+Vector3.UP,Color("#a3e6ba"),.021)
+ 			continue
+ 		var closest:=-1
+@@ -1021,7 +1038,7 @@ func _grove_watch(owner:Dictionary,key:String,dt:float)->void:
+ 		if closest>=0:
+ 			var rival:=units[closest]
+ 			if size_mode!=HOST or _field_fx(rival):game.magic.arc(trunk+Vector3.UP*2.15,rival.node.position+Vector3.UP*.92,Color("#9ae093"),.027)
+-			_hurt(owner,rival,7.*tree.get("fervor",1.))
++			_hurt(owner,rival,7.,tree.get("fervor",1.))
+ 	if tree.age>=duration:owner.erase(key)
+ 
+ # Every spell retains its team-coloured projectile and gameplay. Only the
+@@ -1048,7 +1065,7 @@ func _chant(u:Dictionary,slot:int,j:int,amount:float,kind:String,color:Color)->v
+ 	var list:Array=u.chants
+ 	for i in range(list.size()-1,-1,-1):
+ 		if list[i].slot==slot and list[i].id==j:list.remove_at(i)
+-	list.append({"slot":slot,"id":j,"kind":kind,"power":amount*game.ten.factor,"color":color,"left":3 if kind=="hot" else 4,"time":.65})
++	list.append({"slot":slot,"id":j,"kind":kind,"power":amount,"scale":game.ten.factor,"color":color,"left":3 if kind=="hot" else 4,"time":.65})
+ 
+ func _advance_chants(u:Dictionary,dt:float)->void:
+ 	var list:Array=u.chants
+@@ -1064,8 +1081,8 @@ func _advance_chants(u:Dictionary,dt:float)->void:
+ 		var at:Vector3=ally.node.position
+ 		var source:Vector3=u.node.position
+ 		if source.distance_to(at)>RANGE or _blocked(source,at):continue
+-		if c.kind=="hot":_heal(u,ally,c.power)
+-		else:_hurt(u,ally,c.power)
++		if c.kind=="hot":_heal(u,ally,c.power,c.scale)
++		else:_hurt(u,ally,c.power,c.scale)
+ 		if DisplayServer.get_name()=="headless":continue
+ 		if c.kind=="summon":
+ 			var wing:=source+Vector3(.65*cos(c.left*2.),1.8,.65*sin(c.left*2.))
+@@ -1496,6 +1513,7 @@ func _spell_centre(id:int,slot:int,foe:int)->int:
+ 		if u.aspect==1 and marked and slot==3:radius=4.1
+ 		if u.school==2 and slot==4:radius=6.
+ 		var score:=.44 if j==foe else .0
++		if capture.enabled and id%size_mode in [3,4] and candidate.has("carries_flag"):score+=12.
+ 		if slot==3 and marked:score+=2.5
+ 		if slot==2 and candidate.stun>0.:score-=1.
+ 		if candidate.hp<VITALITY*.18:score+=1.
+@@ -1526,7 +1544,7 @@ func _rotation(id:int,reachable:int)->Array:
+ 			if ally.hp<VITALITY*.55 and ally.shield<=0.:danger=true
+ 	if u.school==Schools.HEALER:
+ 		var hurt:float=(VITALITY-units[reachable].hp)/Balance.ARMOUR
+-		if recovery_scale()<.31 or (duel_seconds>0. and hurt<82.):return [1,4,2]
++		if duel_seconds>0. and hurt<82.:return [1,4,2]
+ 		if size_mode==HOST:
+ 			if wounded>=4 and hurt>180.:return [5,3,2,4,1]
+ 			if wounded>=2 and not danger:return [3,2,5,4,1]
+@@ -1639,7 +1657,7 @@ func _bot(id:int,dt:float) -> Vector3:
+ 	# Don't spend the next cast on a ward that cannot reach the injured
+ 	# wizard. Keep the opening until an existing cast delay expires.
+ 	var patient:=aid if aid>=0 else reachable
+-	if patient!=id and units[patient].hp<VITALITY*.5 and recovery_scale()>=.31:
++	if patient!=id and units[patient].hp<VITALITY*.5:
+ 		var goal:Vector3=units[patient].node.position
+ 		var ready:float=minf(u.cd[2],minf(u.cd[3],u.cd[5]))
+ 		# Silver Current is worth eight Dawn Ray heals. Keep an imminent
+@@ -1762,7 +1780,7 @@ func _advance(i:int,dt:float):
+ 	if u.bloom>0.:
+ 		u.bloom-=dt
+ 		if u.bloom<=0.:
+-			_hurt(units[u.seed_owner],u,4.*u.get("seed_scale",1.))
++			_hurt(units[u.seed_owner],u,4.,u.get("seed_scale",1.))
+ 			if u.hp<=0.:return
+ 	var dir:=_manual() if i==0 else _field_direction(i,u,dt) if size_mode==HOST else _bot(i,dt)
+ 	if capture.enabled and i>0:
+@@ -1793,15 +1811,15 @@ func _resolve(dt:float):
+ 			lives[u.team]+=1
+ 			life[u.team]+=u.hp
+ 			living+=1
+-	var flag_winner:int=capture._capture_winner(self)
+-	if flag_winner>=0:
+-		winner=flag_winner
+-	elif groups>1 and (elimination() or time_left>0.):
++	if capture.enabled and capture.winner>=0:
++		winner=capture.winner
++	elif groups>1 and (time_left>0. or (elimination() and not capture.enabled)):
+ 		if living==2:duel_seconds+=dt
+ 		return
+ 	else:
+-		# A capture lead breaks ties before remaining health is compared.
+-		if capture.enabled and capture.scores[0]!=capture.scores[1]:
++		# A wipe decides the match even if the losing side banked a flag.
++		# At the horn compare captures, then surviving HP, then draw.
++		if groups>1 and capture.enabled and capture.scores[0]!=capture.scores[1]:
+ 			winner=0 if capture.scores[0]>capture.scores[1] else 1
+ 		else:
+ 			var peak:float=life.max()
+diff --git a/Lite/game/code/arena_view.gd b/Lite/game/code/arena_view.gd
+index 92043c9..db69b95 100644
+--- a/Lite/game/code/arena_view.gd
++++ b/Lite/game/code/arena_view.gd
+@@ -94,6 +94,7 @@ func _layout() -> void:
+ 				for i in FORMATS.size():
+ 					_boxes["mode%d"%FORMATS[i]] = Rect2(181+i*70,73,66,45)
+ 				_boxes.start = Rect2(284,660,383,44)
++				if arena.notice.is_empty():_boxes.capture=Rect2(261,749,206,39)
+ 				_boxes.court_prev = Rect2(348,20,47,38)
+ 				_boxes.court_next = Rect2(620,20,47,38)
+ 		"paused":
+@@ -369,7 +370,9 @@ func _school_list() -> void:
+ 		draw_line(Vector2(x,144),Vector2(x,653),Color(GOLD,.3),1.,true)
+ 		Inlay.gem(self,Vector2(x,138),5.,GOLD)
+ 		Inlay.gem(self,Vector2(x,658),5.,GOLD)
+-	_text(62,49,595,("Battleground   ·   10v10   ·   Capture the flags" if arena.capture.enabled else ("Offline   ·   Team elimination" if arena.elimination() else "Offline skirmish   ·   90 seconds")) if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
++	var heading:="Offline   ·   Team elimination" if arena.elimination() else "Offline skirmish   ·   90 seconds"
++	if arena.capture.enabled:heading="Capture the flag   ·   90 seconds"
++	_text(62,49,277 if lobby else 595,heading if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
+ 	if arena.capture.enabled and not lobby:_text(62,77,595,arena.capture.status(),16,SEA)
+ 	_text(60,109,400,"Arena" if lobby else "Schools",38 if lobby else 46,PAPER,LEFT,true)
+ 	if lobby:
+@@ -466,12 +469,15 @@ func _school_list() -> void:
+ 		_action("start","A" if pad else "Enter","Start match    ·    "+arena.format_label(),true)
+ 		_action("close","B" if pad else "Esc","Back to hub")
+ 		var briefing:="One life each   ·   Eliminate the opposing team" if arena.elimination() else "One life each   ·   Last team standing"
+-		if arena.capture.enabled:briefing="10v10   ·   Capture 3 flags   ·   One life   ·   no respawns"
++		if arena.capture.enabled:briefing="First to 3   ·   Score with your flag home   ·   One life"
+ 		if arena.size_mode==50:briefing="10 healers per side    ·    49 AI allies vs 50 rivals    ·    One life"
+ 		_text(62,740,605,briefing,16 if arena.size_mode==50 else 20,PAPER,MID,true)
+ 		if arena.notice.is_empty():
+-			var keys:="D-pad   Format     ·     Y   Capture flags     ·     LB / RB   Court     ·     A   Fight" if pad else "Tab   Format     ·     C   Capture flags     ·     Enter   Fight"
+-			_text(62,776,605,keys,16,SILVER,MID)
++			var accent:=SEA if _hover=="capture" else GOLD if arena.capture.enabled else SILVER
++			Inlay.plate(self,_boxes.capture,Color(accent,.18),Color(accent,.035),Color(accent,.50),5.)
++			_text(62,774,194,"D-pad   Format" if pad else "Tab   Format",16,SILVER,MID)
++			_text(262,774,204,("Y" if pad else arena.game.key_label(KEY_C))+"   Capture the flag"+("   ✓" if arena.capture.enabled else ""),17,accent,MID)
++			_text(472,774,194,"A   Fight" if pad else "Enter   Fight",16,SILVER,MID)
+ 	else:
+ 		_action("close","Esc","Cancel")
+ 	if not arena.notice.is_empty():
+@@ -624,11 +630,13 @@ func _mark(center: Vector2,team: int,tint: Color) -> void:
+ 		draw_polyline(PackedVector2Array([center+Vector2(-6,-4),center+Vector2(0,4),center+Vector2(6,-4)]),tint,1.8,true)
+ 		draw_line(center+Vector2(0,-6),center+Vector2(0,-2),tint,1.6,true)
+ 
+-func _team_score(controller:bool,_scale_pct:int)->void:
+-	var clock:=maxi(0,floori(arena.elapsed()))
++func _team_score(controller:bool)->void:
++	var flags:bool=arena.capture.enabled
++	var clock:=maxi(0,ceili(arena.time_left) if flags else floori(arena.elapsed()))
+ 	var box:=_team_score_box()
+ 	_fade(box,Color("#08131afb"),Color("#05111b26"),true)
+-	_text(497,19,446,arena.map_name()+"    ·    "+arena.format_label()+"    ·    Elimination",15,SILVER,MID,true)
++	var headline:String=arena.capture.status() if flags else arena.map_name()+"    ·    "+arena.format_label()+"    ·    Elimination"
++	_text(497,19,446,headline,17 if flags else 15,GOLD if flags else SILVER,MID,true)
+ 	_text(667,54,106,"%d:%02d"%[floori(clock/60.),clock%60],27,PAPER,MID,true)
+ 	for side in 2:
+ 		var tint:=_team_color(side)
+@@ -642,9 +650,22 @@ func _team_score(controller:bool,_scale_pct:int)->void:
+ 		for j in arena.size_mode:
+ 			var bar:=Rect2(x+j*step,61,step-1.6,3.)
+ 			draw_rect(bar,tint if j<count else Color(MUTED,.19))
+-	var rules:="One life    ·    Heal steady    ·    Burst procs 2×–5×"
++		if flags:_text(x,84,156,"Flag   ·   "+arena.capture.flag_label(side),16,tint,MID)
++	if flags:
++		_text(655,84,130,"One life",15,SILVER,MID)
++		return
++	var rules:="One life    ·    Full healing    ·    2×–5× bursts"
+ 	_text(497,84,446,rules+("    ·    Start   Pause" if controller else "    ·    Esc   Pause"),15,SILVER,MID)
+ 
++# Mark the caster in the roster. A plus distinguishes healing without
++# relying on tint, and expired bursts leave the normal layout untouched.
++func _burst(unit:Dictionary)->String:
++	if unit.hp<=0. or unit.get("proc_until",0.)<=arena.game.clock:return ""
++	return ("+" if unit.proc_heal else "")+str(unit.proc_multiplier)+"×"
++
++func _burst_ink(unit:Dictionary)->Color:
++	return Color("#8cffcc") if unit.proc_heal else Color("#ffcf77")
++
+ func _compact_row(index:int,unit:Dictionary,box:Rect2,selected:bool,over:bool)->void:
+ 	var p:=box.position
+ 	var live:bool=unit.hp>0.
+@@ -659,8 +680,11 @@ func _compact_row(index:int,unit:Dictionary,box:Rect2,selected:bool,over:bool)->
+ 	else:
+ 		var look:int=arena.game.profile.look if index==0 else index%arena.game.LOOKS.size()
+ 		Vesper.cameo(self,center,30.,look,live,lit)
+-	var nameplate:=_fit_name(unit.tag,100,15)
+-	_text(p.x+34,p.y+16,100,nameplate,15,MUTED if not live else GOLD if index==0 else PAPER)
++	var burst:=_burst(unit)
++	var span:=100 if burst.is_empty() else 65
++	var nameplate:=_fit_name(unit.tag,span,15)
++	_text(p.x+34,p.y+16,span,nameplate,15,MUTED if not live else GOLD if index==0 else PAPER)
++	if not burst.is_empty():_text(p.x+100,p.y+16,35,burst,15,_burst_ink(unit),RIGHT)
+ 	_text(p.x+136,p.y+16,70,str(ceili(unit.hp)) if live else "Out",14,tint if live else MUTED,RIGHT)
+ 	_health(Rect2(p+Vector2(35,21),Vector2(171,6)),unit,tint)
+ 	if lit:
+@@ -684,7 +708,11 @@ func _host_row(index:int,unit:Dictionary,box:Rect2,selected:bool,over:bool)->voi
+ 	var nameplate:String=unit.tag
+ 	if not _short_names.has(nameplate):_short_names[nameplate]=_fit_name(nameplate,83.,14)
+ 	var text_color:=GOLD if index==0 else PAPER if live else MUTED
+-	draw_string(_body,p+Vector2(17,14),_short_names[nameplate],LEFT,83.,14,text_color)
++	var burst:=_burst(unit)
++	if burst.is_empty():draw_string(_body,p+Vector2(17,14),_short_names[nameplate],LEFT,83.,14,text_color)
++	else:
++		draw_string(_body,p+Vector2(17,14),_fit_name(nameplate,51.,14),LEFT,51.,14,text_color)
++		_text(p.x+69,p.y+14,32,burst,14,_burst_ink(unit),RIGHT)
+ 	var width:=96.*clampf(unit.hp/maxf(unit.max_hp,1.),0.,1.)
+ 	draw_rect(Rect2(p+Vector2(4,17),Vector2(96,4)),Color("#334146"))
+ 	if live:
+@@ -706,8 +734,7 @@ func _match_hud() -> void:
+ 	var trio:bool=arena.team_count==3
+ 	var teams:bool=arena.elimination()
+ 	var controller:bool=arena.game.get("harbor_pad")!=null and arena.game.harbor_pad.using_pad
+-	var scale_pct:=roundi(arena.recovery_scale()*100.)
+-	if teams:_team_score(controller,scale_pct)
++	if teams:_team_score(controller)
+ 	else:
+ 		_fade(TRIO_CLOCK if trio else Rect2(581,0,278,86),Color("#0b1817c7"),Color("#05111b00"),true)
+ 		_text(589,20,262,arena.map_name(),17,SILVER,MID,true)
+@@ -762,11 +789,17 @@ func _match_hud() -> void:
+ 		Vesper.rail(self,Rect2(p+Vector2(34,21),Vector2(173,16)),unit.hp/maxf(unit.max_hp,1.),hue)
+ 		if unit.shield>0.:_line(p.x+41,p.y+19,165.,GOLD)
+ 		var status:String=str(ceili(unit.hp)) if live else "Out"
++		var burst:=_burst(unit)
+ 		if teams:
+ 			_text(p.x+46,p.y+34,31,"You" if index==0 else "AI",13,GOLD if index==0 else SILVER)
+-			_text(p.x+80,p.y+34,118,status,15,tone,MID)
++			_text(p.x+80,p.y+34,118 if burst.is_empty() else 76,status,15,tone,MID)
+ 		else:
+ 			_text(p.x+41,p.y+34,164,status,15,tone,MID)
++		if not burst.is_empty():_text(p.x+159,p.y+34,44,burst,17,_burst_ink(unit),RIGHT)
++		if unit.has("carries_flag"):
++			var pole:=p+Vector2(2,1)
++			draw_line(pole,pole+Vector2(0,19),PAPER,2.)
++			draw_colored_polygon(PackedVector2Array([pole,pole+Vector2(15,4),pole+Vector2(0,10)]),_team_color(unit.carries_flag))
+ 		var center:=p+Vector2(21 if teams else 19,21)
+ 		if unit.get("nacrewing",false):
+ 			var radius:=18. if teams else 21.
+diff --git a/Lite/game/code/healing_paths.gd b/Lite/game/code/healing_paths.gd
+index f96aa7e..19b37d0 100644
+--- a/Lite/game/code/healing_paths.gd
++++ b/Lite/game/code/healing_paths.gd
+@@ -234,20 +234,20 @@ func _weakest(g,pvp:bool,omit:int=-9)->int:
+ 			best=id
+ 	return best
+ 
+-func _mend(g,id:int,amount:float,pvp:bool,shine:bool)->float:
++func _mend(g,id:int,amount:float,pvp:bool,shine:bool,snapshot:float=-1.)->float:
+ 	if id< -1 or amount<=0.:return 0.
+ 	var ratio:=_ratio(g,id,pvp)
+ 	if ratio<=.0 or ratio>=1.:return 0.
+ 	if not pvp:return g.schools.restore(id,amount,shine)
+ 	var u:Dictionary=g.arena.units[id]
+ 	var before:float=u.hp
+-	g.arena._heal(g.arena.units[0],u,amount)
++	g.arena._heal(g.arena.units[0],u,amount,snapshot)
+ 	if shine:g.magic.mend_land(u.node)
+ 	return u.hp-before
+ 
+ func _later(g,id:int,amount:float,delay:float,pvp:bool,secondary:bool=false)->void:
+ 	if _pending.size()>=256:return
+-	_pending.append({"id":id,"value":amount*g.ten.factor,"at":g.clock+delay,"pvp":pvp,"redirect":secondary})
++	_pending.append({"id":id,"value":amount if pvp else amount*g.ten.factor,"scale":g.ten.factor,"at":g.clock+delay,"pvp":pvp,"redirect":secondary})
+ 
+ func tick(g,pvp:bool)->void:
+ 	if pvp and not _arena_ally.is_empty():
+@@ -271,7 +271,7 @@ func tick(g,pvp:bool)->void:
+ 		if pulse.redirect:
+ 			var second:=_weakest(g,pvp,id)
+ 			if second>=-1:id=second
+-		_mend(g,id,pulse.value,pvp,pulse.redirect)
++		_mend(g,id,pulse.value,pvp,pulse.redirect,pulse.scale)
+ 
+ # Both combat modes keep their own range, line of sight, healing caps,
+ # attrition, and resource rules. The player path only shapes the pulses.
+diff --git a/Lite/game/code/nacre_spells.gd b/Lite/game/code/nacre_spells.gd
+index 2b78b7b..81d90d9 100644
+--- a/Lite/game/code/nacre_spells.gd
++++ b/Lite/game/code/nacre_spells.gd
+@@ -70,8 +70,8 @@ func _reach(a)->float:
+ func _clear(a,first:Vector3,last:Vector3)->bool:
+ 	return not a or not a._blocked(first,last)
+ 
+-func _deal(g,a,target:Dictionary,field:float,duel:float)->void:
+-	if a:a._hurt(a.units[0],target,duel)
++func _deal(g,a,target:Dictionary,field:float,duel:float,snapshot:float=-1.)->void:
++	if a:a._hurt(a.units[0],target,duel,snapshot)
+ 	else:g.hit(target,field)
+ 
+ func pve(g,slot:int)->bool:
+@@ -234,7 +234,7 @@ func _compel(g,a)->void:
+ 		g.face(follower.node,at-source)
+ 		g.animate(follower.figure,"cast")
+ 		g.magic.arc(source+U,at+U*.85,HAUNT,.026)
+-		_deal(g,a,victim,15.*_accord.fervor,5.*_accord.fervor)
++		_deal(g,a,victim,15.*_accord.fervor,5.,_accord.fervor)
+ 
+ func _move_comet(g,a,dt:float)->void:
+ 	_comet.age+=dt
+@@ -257,14 +257,14 @@ func _move_comet(g,a,dt:float)->void:
+ 	var coefficient:float=_comet.fervor
+ 	_comet={}
+ 	g.magic.frost(at)
+-	_deal(g,a,target,117.*coefficient,46.*coefficient)
++	_deal(g,a,target,117.*coefficient,46.,coefficient)
+ 	var count:=0
+ 	for other in (a.units if a else g.enemies):
+ 		if is_same(target,other) or other.hp<=0. or (a and other.team==0):continue
+ 		var point:Vector3=other.node.global_position
+ 		if point.distance_to(at)>4.65 or not _clear(a,at,point):continue
+ 		g.magic.arc(finish,point+U*.85,ICE,.027)
+-		_deal(g,a,other,57.*coefficient,21.*coefficient)
++		_deal(g,a,other,57.*coefficient,21.,coefficient)
+ 		count+=1
+ 		if count==4:break
+ 
+@@ -295,7 +295,7 @@ func _advance(g,a,dt:float)->void:
+ 			g.magic.contacts.strike(g.magic,point+U*.68,Vector3.DOWN,g.magic.Contact.FROST,.79)
+ 			if a:foe.rooted=maxf(foe.rooted,.16)
+ 			elif not foe.boss:foe.frozen=maxf(foe.frozen,.16)
+-			_deal(g,a,foe,15.*_wind.fervor,5.*_wind.fervor)
++			_deal(g,a,foe,15.*_wind.fervor,5.,_wind.fervor)
+ 		if _wind.age>=4.-.00001:
+ 			_wind={}
+ 			flying=false
+diff --git a/Lite/game/code/salt_codex.gd b/Lite/game/code/salt_codex.gd
+index 1627be3..0cde0a1 100644
+--- a/Lite/game/code/salt_codex.gd
++++ b/Lite/game/code/salt_codex.gd
+@@ -63,7 +63,7 @@ func build(h,box)->void:
+ 	ritual=h.label("",18)
+ 	benefit=h.label("",16,false,UI.FOAM)
+ 	for label in [title,ritual,benefit]:add_child(label)
+-	footer=h.label("Cast the pair within 4s.   ·   8 extra mana in PvE   ·   7s recovery   ·   Critical hits deal double damage.",15)
++	footer=h.label("Pair within 4s   ·   7s recovery   ·   PvE +8 mana, ×2 crits   ·   Arena crits ×2–5 on damage or healing",15)
+ 	add_child(footer)
+ 	var actions:=HBoxContainer.new()
+ 	add_child(actions)
+diff --git a/Lite/game/export_presets.cfg b/Lite/game/export_presets.cfg
+index 5147e78..42f5cc4 100644
+--- a/Lite/game/export_presets.cfg
++++ b/Lite/game/export_presets.cfg
+@@ -17,6 +17,6 @@ binary_format/architecture="x86_64"
+ application/modify_resources=false
+ application/product_name="Oriveldra Online — Lite"
+ application/file_description="Oriveldra Online — Lite"
+-application/file_version="10.0.0.0"
+-application/product_version="10.0.0.0"
++application/file_version="10.0.12.0"
++application/product_version="10.0.12.0"
+ 
+diff --git a/Lite/game/project.godot b/Lite/game/project.godot
+index e4f603d..0b17f3b 100644
+--- a/Lite/game/project.godot
++++ b/Lite/game/project.godot
+@@ -4,7 +4,7 @@ config_version=5
+ [application]
+ config/gloam_lite=true
+ run/max_fps=30
+-config/version="10.0.0"
++config/version="10.0.12"
+ config/name="Oriveldra Online — Lite"
+ ; Separate offline save for this edition.
+ config/use_custom_user_dir=true
+diff --git a/Web/game/code/arena_basalt.gdshader b/Web/game/code/arena_basalt.gdshader
+index c09ca82..4d5fbee 100644
+--- a/Web/game/code/arena_basalt.gdshader
++++ b/Web/game/code/arena_basalt.gdshader
+@@ -1,103 +1,42 @@
+ shader_type spatial;
+-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
++render_mode unshaded, cull_disabled;
+ 
+-uniform sampler2D slate : repeat_enable, filter_linear_mipmap_anisotropic;
+-uniform sampler2D erosion : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+-uniform sampler2D granite : repeat_enable, filter_linear_mipmap_anisotropic;
+-uniform sampler2D relief : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+-uniform sampler2D powder : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+-uniform sampler2D flurries : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+-uniform sampler2D crust : repeat_enable, filter_linear_mipmap_anisotropic;
++// The court is static. Bake the cold skylight into the vertex colours and
++// keep two tiled samples for the veining, instead of seven material maps.
++uniform sampler2D slate : repeat_enable, filter_linear_mipmap;
+ instance uniform float sight = 1.;
+-varying vec3 p;
+-varying vec2 shore;
++varying vec3 world_point;
++varying vec3 rock_light;
++varying float margin;
+ 
+ void vertex() {
+-	p = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
+-	shore = VERTEX.xz / vec2(11.71,7.);
++	world_point = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
++	vec3 normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
++	float sky = clamp(dot(normal,vec3(-.32,.81,-.49)),0.,1.);
++	float grain = .78 + .22 * UV.x;
++	rock_light = mix(vec3(.085,.135,.205),vec3(.27,.355,.445),sky) * grain;
++	margin = smoothstep(.77,1.12,length(VERTEX.xz/vec2(11.71,7.)));
+ }
+ 
+ void fragment() {
+-	// Keep the lowest few inches of the occluder to mark its real footprint.
+-	// Only the two pillars can receive a sight value below one.
++	// Keep the base visible when a column is between the lens and a wizard.
+ 	if (sight < .999) {
+ 		float threshold = fract(52.982 * fract(dot(floor(FRAGCOORD.xy),vec2(.06711056,.00583715))));
+-		if (threshold > mix(1.,sight,smoothstep(.04,.25,p.y))) discard;
++		if (threshold > mix(1.,sight,smoothstep(.04,.25,world_point.y))) discard;
+ 	}
+-	// The horizontal fractures are cut through a single great bed of rock.
+-	// Displace the texture charts slightly from column to column.
+-	vec2 q = p.xz + p.y * vec2(.52,-.96);
+-	vec2 facets = q + vec2(UV.x*1.35,UV.x*.61);
+-	float bedding = texture(slate,q*vec2(.055,.078)+vec2(.241,.12)).r;
+-	float splinter = texture(slate,facets*vec2(.39,.21)+.058*bedding).r;
+-	vec2 cut = facets*vec2(.34,.48)+vec2(.024*splinter);
+-	vec3 wall = texture(erosion,cut).rgb;
+-	vec3 srgb = OUTPUT_IS_SRGB ? wall : pow(max(wall,vec3(0.)),vec3(1./2.2));
+-	float g = dot(srgb,vec3(.27,.58,.15));
++	vec2 p = world_point.xz + world_point.y * vec2(.52,-.96);
++	float strata = texture(slate,p*vec2(.055,.078)).r;
++	float flake = texture(slate,p*vec2(.31,.24)+vec2(UV.x,.058*strata)).r;
++	float vein = .69*strata+.31*flake;
++	float ridge = 1. - smoothstep(.001,.024,abs(vein-.485));
+ 	float depth = clamp(UV.y,0.,1.);
+-	float vein = smoothstep(.49,.64,bedding*.64 + splinter*.28 + g*.14);
+-	float shelf = length(shore);
+-	float sea = smoothstep(.79,1.115,shelf+.079*(bedding-.5));
+-	float low = 1. - smoothstep(-1.45,-.58,p.y);
+-	float wet = max(smoothstep(.495,.63,bedding*.60 + splinter*.22 + g*.22), max(sea*.74,low));
+-	vec3 rock = mix(vec3(.113,.145,.215),vec3(.282,.331,.369),g*.88 + bedding*.17);
+-	rock = mix(rock,srgb*vec3(.61,.70,.74),.44);
+-	rock *= (.72 + .39*splinter + .17*vein) * mix(.91,1.12,UV.x);
+-	rock *= mix(vec3(1.),vec3(.65,.75,.80),wet);
+-	rock *= mix(.47,1.,depth);
+-	float top = smoothstep(.01,.9,p.y);
+-	rock += vec3(.034,.083,.086)*vein*top;
+-	// The depth stored by the bevelled mesh is independent of the scale of
+-	// the court. Keep the centre dark and cold, with iron staining the lip.
+-	float lip = 1.-smoothstep(.015,.145,abs(depth-.746));
+-	float worn = smoothstep(.33,.74,UV.x*.43+bedding*.35+splinter*.29);
+-	float margin = smoothstep(.49,1.,shelf+.14*(bedding-.5));
+-	float ore = lip*worn*(.19+.81*margin);
+-	rock += lip*vec3(.043,.047,.05);
+-	// The raised outcrop is above the floor, beyond the limit of travel.
+-	float salt = smoothstep(.58,.75,g*.47 + splinter*.44 + bedding*.22);
+-	rock += vec3(.21,.22,.21) * salt * max(sea,top);
+-	float frost = smoothstep(.6,.81,UV2.y);
+-	float pearl = UV2.x;
+-	vec3 silver = mix(vec3(.225,.335,.411),vec3(.674,.766,.765),.22 + .58*g + .29*vein);
+-	vec3 surface = mix(rock,silver,pearl);
+-	// Wind scours the central paving. The blue pressure ridges sit against
+-	// dark water and the warm engravings stay below the player indicators.
+-	float ice = step(1.3,UV2.y);
+-	vec2 wind = p.xz * vec2(.23,.36) + vec2(.15,-.6)*p.y;
+-	vec3 dust = texture(powder,wind).rgb;
+-	if (!OUTPUT_IS_SRGB) dust=pow(max(dust,vec3(.0)),vec3(1./2.2));
+-	vec2 flakes = texture(flurries,wind).rg*2.-1.;
+-	float polar = texture(crust,wind).r;
+-	float drift_mask = bedding*.49 + splinter*.28 + dust.r*.23 + .09*flakes.x;
+-	float cap = smoothstep(.59,.77,drift_mask+.32*sea+.17*top);
+-	float snow = cap*smoothstep(.72,.96,depth)*(1.-pearl)*(1.-ice)*(.42+.58*max(margin,top));
+-	float bevel = lip*(.21+.79*vein);
+-	vec3 shale = surface*vec3(.75,.90,1.08)+vec3(.016,.038,.057)*depth;
+-	shale += vec3(.061,.114,.146)*bevel;
+-	float streak = 1.-smoothstep(.001,.019,abs(.64*bedding+.27*splinter+.08*g-.48));
+-	shale += vec3(.087,.091,.094)*streak*worn;
+-	shale = mix(shale,vec3(.54,.397,.242)*(.73+.32*g),ore*.84);
+-	shale *= .83+.17*smoothstep(.35,.91,depth);
+-	vec3 rime = mix(vec3(.12,.23,.31),vec3(.64,.79,.87),dust.r)*(.84+.19*polar);
+-	surface = mix(shale,rime,snow*.81);
+-	float facet = clamp(.45+dot(NORMAL,vec3(.17,.3,.28))+.21*UV.x,.0,1.);
+-	vec3 crystal = mix(vec3(.023,.104,.23),vec3(.36,.79,.96),facet*depth);
+-	crystal += vec3(.34,.32,.28)*smoothstep(.72,.94,g*.44+splinter*.36+depth*.28);
+-	surface = mix(surface,crystal,ice);
+-	ALBEDO = OUTPUT_IS_SRGB ? surface : pow(surface,vec3(2.2));
+-	METALLIC = mix(.038,.46,max(pearl,ore));
+-	ROUGHNESS = mix(mix(.86-.13*bedding,texture(granite,cut).r,.71),.31+.11*splinter,wet) - .095*pearl;
+-	ROUGHNESS = mix(ROUGHNESS,.33,ore);
+-	ROUGHNESS = mix(mix(clamp(ROUGHNESS,.32,.91),.54+.4*polar,snow),.17+.16*splinter,ice);
+-	SPECULAR = mix(.24,.45,wet);
+-	vec2 recess = texture(relief,cut).rg*2.-1.;
+-	recess = mix(recess,flakes,snow)*mix(1.,.23,ice);
+-	vec3 bump = (VIEW_MATRIX * vec4(recess.x,.42*recess.y,recess.y,0.)).xyz;
+-	NORMAL = normalize(NORMAL + bump*mix(.56,.27,wet));
+-	float drift = .67*splinter+.33*bedding;
+-	float surf = 1.-smoothstep(.0,.28,abs(p.y+1.31+(drift-.43)*.45));
+-	vec3 marine = mix(vec3(.014,.064,.18),vec3(.11,.33,.51),smoothstep(.41,.78,drift));
+-	EMISSION = marine * (frost*(.46+.42*splinter)+.53*surf+.11*low+.094*vein*sea);
+-	EMISSION += vec3(.021,.029,.035)*bevel + ice*vec3(.11,.23,.29)*pow(depth,5.);
++	float rim = 1.-smoothstep(.015,.145,abs(depth-.746));
++	vec3 stone = rock_light*(.63+.68*vein)*mix(.44,1.,depth);
++	stone += vec3(.064,.101,.116)*(ridge*.7+rim);
++	float frost = smoothstep(.54,.77,vein+.21*margin)*smoothstep(.68,.95,depth);
++	stone = mix(stone,vec3(.59,.72,.81),.52*frost);
++	stone = mix(stone,vec3(.34,.44,.53)*(.6+vein),clamp(UV2.x,0.,1.));
++	vec3 ice = mix(vec3(.03,.13,.245),vec3(.43,.85,.96),depth*vein);
++	vec3 pigment = mix(stone,ice,step(1.3,UV2.y));
++	ALBEDO = OUTPUT_IS_SRGB ? pigment : pow(max(pigment,vec3(0.)),vec3(2.2));
+ }
+diff --git a/Web/game/code/arena_capture.gd b/Web/game/code/arena_capture.gd
+index d068867..f3e1e8e 100644
+--- a/Web/game/code/arena_capture.gd
++++ b/Web/game/code/arena_capture.gd
+@@ -35,7 +35,7 @@ func begin(arena)->void:
+ 	arena._isle.add_child(root)
+ 	for team in 2:
+ 		var base:=_ring(team)
+-		base.position=bases[team]
++		base.position=bases[team]+Vector3.UP*.065
+ 		root.add_child(base)
+ 		var banner:=_banner(team)
+ 		banner.name="TideFlag" if team==0 else "EmberFlag"
+@@ -56,7 +56,6 @@ func _ring(team:int)->MeshInstance3D:
+ 	mesh.bottom_radius=1.67
+ 	mesh.height=.12
+ 	body.mesh=mesh
+-	body.position.y=.065
+ 	var mat:=StandardMaterial3D.new()
+ 	mat.albedo_color=(TIDE if team==0 else EMBER).darkened(.35)
+ 	mat.roughness=.76
+@@ -114,7 +113,7 @@ func _drop(arena,id:int)->void:
+ 	u.erase("carries_flag")
+ 	flags[team].state="dropped"
+ 	flags[team].carrier=-1
+-	flags[team].point=u.node.position
++	flags[team].point=Vector3(u.node.position.x,0.,u.node.position.z)
+ 	_say(arena,"%s flag dropped"%["Tide" if team==0 else "Ember"])
+ 
+ func on_death(arena,id:int)->void:
+@@ -129,12 +128,14 @@ func advance(arena,_dt:float)->void:
+ 		var f:Dictionary=flags[team]
+ 		var carrier:int=int(f.carrier)
+ 		if f.state=="carried" and (carrier<0 or carrier>=arena.units.size() or arena.units[carrier].hp<=0.):
+-			_drop(arena,carrier)
++			if carrier<0 or carrier>=arena.units.size():_home_flag(team)
++			else:_drop(arena,carrier)
+ 			continue
++		if f.state=="carried":continue
+ 		for i in arena.units.size():
+ 			var u:Dictionary=arena.units[i]
+ 			if u.hp<=0.:continue
+-			var gap:float=u.node.position.distance_to(f.point)
++			var gap:float=Vector2(u.node.position.x-f.point.x,u.node.position.z-f.point.z).length()
+ 			if f.state=="dropped" and u.team==team and gap<=1.65:
+ 				_home_flag(team)
+ 				_say(arena,"%s flag returned"%["Tide" if team==0 else "Ember"])
+@@ -150,7 +151,7 @@ func advance(arena,_dt:float)->void:
+ 		if u.hp<=0. or not u.has("carries_flag"):continue
+ 		var enemy_flag:int=int(u.carries_flag)
+ 		var own_flag:int=int(u.team)
+-		if flags[own_flag].state=="home" and u.node.position.distance_to(bases[own_flag])<=1.95:
++		if flags[own_flag].state=="home" and u.node.position.slide(Vector3.UP).distance_to(bases[own_flag])<=1.95:
+ 			scores[u.team]+=1
+ 			u.erase("carries_flag")
+ 			_home_flag(enemy_flag)
+@@ -164,26 +165,27 @@ func bot_goal(arena,id:int)->Variant:
+ 	if not enabled or flags.size()!=2 or id<0 or id>=arena.units.size():return null
+ 	var u:Dictionary=arena.units[id]
+ 	if u.hp<=0.:return null
+-	if u.has("carries_flag"):return bases[u.team]
++	if u.has("carries_flag"):
++		return u.node.position if u.node.position.distance_to(bases[u.team])<1.2 else bases[u.team]
+ 	var slot:int=id%arena.size_mode
+ 	var own:Dictionary=flags[u.team]
+ 	var foe:Dictionary=flags[1-u.team]
+-	if own.state=="dropped" and slot in [1,2]:return own.point
+-	if slot in [1,2] and foe.state in ["home","dropped"]:return foe.point
++	if slot in [3,4] and own.state=="carried":
++		return arena.units[own.carrier].node.position
++	if own.state=="dropped" and slot in [1,3,4]:return own.point
++	# Leave the healers free to look after their team.
++	if slot in [1,6] and foe.state in ["home","dropped"]:return foe.point
+ 	return null
+ 
+ func carry_slow(arena,id:int)->bool:
+ 	return enabled and id>=0 and id<arena.units.size() and arena.units[id].has("carries_flag")
+ 
+ func status()->String:
+-	return "Capture the flags   ·   %d–%d   ·   first to %d"%[scores[0],scores[1],GOAL]
+-
+-func _capture_winner(arena)->int:
+-	if not enabled:return -2
+-	if winner>=0:return winner
+-	if time_left(arena)>0.:return -1
+-	if scores[0]!=scores[1]:return 0 if scores[0]>scores[1] else 1
+-	return -2
+-
+-func time_left(arena)->float:
+-	return arena.time_left
++	return "Tide  %d   –   %d  Ember    ·    First to %d"%[scores[0],scores[1],GOAL]
++
++func flag_label(team:int)->String:
++	if flags.size()!=2:return ""
++	match flags[team].state:
++		"carried":return "Taken"
++		"dropped":return "Dropped"
++		_:return "Home"
+diff --git a/Web/game/code/arena_isle.gd b/Web/game/code/arena_isle.gd
+index f0f3a80..7197318 100644
+--- a/Web/game/code/arena_isle.gd
++++ b/Web/game/code/arena_isle.gd
+@@ -26,12 +26,6 @@ func build(game, pillars: Array, radius: float, map_id:=0, stretch:=1., breadth:
+ 		_stone=ShaderMaterial.new()
+ 		_stone.shader=preload("res://code/arena_basalt.gdshader")
+ 		_stone.set_shader_parameter("slate",preload("res://art/slate.webp"))
+-		_stone.set_shader_parameter("erosion",preload("res://art/gloam/rock_boulder_dry_Diffuse.jpg"))
+-		_stone.set_shader_parameter("relief",preload("res://art/gloam/rock_boulder_dry_nor_gl.jpg"))
+-		_stone.set_shader_parameter("granite",preload("res://art/gloam/rock_boulder_dry_Rough.jpg"))
+-		_stone.set_shader_parameter("powder",preload("res://art/gloam/snow_03_Diffuse.jpg"))
+-		_stone.set_shader_parameter("flurries",preload("res://art/gloam/snow_03_nor_gl.jpg"))
+-		_stone.set_shader_parameter("crust",preload("res://art/gloam/snow_03_Rough.jpg"))
+ 	if _shelf==null:
+ 		_begin(70421)
+ 		_jointed_bed()
+diff --git a/Web/game/code/arena_match.gd b/Web/game/code/arena_match.gd
+index d86fc2d..44a856c 100644
+--- a/Web/game/code/arena_match.gd
++++ b/Web/game/code/arena_match.gd
+@@ -655,7 +655,7 @@ func handle(event:InputEvent) -> bool:
+ 			if down and key==KEY_G and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+ 				battleground(10)
+ 				return true
+-			if down and key==KEY_C and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
++			if click=="capture" or (down and key==KEY_C and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed)):
+ 				capture.toggle(self)
+ 				return true
+ 			if down and key==KEY_N:
+@@ -870,6 +870,10 @@ func _best_enemy(id:int) -> int:
+ 		var covered:=_blocked(u.node.position,candidate.node.position)
+ 		if covered:weight+=4.
+ 		if candidate.school==6:weight-=.8
++		if capture.enabled and id!=0 and candidate.has("carries_flag"):
++			# Defenders converge on the stolen flag. A clear shot still
++			# wins over an unreachable target behind a pillar.
++			weight-=16. if id%size_mode in [3,4] else 5.
+ 		# Estimate pressure from the visible third duo, without consulting
+ 		# another wizard's private target or the player's selection.
+ 		if team_count==3 and id!=0:
+@@ -928,35 +932,48 @@ func recovery_scale() -> float:
+ 	# Arena healing and shields stay at full strength for the whole match.
+ 	return 1.
+ 
+-func _proc_multiplier(u:Dictionary) -> float:
++func _cast_scale(u:Dictionary,snapshot:float)->float:
++	if not is_same(u,units[0]):return 1.
++	return snapshot if snapshot>=0. else game.ten.factor
++
++func _proc_multiplier(u:Dictionary,healing:=false,surge:=false) -> float:
+ 	# Every combatant can trigger a burst proc. The player's equipped
+ 	# specialization supplies their chance; AI combatants use the same 10%
+ 	# baseline. A proc multiplies this event by 2x–5x, never more.
+ 	var triggered:bool=game.orders.crit(game.profile) if is_same(u,units[0]) else game.orders.rolls.randf()<.1
+-	if not triggered:return 1.
+-	if not is_same(u,units[0]):game.orders.criticals+=1
+-	var multiplier:float=game.orders.rolls.randf_range(2.,5.)
+-	u.proc_until=game.clock+1.
+-	u.proc_multiplier=multiplier
++	if not triggered and not surge:return 1.
++	if triggered and not is_same(u,units[0]):game.orders.criticals+=1
++	# Four equal tiers make an actual 5x possible. Preserve the strongest
++	# pulse of a multi-target spell long enough to read on its caster.
++	var multiplier:int=game.orders.rolls.randi_range(2,5) if triggered else 1
++	# A Fervor surge and a critical compete for the same burst slot.
++	# A saved periodic pulse keeps its cast's surge, never a later cast's.
++	if surge:multiplier=maxi(3,multiplier)
++	if u.get("proc_until",0.)<=game.clock or multiplier>=u.get("proc_multiplier",0):
++		u.proc_until=game.clock+1.25
++		u.proc_multiplier=multiplier
++		u.proc_heal=healing
+ 	return multiplier
+ 
+-func _heal(u:Dictionary,ally:Dictionary,amount:float):
++func _heal(u:Dictionary,ally:Dictionary,amount:float,snapshot:float=-1.):
+ 	if ally.hp<=0. or ally.hp>=VITALITY or amount<=0.:return
+-	if is_same(u,units[0]):amount*=game.ten.factor
++	var scale:=_cast_scale(u,snapshot)
++	amount*=game.ten.PVP if scale>=2. else scale
+ 	if u.school==Schools.HEALER:amount*=HEALER_POWER
+ 	if u.has("season_item"):amount*=1.10 if u.season_item==3 else 1.08 if u.season_item==5 else 1.
+ 	if u.get("healing_path",0)==2 and not is_same(u,units[0]) and ally.hp<ally.max_hp*.5:amount*=4./3.
+-	amount*=_proc_multiplier(u)
++	amount*=_proc_multiplier(u,true,scale>=2.)
+ 	var actual:=minf(VITALITY-ally.hp,amount*Balance.RESTORE)
+ 	ally.hp+=actual
+ 	u.healing+=actual
+ 	if size_mode==HOST and u.school==Schools.HEALER:ally.care=game.clock
+ 
+-func _hurt(u:Dictionary,foe:Dictionary,power:float):
++func _hurt(u:Dictionary,foe:Dictionary,power:float,snapshot:float=-1.):
+ 	if game.nacre_spells.protected_ally(foe):return
+ 	if foe.immune>0. or foe.hp<=0.:return
+-	var proc:float=_proc_multiplier(u) if power>0. else 1.
+-	if is_same(u,units[0]):power*=game.ten.factor
++	var scale:=_cast_scale(u,snapshot)
++	var proc:float=_proc_multiplier(u,false,scale>=2.) if power>0. else 1.
++	power*=game.ten.PVP if scale>=2. else scale
+ 	if u.get("eons",0.)>game.clock:power*=1.14
+ 	power*=Balance.DAMAGE*1.35*proc
+ 	if u.has("season_item"):power*=1.06 if u.season_item==2 else 1.08 if u.season_item==5 else 1.
+@@ -1006,7 +1023,7 @@ func _grove_watch(owner:Dictionary,key:String,dt:float)->void:
+ 				if ally.hp<=0. or ally.hp>=VITALITY:continue
+ 				var spot:Vector3=ally.node.position
+ 				if spot.distance_to(trunk)>4.6 or _blocked(trunk,spot):continue
+-				_heal(owner,ally,6.*tree.get("fervor",1.))
++				_heal(owner,ally,6.,tree.get("fervor",1.))
+ 				if size_mode!=HOST or (_field_fx(owner) and _field_fx(ally)):game.magic.arc(trunk+Vector3.UP*2.,spot+Vector3.UP,Color("#a3e6ba"),.021)
+ 			continue
+ 		var closest:=-1
+@@ -1021,7 +1038,7 @@ func _grove_watch(owner:Dictionary,key:String,dt:float)->void:
+ 		if closest>=0:
+ 			var rival:=units[closest]
+ 			if size_mode!=HOST or _field_fx(rival):game.magic.arc(trunk+Vector3.UP*2.15,rival.node.position+Vector3.UP*.92,Color("#9ae093"),.027)
+-			_hurt(owner,rival,7.*tree.get("fervor",1.))
++			_hurt(owner,rival,7.,tree.get("fervor",1.))
+ 	if tree.age>=duration:owner.erase(key)
+ 
+ # Every spell retains its team-coloured projectile and gameplay. Only the
+@@ -1048,7 +1065,7 @@ func _chant(u:Dictionary,slot:int,j:int,amount:float,kind:String,color:Color)->v
+ 	var list:Array=u.chants
+ 	for i in range(list.size()-1,-1,-1):
+ 		if list[i].slot==slot and list[i].id==j:list.remove_at(i)
+-	list.append({"slot":slot,"id":j,"kind":kind,"power":amount*game.ten.factor,"color":color,"left":3 if kind=="hot" else 4,"time":.65})
++	list.append({"slot":slot,"id":j,"kind":kind,"power":amount,"scale":game.ten.factor,"color":color,"left":3 if kind=="hot" else 4,"time":.65})
+ 
+ func _advance_chants(u:Dictionary,dt:float)->void:
+ 	var list:Array=u.chants
+@@ -1064,8 +1081,8 @@ func _advance_chants(u:Dictionary,dt:float)->void:
+ 		var at:Vector3=ally.node.position
+ 		var source:Vector3=u.node.position
+ 		if source.distance_to(at)>RANGE or _blocked(source,at):continue
+-		if c.kind=="hot":_heal(u,ally,c.power)
+-		else:_hurt(u,ally,c.power)
++		if c.kind=="hot":_heal(u,ally,c.power,c.scale)
++		else:_hurt(u,ally,c.power,c.scale)
+ 		if DisplayServer.get_name()=="headless":continue
+ 		if c.kind=="summon":
+ 			var wing:=source+Vector3(.65*cos(c.left*2.),1.8,.65*sin(c.left*2.))
+@@ -1496,6 +1513,7 @@ func _spell_centre(id:int,slot:int,foe:int)->int:
+ 		if u.aspect==1 and marked and slot==3:radius=4.1
+ 		if u.school==2 and slot==4:radius=6.
+ 		var score:=.44 if j==foe else .0
++		if capture.enabled and id%size_mode in [3,4] and candidate.has("carries_flag"):score+=12.
+ 		if slot==3 and marked:score+=2.5
+ 		if slot==2 and candidate.stun>0.:score-=1.
+ 		if candidate.hp<VITALITY*.18:score+=1.
+@@ -1526,7 +1544,7 @@ func _rotation(id:int,reachable:int)->Array:
+ 			if ally.hp<VITALITY*.55 and ally.shield<=0.:danger=true
+ 	if u.school==Schools.HEALER:
+ 		var hurt:float=(VITALITY-units[reachable].hp)/Balance.ARMOUR
+-		if recovery_scale()<.31 or (duel_seconds>0. and hurt<82.):return [1,4,2]
++		if duel_seconds>0. and hurt<82.:return [1,4,2]
+ 		if size_mode==HOST:
+ 			if wounded>=4 and hurt>180.:return [5,3,2,4,1]
+ 			if wounded>=2 and not danger:return [3,2,5,4,1]
+@@ -1639,7 +1657,7 @@ func _bot(id:int,dt:float) -> Vector3:
+ 	# Don't spend the next cast on a ward that cannot reach the injured
+ 	# wizard. Keep the opening until an existing cast delay expires.
+ 	var patient:=aid if aid>=0 else reachable
+-	if patient!=id and units[patient].hp<VITALITY*.5 and recovery_scale()>=.31:
++	if patient!=id and units[patient].hp<VITALITY*.5:
+ 		var goal:Vector3=units[patient].node.position
+ 		var ready:float=minf(u.cd[2],minf(u.cd[3],u.cd[5]))
+ 		# Silver Current is worth eight Dawn Ray heals. Keep an imminent
+@@ -1762,7 +1780,7 @@ func _advance(i:int,dt:float):
+ 	if u.bloom>0.:
+ 		u.bloom-=dt
+ 		if u.bloom<=0.:
+-			_hurt(units[u.seed_owner],u,4.*u.get("seed_scale",1.))
++			_hurt(units[u.seed_owner],u,4.,u.get("seed_scale",1.))
+ 			if u.hp<=0.:return
+ 	var dir:=_manual() if i==0 else _field_direction(i,u,dt) if size_mode==HOST else _bot(i,dt)
+ 	if capture.enabled and i>0:
+@@ -1793,15 +1811,15 @@ func _resolve(dt:float):
+ 			lives[u.team]+=1
+ 			life[u.team]+=u.hp
+ 			living+=1
+-	var flag_winner:int=capture._capture_winner(self)
+-	if flag_winner>=0:
+-		winner=flag_winner
+-	elif groups>1 and (elimination() or time_left>0.):
++	if capture.enabled and capture.winner>=0:
++		winner=capture.winner
++	elif groups>1 and (time_left>0. or (elimination() and not capture.enabled)):
+ 		if living==2:duel_seconds+=dt
+ 		return
+ 	else:
+-		# A capture lead breaks ties before remaining health is compared.
+-		if capture.enabled and capture.scores[0]!=capture.scores[1]:
++		# A wipe decides the match even if the losing side banked a flag.
++		# At the horn compare captures, then surviving HP, then draw.
++		if groups>1 and capture.enabled and capture.scores[0]!=capture.scores[1]:
+ 			winner=0 if capture.scores[0]>capture.scores[1] else 1
+ 		else:
+ 			var peak:float=life.max()
+diff --git a/Web/game/code/arena_view.gd b/Web/game/code/arena_view.gd
+index 9f1571d..4fdd0e9 100644
+--- a/Web/game/code/arena_view.gd
++++ b/Web/game/code/arena_view.gd
+@@ -94,6 +94,7 @@ func _layout() -> void:
+ 				for i in FORMATS.size():
+ 					_boxes["mode%d"%FORMATS[i]] = Rect2(181+i*70,73,66,45)
+ 				_boxes.start = Rect2(284,660,383,44)
++				if arena.notice.is_empty():_boxes.capture=Rect2(261,749,206,39)
+ 				_boxes.court_prev = Rect2(348,20,47,38)
+ 				_boxes.court_next = Rect2(620,20,47,38)
+ 		"paused":
+@@ -369,7 +370,9 @@ func _school_list() -> void:
+ 		draw_line(Vector2(x,144),Vector2(x,653),Color(GOLD,.3),1.,true)
+ 		Inlay.gem(self,Vector2(x,138),5.,GOLD)
+ 		Inlay.gem(self,Vector2(x,658),5.,GOLD)
+-	_text(62,49,595,("Battleground   ·   10v10   ·   Capture the flags" if arena.capture.enabled else ("Offline   ·   Team elimination" if arena.elimination() else "Offline skirmish   ·   90 seconds")) if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
++	var heading:="Offline   ·   Team elimination" if arena.elimination() else "Offline skirmish   ·   90 seconds"
++	if arena.capture.enabled:heading="Capture the flag   ·   90 seconds"
++	_text(62,49,277 if lobby else 595,heading if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
+ 	if arena.capture.enabled and not lobby:_text(62,77,595,arena.capture.status(),16,SEA)
+ 	_text(60,109,400,"Arena" if lobby else "Schools",38 if lobby else 46,PAPER,LEFT,true)
+ 	if lobby:
+@@ -466,12 +469,15 @@ func _school_list() -> void:
+ 		_action("start","A" if pad else "Enter","Start match    ·    "+arena.format_label(),true)
+ 		_action("close","B" if pad else "Esc","Back to hub")
+ 		var briefing:="One life each   ·   Eliminate the opposing team" if arena.elimination() else "One life each   ·   Last team standing"
+-		if arena.capture.enabled:briefing="10v10   ·   Capture 3 flags   ·   One life   ·   no respawns"
++		if arena.capture.enabled:briefing="First to 3   ·   Score with your flag home   ·   One life"
+ 		if arena.size_mode==50:briefing="10 healers per side    ·    49 AI allies vs 50 rivals    ·    One life"
+ 		_text(62,740,605,briefing,16 if arena.size_mode==50 else 20,PAPER,MID,true)
+ 		if arena.notice.is_empty():
+-			var keys:="D-pad   Format     ·     Y   Capture flags     ·     LB / RB   Court     ·     A   Fight" if pad else "Tab   Format     ·     C   Capture flags     ·     Enter   Fight"
+-			_text(62,776,605,keys,16,SILVER,MID)
++			var accent:=SEA if _hover=="capture" else GOLD if arena.capture.enabled else SILVER
++			Inlay.plate(self,_boxes.capture,Color(accent,.18),Color(accent,.035),Color(accent,.50),5.)
++			_text(62,774,194,"D-pad   Format" if pad else "Tab   Format",16,SILVER,MID)
++			_text(262,774,204,("Y" if pad else arena.game.key_label(KEY_C))+"   Capture the flag"+("   ✓" if arena.capture.enabled else ""),17,accent,MID)
++			_text(472,774,194,"A   Fight" if pad else "Enter   Fight",16,SILVER,MID)
+ 	else:
+ 		_action("close","Esc","Cancel")
+ 	if not arena.notice.is_empty():
+@@ -624,11 +630,13 @@ func _mark(center: Vector2,team: int,tint: Color) -> void:
+ 		draw_polyline(PackedVector2Array([center+Vector2(-6,-4),center+Vector2(0,4),center+Vector2(6,-4)]),tint,1.8,true)
+ 		draw_line(center+Vector2(0,-6),center+Vector2(0,-2),tint,1.6,true)
+ 
+-func _team_score(controller:bool,_scale_pct:int)->void:
+-	var clock:=maxi(0,floori(arena.elapsed()))
++func _team_score(controller:bool)->void:
++	var flags:bool=arena.capture.enabled
++	var clock:=maxi(0,ceili(arena.time_left) if flags else floori(arena.elapsed()))
+ 	var box:=_team_score_box()
+ 	_fade(box,Color("#08131afb"),Color("#05111b26"),true)
+-	_text(497,19,446,arena.map_name()+"    ·    "+arena.format_label()+"    ·    Elimination",15,SILVER,MID,true)
++	var headline:String=arena.capture.status() if flags else arena.map_name()+"    ·    "+arena.format_label()+"    ·    Elimination"
++	_text(497,19,446,headline,17 if flags else 15,GOLD if flags else SILVER,MID,true)
+ 	_text(667,54,106,"%d:%02d"%[floori(clock/60.),clock%60],27,PAPER,MID,true)
+ 	for side in 2:
+ 		var tint:=_team_color(side)
+@@ -642,9 +650,22 @@ func _team_score(controller:bool,_scale_pct:int)->void:
+ 		for j in arena.size_mode:
+ 			var bar:=Rect2(x+j*step,61,step-1.6,3.)
+ 			draw_rect(bar,tint if j<count else Color(MUTED,.19))
+-	var rules:="One life    ·    Heal steady    ·    Burst procs 2×–5×"
++		if flags:_text(x,84,156,"Flag   ·   "+arena.capture.flag_label(side),16,tint,MID)
++	if flags:
++		_text(655,84,130,"One life",15,SILVER,MID)
++		return
++	var rules:="One life    ·    Full healing    ·    2×–5× bursts"
+ 	_text(497,84,446,rules+("    ·    Start   Pause" if controller else "    ·    Esc   Pause"),15,SILVER,MID)
+ 
++# Mark the caster in the roster. A plus distinguishes healing without
++# relying on tint, and expired bursts leave the normal layout untouched.
++func _burst(unit:Dictionary)->String:
++	if unit.hp<=0. or unit.get("proc_until",0.)<=arena.game.clock:return ""
++	return ("+" if unit.proc_heal else "")+str(unit.proc_multiplier)+"×"
++
++func _burst_ink(unit:Dictionary)->Color:
++	return Color("#8cffcc") if unit.proc_heal else Color("#ffcf77")
++
+ func _compact_row(index:int,unit:Dictionary,box:Rect2,selected:bool,over:bool)->void:
+ 	var p:=box.position
+ 	var live:bool=unit.hp>0.
+@@ -659,8 +680,11 @@ func _compact_row(index:int,unit:Dictionary,box:Rect2,selected:bool,over:bool)->
+ 	else:
+ 		var look:int=arena.game.profile.look if index==0 else index%arena.game.LOOKS.size()
+ 		Vesper.cameo(self,center,30.,look,live,lit)
+-	var nameplate:=_fit_name(unit.tag,100,15)
+-	_text(p.x+34,p.y+16,100,nameplate,15,MUTED if not live else GOLD if index==0 else PAPER)
++	var burst:=_burst(unit)
++	var span:=100 if burst.is_empty() else 65
++	var nameplate:=_fit_name(unit.tag,span,15)
++	_text(p.x+34,p.y+16,span,nameplate,15,MUTED if not live else GOLD if index==0 else PAPER)
++	if not burst.is_empty():_text(p.x+100,p.y+16,35,burst,15,_burst_ink(unit),RIGHT)
+ 	_text(p.x+136,p.y+16,70,str(ceili(unit.hp)) if live else "Out",14,tint if live else MUTED,RIGHT)
+ 	_health(Rect2(p+Vector2(35,21),Vector2(171,6)),unit,tint)
+ 	if lit:
+@@ -684,7 +708,11 @@ func _host_row(index:int,unit:Dictionary,box:Rect2,selected:bool,over:bool)->voi
+ 	var nameplate:String=unit.tag
+ 	if not _short_names.has(nameplate):_short_names[nameplate]=_fit_name(nameplate,83.,14)
+ 	var text_color:=GOLD if index==0 else PAPER if live else MUTED
+-	draw_string(_body,p+Vector2(17,14),_short_names[nameplate],LEFT,83.,14,text_color)
++	var burst:=_burst(unit)
++	if burst.is_empty():draw_string(_body,p+Vector2(17,14),_short_names[nameplate],LEFT,83.,14,text_color)
++	else:
++		draw_string(_body,p+Vector2(17,14),_fit_name(nameplate,51.,14),LEFT,51.,14,text_color)
++		_text(p.x+69,p.y+14,32,burst,14,_burst_ink(unit),RIGHT)
+ 	var width:=96.*clampf(unit.hp/maxf(unit.max_hp,1.),0.,1.)
+ 	draw_rect(Rect2(p+Vector2(4,17),Vector2(96,4)),Color("#334146"))
+ 	if live:
+@@ -706,8 +734,7 @@ func _match_hud() -> void:
+ 	var trio:bool=arena.team_count==3
+ 	var teams:bool=arena.elimination()
+ 	var controller:bool=arena.game.get("harbor_pad")!=null and arena.game.harbor_pad.using_pad
+-	var scale_pct:=roundi(arena.recovery_scale()*100.)
+-	if teams:_team_score(controller,scale_pct)
++	if teams:_team_score(controller)
+ 	else:
+ 		_fade(TRIO_CLOCK if trio else Rect2(581,0,278,86),Color("#0b1817c7"),Color("#05111b00"),true)
+ 		_text(589,20,262,arena.map_name(),17,SILVER,MID,true)
+@@ -762,11 +789,17 @@ func _match_hud() -> void:
+ 		Vesper.rail(self,Rect2(p+Vector2(34,21),Vector2(173,16)),unit.hp/maxf(unit.max_hp,1.),hue)
+ 		if unit.shield>0.:_line(p.x+41,p.y+19,165.,GOLD)
+ 		var status:String=str(ceili(unit.hp)) if live else "Out"
++		var burst:=_burst(unit)
+ 		if teams:
+ 			_text(p.x+46,p.y+34,31,"You" if index==0 else "AI",13,GOLD if index==0 else SILVER)
+-			_text(p.x+80,p.y+34,118,status,15,tone,MID)
++			_text(p.x+80,p.y+34,118 if burst.is_empty() else 76,status,15,tone,MID)
+ 		else:
+ 			_text(p.x+41,p.y+34,164,status,15,tone,MID)
++		if not burst.is_empty():_text(p.x+159,p.y+34,44,burst,17,_burst_ink(unit),RIGHT)
++		if unit.has("carries_flag"):
++			var pole:=p+Vector2(2,1)
++			draw_line(pole,pole+Vector2(0,19),PAPER,2.)
++			draw_colored_polygon(PackedVector2Array([pole,pole+Vector2(15,4),pole+Vector2(0,10)]),_team_color(unit.carries_flag))
+ 		var center:=p+Vector2(21 if teams else 19,21)
+ 		if unit.get("nacrewing",false):
+ 			var radius:=18. if teams else 21.
+diff --git a/Web/game/code/graphics_menu.gd b/Web/game/code/graphics_menu.gd
+index 8c38cf2..6a7b702 100644
+--- a/Web/game/code/graphics_menu.gd
++++ b/Web/game/code/graphics_menu.gd
+@@ -114,9 +114,9 @@ func setup(owner_hud) -> void:
+ 	presentation = hud.label("",16,false,PEWTER)
+ 	display.add_child(presentation)
+ 	var rendering := row("3D resolution")
+-	resolution = picker("RenderResolution", ["Up to 360p", "Up to 450p", "Up to 540p"] if game.graphics.lite else ["Native", "4K UHD"])
++	resolution = picker("RenderResolution", ["Up to 270p", "Up to 315p", "Up to 360p"] if game.graphics.lite else ["Native", "4K UHD"])
+ 	resolution.disabled=game.graphics.locked()
+-	# Automatic and Balanced can both display 540p.
++	# Reselecting a cap also lets the player leave automatic selection.
+ 	resolution.allow_reselect = game.graphics.lite
+ 	resolution.item_selected.connect(change_resolution)
+ 	resolution.tooltip_text = "4K UHD targets 3840 × 2160. Smaller displays receive a supersampled image up to 2× per axis.\nHigher GPU load. The first option follows your quality preset."
+@@ -284,11 +284,11 @@ func refresh() -> void:
+ 		render_detail.text="%d × %d   ·   Native HUD"%[pixels.x,pixels.y]
+ 		caption.text="%s   ·   Shadows off   ·   %d FPS cap"%[level,game.graphics.LITE_FPS]
+ 		match game.graphics.active:
+-			"minimal":detail.text="Low-cost default: 640 × 360 3D. Menus stay sharp."
++			"minimal":detail.text="480 × 270 for the world. Menus stay at 640 × 360."
+ 			"economy":detail.text="Reduced 3D detail for large battles."
+-			_:detail.text="Up to 960 × 540 for 3D. Menus stay at display resolution."
+-		if game.graphics.safe:detail.text="Safe mode locks 3D to 360p for this session."
+-		elif game.graphics.low_memory:detail.text="8 GB of memory or less. 3D is limited to 360p."
++			_:detail.text="Up to 640 × 360 for the world and menus."
++		if game.graphics.safe:detail.text="Safe mode locks 3D to 270p for this session."
++		elif game.graphics.low_memory:detail.text="8 GB of memory or less. 3D is limited to 270p."
+ 		if game.free_flight:detail.text+="   ·   Session only"
+ 		ao_detail.text="Off in Lite to reduce GPU load"
+ 		trace_detail.text="Lite uses sky reflections"
+diff --git a/Web/game/code/graphics_profile.gd b/Web/game/code/graphics_profile.gd
+index 6949d9a..d3d86f2 100644
+--- a/Web/game/code/graphics_profile.gd
++++ b/Web/game/code/graphics_profile.gd
+@@ -3,7 +3,7 @@ extends RefCounted
+ const MODES := ["auto", "balanced", "high", "ultra", "cinematic"]
+ # Cap every Lite mode, including older saves that requested 900p or 1080p.
+ const LITE_MODES := ["auto", "minimal", "economy", "balanced"]
+-const LITE_LIMITS := {"minimal":Vector2i(640,360),"economy":Vector2i(800,450),"balanced":Vector2i(960,540)}
++const LITE_LIMITS := {"minimal":Vector2i(480,270),"economy":Vector2i(560,315),"balanced":Vector2i(640,360)}
+ const LITE_FPS := 30
+ const UHD := Vector2i(3840, 2160)
+ const MAX_SUPERSAMPLE := 2.0
+diff --git a/Web/game/code/harbor_arrival.gd b/Web/game/code/harbor_arrival.gd
+index 8592ee5..a94d9bc 100644
+--- a/Web/game/code/harbor_arrival.gd
++++ b/Web/game/code/harbor_arrival.gd
+@@ -94,14 +94,16 @@ func open_harbor() -> void:
+ 		return
+ 	# Lysmer's twelve residents cover every Wizard look and ride all three
+ 	# mount species.
+-	var models := PackedStringArray(["lysmer"])
++	var models := PackedStringArray(["stars" if launch_action=="arena" else "lysmer"])
+ 	for look in realm_script.LOOKS.size():
+ 		models.append("wizard%d" % look)
+-	models.append_array(["mount0","mount1"])
++	if launch_action!="arena":models.append_array(["mount0","mount1"])
+ 	var scenes := {}
+ 	for i in models.size():
+ 		var model := models[i]
+-		if model == "lysmer":
++		if model == "stars":
++			status = "Opening the arena"
++		elif model == "lysmer":
+ 			status = "Preparing the waterfront"
+ 		elif model.begins_with("wizard"):
+ 			status = "Welcoming the wizards"
+@@ -116,9 +118,9 @@ func open_harbor() -> void:
+ 		scenes[model] = packed
+ 	# Match World.instance on every visit. The walking Seadrake uses
+ 	# the drake skeleton with its own skin and stride.
+-	scenes["mount2"]=scenes["mount0"]
++	if scenes.has("mount0"):scenes["mount2"]=scenes["mount0"]
+ 	progress = 1.0
+-	status = "Entering Wizard University"
++	status = "Entering the arena" if launch_action=="arena" else "Entering Wizard University"
+ 	queue_redraw()
+ 	await RenderingServer.frame_post_draw
+ 	var realm = harbor.instantiate()
+diff --git a/Web/game/code/healing_paths.gd b/Web/game/code/healing_paths.gd
+index f96aa7e..19b37d0 100644
+--- a/Web/game/code/healing_paths.gd
++++ b/Web/game/code/healing_paths.gd
+@@ -234,20 +234,20 @@ func _weakest(g,pvp:bool,omit:int=-9)->int:
+ 			best=id
+ 	return best
+ 
+-func _mend(g,id:int,amount:float,pvp:bool,shine:bool)->float:
++func _mend(g,id:int,amount:float,pvp:bool,shine:bool,snapshot:float=-1.)->float:
+ 	if id< -1 or amount<=0.:return 0.
+ 	var ratio:=_ratio(g,id,pvp)
+ 	if ratio<=.0 or ratio>=1.:return 0.
+ 	if not pvp:return g.schools.restore(id,amount,shine)
+ 	var u:Dictionary=g.arena.units[id]
+ 	var before:float=u.hp
+-	g.arena._heal(g.arena.units[0],u,amount)
++	g.arena._heal(g.arena.units[0],u,amount,snapshot)
+ 	if shine:g.magic.mend_land(u.node)
+ 	return u.hp-before
+ 
+ func _later(g,id:int,amount:float,delay:float,pvp:bool,secondary:bool=false)->void:
+ 	if _pending.size()>=256:return
+-	_pending.append({"id":id,"value":amount*g.ten.factor,"at":g.clock+delay,"pvp":pvp,"redirect":secondary})
++	_pending.append({"id":id,"value":amount if pvp else amount*g.ten.factor,"scale":g.ten.factor,"at":g.clock+delay,"pvp":pvp,"redirect":secondary})
+ 
+ func tick(g,pvp:bool)->void:
+ 	if pvp and not _arena_ally.is_empty():
+@@ -271,7 +271,7 @@ func tick(g,pvp:bool)->void:
+ 		if pulse.redirect:
+ 			var second:=_weakest(g,pvp,id)
+ 			if second>=-1:id=second
+-		_mend(g,id,pulse.value,pvp,pulse.redirect)
++		_mend(g,id,pulse.value,pvp,pulse.redirect,pulse.scale)
+ 
+ # Both combat modes keep their own range, line of sight, healing caps,
+ # attrition, and resource rules. The player path only shapes the pulses.
+diff --git a/Web/game/code/nacre_spells.gd b/Web/game/code/nacre_spells.gd
+index 2b78b7b..81d90d9 100644
+--- a/Web/game/code/nacre_spells.gd
++++ b/Web/game/code/nacre_spells.gd
+@@ -70,8 +70,8 @@ func _reach(a)->float:
+ func _clear(a,first:Vector3,last:Vector3)->bool:
+ 	return not a or not a._blocked(first,last)
+ 
+-func _deal(g,a,target:Dictionary,field:float,duel:float)->void:
+-	if a:a._hurt(a.units[0],target,duel)
++func _deal(g,a,target:Dictionary,field:float,duel:float,snapshot:float=-1.)->void:
++	if a:a._hurt(a.units[0],target,duel,snapshot)
+ 	else:g.hit(target,field)
+ 
+ func pve(g,slot:int)->bool:
+@@ -234,7 +234,7 @@ func _compel(g,a)->void:
+ 		g.face(follower.node,at-source)
+ 		g.animate(follower.figure,"cast")
+ 		g.magic.arc(source+U,at+U*.85,HAUNT,.026)
+-		_deal(g,a,victim,15.*_accord.fervor,5.*_accord.fervor)
++		_deal(g,a,victim,15.*_accord.fervor,5.,_accord.fervor)
+ 
+ func _move_comet(g,a,dt:float)->void:
+ 	_comet.age+=dt
+@@ -257,14 +257,14 @@ func _move_comet(g,a,dt:float)->void:
+ 	var coefficient:float=_comet.fervor
+ 	_comet={}
+ 	g.magic.frost(at)
+-	_deal(g,a,target,117.*coefficient,46.*coefficient)
++	_deal(g,a,target,117.*coefficient,46.,coefficient)
+ 	var count:=0
+ 	for other in (a.units if a else g.enemies):
+ 		if is_same(target,other) or other.hp<=0. or (a and other.team==0):continue
+ 		var point:Vector3=other.node.global_position
+ 		if point.distance_to(at)>4.65 or not _clear(a,at,point):continue
+ 		g.magic.arc(finish,point+U*.85,ICE,.027)
+-		_deal(g,a,other,57.*coefficient,21.*coefficient)
++		_deal(g,a,other,57.*coefficient,21.,coefficient)
+ 		count+=1
+ 		if count==4:break
+ 
+@@ -295,7 +295,7 @@ func _advance(g,a,dt:float)->void:
+ 			g.magic.contacts.strike(g.magic,point+U*.68,Vector3.DOWN,g.magic.Contact.FROST,.79)
+ 			if a:foe.rooted=maxf(foe.rooted,.16)
+ 			elif not foe.boss:foe.frozen=maxf(foe.frozen,.16)
+-			_deal(g,a,foe,15.*_wind.fervor,5.*_wind.fervor)
++			_deal(g,a,foe,15.*_wind.fervor,5.,_wind.fervor)
+ 		if _wind.age>=4.-.00001:
+ 			_wind={}
+ 			flying=false
+diff --git a/Web/game/code/realm.gd b/Web/game/code/realm.gd
+index b5974f3..d9cc22d 100644
+--- a/Web/game/code/realm.gd
++++ b/Web/game/code/realm.gd
+@@ -310,6 +310,11 @@ func _ready():
+ 	if QA and "--crusher-qa" in OS.get_cmdline_user_args():
+ 		join(6)
+ 		set_physics_process(false)
++	elif launch_action=="arena":
++		# The arena creates its own player and stage. Build the university
++		# only when the player actually travels there from the lobby.
++		arena_lobby()
++		if arena.state!="lobby":city()
+ 	else: city()
+ 	add_child(music)
+ 	add_child(nacre_choice);nacre_choice.setup(self)
+@@ -318,7 +323,7 @@ func _ready():
+ 	if not QA:preload("res://code/shared_realm.gd").new().setup(self)
+ 	magic.contacts.landed.connect(music.touch)
+ 	if QA:call_deferred("test_game")
+-	elif launch_action!="play":choose_winter.call_deferred(launch_action)
++	elif launch_action!="play" and arena.state=="":choose_winter.call_deferred(launch_action)
+ 
+ 
+ # The same front door is available before the first load and in town.
+diff --git a/Web/game/code/salt_codex.gd b/Web/game/code/salt_codex.gd
+index 1627be3..0cde0a1 100644
+--- a/Web/game/code/salt_codex.gd
++++ b/Web/game/code/salt_codex.gd
+@@ -63,7 +63,7 @@ func build(h,box)->void:
+ 	ritual=h.label("",18)
+ 	benefit=h.label("",16,false,UI.FOAM)
+ 	for label in [title,ritual,benefit]:add_child(label)
+-	footer=h.label("Cast the pair within 4s.   ·   8 extra mana in PvE   ·   7s recovery   ·   Critical hits deal double damage.",15)
++	footer=h.label("Pair within 4s   ·   7s recovery   ·   PvE +8 mana, ×2 crits   ·   Arena crits ×2–5 on damage or healing",15)
+ 	add_child(footer)
+ 	var actions:=HBoxContainer.new()
+ 	add_child(actions)
+diff --git a/Web/game/project.godot b/Web/game/project.godot
+index fc4a14c..2056e91 100644
+--- a/Web/game/project.godot
++++ b/Web/game/project.godot
+@@ -4,7 +4,7 @@ config_version=5
+ [application]
+ config/gloam_lite=true
+ run/max_fps=30
+-config/version="10.0.0"
++config/version="10.0.12"
+ config/name="Oriveldra Online - Web Lite"
+ ; Separate offline save for this edition.
+ config/use_custom_user_dir=true

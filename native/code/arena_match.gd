@@ -853,31 +853,40 @@ func _lowest(id:int) -> int:
 	return result
 
 func recovery_scale() -> float:
-	if crown.active:return .63
-	# After six seconds of single combat, gradually reduce both teams'
-	# incoming recovery. Switching schools cannot restart this clock.
-	var ordinary:=lerpf(1.,.1,smoothstep(24.,60.,ROUND-time_left))
-	return minf(ordinary,lerpf(1.,.1,smoothstep(6.,22.,duel_seconds)))
+	# All healing and ward callers use the same constant throughout a match.
+	return 1.
+
+func _proc_multiplier(u:Dictionary,healing:bool)->int:
+	var player:=is_same(u,units[0])
+	var crit:bool=game.orders.crit(game.profile) if player else game.orders.rolls.randf()<.1
+	if not crit:return 1
+	if not player:game.orders.criticals+=1
+	var tier:int=game.orders.rolls.randi_range(2,5)
+	if u.get("proc_until",0.)<=game.clock or tier>=u.get("proc_multiplier",0):
+		u.proc_until=game.clock+1.25
+		u.proc_multiplier=tier
+		u.proc_heal=healing
+	return tier
 
 func _heal(u:Dictionary,ally:Dictionary,amount:float):
-	if ally.hp<=0.:return
+	if ally.hp<=0. or ally.hp>=VITALITY or amount<=0.:return
 	if u.school==Schools.HEALER:amount*=2.
 	if u.get("healing_path",0)==2 and not is_same(u,units[0]) and ally.hp<ally.max_hp*.5:amount*=4./3.
-	var actual:=minf(VITALITY-ally.hp,amount*Balance.RESTORE*recovery_scale())
+	var actual:=minf(VITALITY-ally.hp,amount*Balance.RESTORE*_proc_multiplier(u,true))
 	ally.hp+=actual
 	u.healing+=actual
 
 func _hurt(u:Dictionary,foe:Dictionary,power:float):
 	if game.nacre_spells.protected_ally(foe):return
-	if foe.immune>0. or foe.hp<=0.:return
-	var crit:bool=power>0. and (game.orders.crit(game.profile) if is_same(u,units[0]) else game.orders.rolls.randf()<.1)
-	power*=Balance.DAMAGE*1.35*(2. if crit else 1.)
+	if foe.immune>0. or foe.hp<=0. or power<=0.:return
+	var tier:=_proc_multiplier(u,false)
+	power*=Balance.DAMAGE*1.35*tier
 	var absorbed:=minf(power,foe.shield)
 	foe.shield-=absorbed
 	var actual:=minf(foe.hp,power-absorbed)
 	foe.hp-=actual
 	u.damage+=actual
-	if u.team==0:game.meter.record(units.find(u),foe,actual,crit)
+	if u.team==0:game.meter.record(units.find(u),foe,actual,tier>1)
 	if foe.hp<=0.:
 		if heal_target>=0 and (is_same(foe,units[heal_target]) or is_same(foe,units[0])):heal_target=-1
 		u.kills+=1
@@ -1146,7 +1155,7 @@ func _bot(id:int,dt:float) -> Vector3:
 	# Don't spend the next cast on a ward that cannot reach the injured
 	# wizard. Keep the opening until an existing cast delay expires.
 	var patient:=aid if aid>=0 else reachable
-	if patient!=id and units[patient].hp<VITALITY*.5 and recovery_scale()>=.31:
+	if patient!=id and units[patient].hp<VITALITY*.5:
 		var goal:Vector3=units[patient].node.position
 		var ready:float=minf(u.cd[2],minf(u.cd[3],u.cd[5]))
 		# Silver Current is worth eight Dawn Ray heals. Keep an imminent
@@ -1167,7 +1176,7 @@ func _bot(id:int,dt:float) -> Vector3:
 			var hurt:float=(VITALITY-units[reachable].hp)/Balance.ARMOUR
 			plan=[2,3,4,1] if hurt>47. else [4,1]
 			if hurt>97.:plan.push_front(5)
-			if recovery_scale()<.31 or (duel_seconds>0. and hurt<82.):plan=[1,4,2]
+			if duel_seconds>0. and hurt<82.:plan=[1,4,2]
 		elif u.school==0 and pos.distance_to(foe)>4.4:plan.erase(4)
 		for slot in plan:
 			if _cast(id,slot,u.choice):

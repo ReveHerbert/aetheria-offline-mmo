@@ -660,6 +660,10 @@ func _mark(center: Vector2,team: int,tint: Color) -> void:
 		draw_polyline(PackedVector2Array([center+Vector2(-6,-4),center+Vector2(0,4),center+Vector2(6,-4)]),tint,1.8,true)
 		draw_line(center+Vector2(0,-6),center+Vector2(0,-2),tint,1.6,true)
 
+func _burst(unit:Dictionary)->String:
+	if unit.hp<=0. or unit.get("proc_until",0.)<=arena.game.clock:return ""
+	return ("+" if unit.proc_heal else "")+str(unit.proc_multiplier)+"×"
+
 func _match_hud() -> void:
 	var remaining := maxi(0,ceili(arena.time_left))
 	var trio:bool=arena.team_count==3
@@ -683,13 +687,12 @@ func _match_hud() -> void:
 			_mark(Vector2(x+12,69),side,hue)
 			_text(x+25,74,55,_team_name(side),15,hue)
 			_text(x+78,74,14,str(up[side]),15,PAPER if up[side] else MUTED,RIGHT)
-	var scale_pct:=roundi(arena.recovery_scale()*100.)
 	if arena.elimination:
 		var count:=[0,0]
 		for unit in arena.units:
 			if unit.hp>0.:count[unit.team]+=1
 		_text(509,74,422,"Tide   %d       ·       Standing       ·       %d   Ember"%count,18,GOLD,MID)
-		_text(509,100,422,"One life each     ·     Healing and shields   %d%%"%scale_pct,16,SEA,MID)
+		_text(509,100,422,"One life each     ·     Full healing and shields",16,SEA,MID)
 	elif arena.crown.active:
 		var field=arena.crown
 		var banner:="Tide  %d   /   95      ·      Ember  %d   /   95"%[field.points[0],field.points[1]]
@@ -702,8 +705,6 @@ func _match_hud() -> void:
 			_text(x,100,145,field.NAMES[i]+"   "+field.label(i),15,color,MID)
 			draw_rect(Rect2(x,107,145.*absf(field.pull[i]),2.),color)
 		if arena.units[0].hp<=0.:_text(528,132,384,"Return in %d s"%ceili(arena.units[0].revive),18,GOLD,MID)
-	elif scale_pct<100:
-		_text(589,101 if trio else 74,262,"Healing and shields   %d%%" % scale_pct,16,SEA,MID)
 	for team in arena.team_count:
 		var tint:=_team_color(team)
 		var pos:=_team_origin(team)
@@ -735,12 +736,14 @@ func _match_hud() -> void:
 		Vesper.rail(self,Rect2(p+Vector2(34,21),Vector2(173,16)),unit.hp/maxf(unit.max_hp,1.),hue)
 		if unit.shield>0.:_line(p.x+41,p.y+19,165.,GOLD)
 		var status:String=str(ceili(unit.hp)) if live else "Out"
+		var burst:=_burst(unit)
 		if strait:
 			if not live and arena.crown.active:status="Return in %d s"%ceili(unit.revive)
 			_text(p.x+46,p.y+34,31,"You" if index==0 else "AI",13,GOLD if index==0 else SILVER)
-			_text(p.x+80,p.y+34,118,status,15,tone,MID)
+			_text(p.x+80,p.y+34,118 if burst.is_empty() else 76,status,15,tone,MID)
 		else:
 			_text(p.x+41,p.y+34,164,status,15,tone,MID)
+		if not burst.is_empty():_text(p.x+159,p.y+34,44,burst,17,SEA if unit.proc_heal else GOLD,RIGHT)
 		var center:=p+Vector2(21 if strait else 19,21)
 		if index==0 and unit.get("nacrewing",false):
 			var radius:=18. if strait else 21.
@@ -822,7 +825,9 @@ func _company_row(index:int,u:Dictionary,box:Rect2,tint:Color,hue:Color,selected
 	if not u.has("row_name"):u.row_name=_fit_name(u.tag,61.,15)
 	_text(p.x+29,p.y+15,61,u.row_name,15,GOLD if index==0 else tone)
 	var school:=_unit_school(u)
-	_text(p.x+92,p.y+15,78,school,13,Schools.COLORS[u.school] if live else MUTED)
+	var burst:=_burst(u)
+	if burst.is_empty():_text(p.x+92,p.y+15,78,school,13,Schools.COLORS[u.school] if live else MUTED)
+	else:_text(p.x+92,p.y+15,78,burst,15,SEA if u.proc_heal else GOLD)
 	var ratio:=clampf(float(u.hp)/u.max_hp,0.,1.)
 	_text(p.x+170,p.y+15,38,"%d%%"%_percent(u) if live else "Out",14,tone,RIGHT)
 	draw_rect(Rect2(p+Vector2(29,18),Vector2(178.,4.)),Color("#233238"))

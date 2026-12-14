@@ -63,7 +63,7 @@ func build(h,box)->void:
 	ritual=h.label("",18)
 	benefit=h.label("",16,false,UI.FOAM)
 	for label in [title,ritual,benefit]:add_child(label)
-	footer=h.label("Cast the pair within 4s.   ·   8 extra mana in PvE   ·   7s recovery   ·   Critical hits deal double damage.",15)
+	footer=h.label("Pair within 4s   ·   7s recovery   ·   PvE +8 mana, ×2 crits   ·   Arena crits ×2–5 on damage or healing",15)
 	add_child(footer)
 	var actions:=HBoxContainer.new()
 	add_child(actions)
