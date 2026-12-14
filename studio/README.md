@@ -1,4 +1,10 @@
-# Oriveldra Online 10.0.16
+# Oriveldra Online 10.0.17
+
+Apply `oriveldra-10.0.17.patch` at the studio root after 10.0.16. In town, Tab opens the PvP lobby against local AI. Shift+Tab opens the commands menu with Instances. I is unbound. Tab still selects the next target in battle. Hold the left mouse button and move to turn either camera. Release to stop turning. Home restores the angle. A quick tap still selects or moves according to the active camera.
+
+Visible characters now have passive labels. The active target keeps the detailed health bar. The camera walk checks the new bindings and drag gestures with disposable profiles. The browser test uses a local export, switches cameras from the 3v3 pause panel and records the result of a left drag.
+
+## Oriveldra Online 10.0.16
 
 Apply `oriveldra-10.0.16.patch` at the studio root on top of 10.0.15. All three builds include the MMO camera and the hub score. In instances and arenas, 8 casts a personal ward and 9 stuns nearby enemies. H drinks one personal potion. Elite waves can refill it.
 

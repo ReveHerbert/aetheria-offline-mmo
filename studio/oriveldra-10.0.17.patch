@@ -1,0 +1,2069 @@
+diff --git a/Full/game/code/visible_names.gd b/Full/game/code/visible_names.gd
+new file mode 100644
+--- /dev/null
++++ b/Full/game/code/visible_names.gd
+@@ -0,0 +1,99 @@
++extends Control
++
++# Compact, passive world labels. Target bars keep priority and all hit testing.
++var lettering:=FontVariation.new()
++const FIRST:=["Ae","Bel","Cael","Del","Eil","Fen","Gal","Hae","Ith","Jas","Kes","Lys","Mael","Nor","Oth","Pel","Quin","Ros","Ser","Tal","Ulv","Vey"]
++const LAST:=["rin","wyn","mar","len","elle","ric","ian","ven","ith","or","is","eth"]
++
++func scholar(i:int)->String:
++	return FIRST[i%FIRST.size()]+LAST[int(i/FIRST.size())%LAST.size()]
++const STATURE = preload("res://code/mount_stature.gd")
++var game
++var occupied:Array[Rect2]=[]
++var widths:Dictionary={}
++var shown:=0
++
++static func place(anchor:Vector2,span:Vector2,bounds:Rect2,taken:Array[Rect2])->Rect2:
++	var upper:=bounds.position+Vector2(3,3)
++	var lower:Vector2=(bounds.end-span-Vector2(3,3)).max(upper)
++	var home:Vector2=(anchor-Vector2(span.x*.5,span.y)).clamp(upper,lower).round()
++	var candidate:=Rect2(home,span)
++	for offset in [Vector2.ZERO,Vector2(0,-1),Vector2(0,-2),Vector2(-1,0),Vector2(1,0),Vector2(-1,-1),Vector2(1,-1),Vector2(0,-3),Vector2(-1,-2),Vector2(1,-2),Vector2(0,-4),Vector2(-1,-3),Vector2(1,-3)]:
++		candidate.position=(home+offset*(span+Vector2(3,2))).clamp(upper,lower)
++		var fits:=true
++		for rect in taken:
++			if candidate.intersects(rect):
++				fits=false
++				break
++		if fits:return candidate
++	return Rect2(home,span)
++
++func _ready():
++	lettering.base_font=preload("res://art/sourcesans3.ttf")
++	lettering.variation_opentype={0x77676874:625}
++	mouse_filter=Control.MOUSE_FILTER_IGNORE
++	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
++
++func _process(_delta):
++	if game.arena.state=="" or shown:queue_redraw()
++
++func _draw():
++	shown=0
++	if not game.is_inside_tree() or game.hud.page!="" or game.arena.state!="" or not is_instance_valid(game.world.camera):return
++	if not game.town and game.run_finished:return
++	occupied.clear()
++	var plate=get_parent()
++	for bar in [plate.face,plate.order_face]:
++		if bar.visible:occupied.append(bar.get_global_rect())
++	_tag(game.player,game.profile.hero_name,2.24+(STATURE.shoulder(game) if game.riding else 0.),Color("#ffdd90"))
++	if game.town:
++		var shared=game.get_node_or_null("SharedRealm")
++		if shared:
++			for peer in shared.guests.values():
++				_tag(peer.body,"Guest #%s"%peer.id,2.24,Color("#c1edff"))
++		for a in game.travelers:
++			_tag(a.node,a.tag,3.16 if a.mount>=0 else 2.2,Color("#d6ece2"))
++		for visitor in game.gates.crowd._visits:
++			if not visitor.actor.is_empty():_tag(visitor.actor.node,visitor.actor.tag,2.22,Color("#d6ece2"))
++		var court=game.world.stage.get_node_or_null("Procession")
++		if is_instance_valid(court) and court.is_visible_in_tree():
++			for pair in court.riders.pairs:
++				_tag(pair.root,String(pair.root.name),3.17,Color("#d6ece2"))
++			for table in court.tables.matches:
++				for side in 2:
++					_tag(table.figures[side],scholar(220+table.id*2+side),2.12,Color("#d6ece2"))
++			for i in court.visible_scholars:
++				var guest=court.guests[i]
++				_label(court.to_global(guest.at),scholar(i),2.22*guest.size,Color("#d6ece2"))
++		return
++	for a in game.enemies:
++		if a.hp<=0.:continue
++		if (plate.face.visible and is_same(plate.face.target,a)) or (plate.order_face.visible and is_same(plate.order_face.target,a)):continue
++		_tag(a.node,a.tag,maxf(a.get("plate_height",0.)+.19,2.1),Color("#ffbda0"))
++	for a in game.companions:
++		if a.hp>0.:_tag(a.node,a.tag,2.18,Color("#a3ead2"))
++
++func _tag(actor:Node3D,title:String,height:float,tint:Color):
++	if not is_instance_valid(actor) or not actor.is_visible_in_tree() or title.is_empty():return
++	_label(actor.global_position,title,height,tint)
++
++func _label(origin:Vector3,title:String,height:float,tint:Color):
++	var camera:Camera3D=game.world.camera
++	var point:=origin+Vector3.UP*height
++	if camera.is_position_behind(point):return
++	var bounds:=Rect2(Vector2.ZERO,size)
++	var anchor:=camera.unproject_position(point)
++	if not bounds.has_point(anchor):
++		var mid:=origin+Vector3.UP*height*.56
++		if camera.is_position_behind(mid) or not bounds.has_point(camera.unproject_position(mid)):return
++	if not widths.has(title):
++		if widths.size()>512:widths.clear()
++		widths[title]=ceilf(lettering.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x)+10.
++	var rect:=place(anchor,Vector2(widths[title],20),bounds,occupied)
++	occupied.append(rect)
++	var tail:=Vector2(rect.get_center().x,rect.end.y)
++	if tail.distance_squared_to(anchor)>40.:draw_line(tail,anchor,Color(tint,.56),1.)
++	draw_rect(rect,Color(.012,.026,.046,.68))
++	draw_string_outline(lettering,rect.position+Vector2(5,15),title,HORIZONTAL_ALIGNMENT_LEFT,-1,15,2,Color("#040e17"))
++	draw_string(lettering,rect.position+Vector2(5,15),title,HORIZONTAL_ALIGNMENT_LEFT,-1,15,tint)
++	shown+=1
+diff --git a/Full/game/code/visible_names.gd.uid b/Full/game/code/visible_names.gd.uid
+new file mode 100644
+--- /dev/null
++++ b/Full/game/code/visible_names.gd.uid
+@@ -0,0 +1,1 @@
++uid://c8vo7m4dyh2nw
+diff --git a/Lite/game/code/visible_names.gd b/Lite/game/code/visible_names.gd
+new file mode 100644
+--- /dev/null
++++ b/Lite/game/code/visible_names.gd
+@@ -0,0 +1,99 @@
++extends Control
++
++# Compact, passive world labels. Target bars keep priority and all hit testing.
++var lettering:=FontVariation.new()
++const FIRST:=["Ae","Bel","Cael","Del","Eil","Fen","Gal","Hae","Ith","Jas","Kes","Lys","Mael","Nor","Oth","Pel","Quin","Ros","Ser","Tal","Ulv","Vey"]
++const LAST:=["rin","wyn","mar","len","elle","ric","ian","ven","ith","or","is","eth"]
++
++func scholar(i:int)->String:
++	return FIRST[i%FIRST.size()]+LAST[int(i/FIRST.size())%LAST.size()]
++const STATURE = preload("res://code/mount_stature.gd")
++var game
++var occupied:Array[Rect2]=[]
++var widths:Dictionary={}
++var shown:=0
++
++static func place(anchor:Vector2,span:Vector2,bounds:Rect2,taken:Array[Rect2])->Rect2:
++	var upper:=bounds.position+Vector2(3,3)
++	var lower:Vector2=(bounds.end-span-Vector2(3,3)).max(upper)
++	var home:Vector2=(anchor-Vector2(span.x*.5,span.y)).clamp(upper,lower).round()
++	var candidate:=Rect2(home,span)
++	for offset in [Vector2.ZERO,Vector2(0,-1),Vector2(0,-2),Vector2(-1,0),Vector2(1,0),Vector2(-1,-1),Vector2(1,-1),Vector2(0,-3),Vector2(-1,-2),Vector2(1,-2),Vector2(0,-4),Vector2(-1,-3),Vector2(1,-3)]:
++		candidate.position=(home+offset*(span+Vector2(3,2))).clamp(upper,lower)
++		var fits:=true
++		for rect in taken:
++			if candidate.intersects(rect):
++				fits=false
++				break
++		if fits:return candidate
++	return Rect2(home,span)
++
++func _ready():
++	lettering.base_font=preload("res://art/sourcesans3.ttf")
++	lettering.variation_opentype={0x77676874:625}
++	mouse_filter=Control.MOUSE_FILTER_IGNORE
++	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
++
++func _process(_delta):
++	if game.arena.state=="" or shown:queue_redraw()
++
++func _draw():
++	shown=0
++	if not game.is_inside_tree() or game.hud.page!="" or game.arena.state!="" or not is_instance_valid(game.world.camera):return
++	if not game.town and game.run_finished:return
++	occupied.clear()
++	var plate=get_parent()
++	for bar in [plate.face,plate.order_face]:
++		if bar.visible:occupied.append(bar.get_global_rect())
++	_tag(game.player,game.profile.hero_name,2.24+(STATURE.shoulder(game) if game.riding else 0.),Color("#ffdd90"))
++	if game.town:
++		var shared=game.get_node_or_null("SharedRealm")
++		if shared:
++			for peer in shared.guests.values():
++				_tag(peer.body,"Guest #%s"%peer.id,2.24,Color("#c1edff"))
++		for a in game.travelers:
++			_tag(a.node,a.tag,3.16 if a.mount>=0 else 2.2,Color("#d6ece2"))
++		for visitor in game.gates.crowd._visits:
++			if not visitor.actor.is_empty():_tag(visitor.actor.node,visitor.actor.tag,2.22,Color("#d6ece2"))
++		var court=game.world.stage.get_node_or_null("Procession")
++		if is_instance_valid(court) and court.is_visible_in_tree():
++			for pair in court.riders.pairs:
++				_tag(pair.root,String(pair.root.name),3.17,Color("#d6ece2"))
++			for table in court.tables.matches:
++				for side in 2:
++					_tag(table.figures[side],scholar(220+table.id*2+side),2.12,Color("#d6ece2"))
++			for i in court.visible_scholars:
++				var guest=court.guests[i]
++				_label(court.to_global(guest.at),scholar(i),2.22*guest.size,Color("#d6ece2"))
++		return
++	for a in game.enemies:
++		if a.hp<=0.:continue
++		if (plate.face.visible and is_same(plate.face.target,a)) or (plate.order_face.visible and is_same(plate.order_face.target,a)):continue
++		_tag(a.node,a.tag,maxf(a.get("plate_height",0.)+.19,2.1),Color("#ffbda0"))
++	for a in game.companions:
++		if a.hp>0.:_tag(a.node,a.tag,2.18,Color("#a3ead2"))
++
++func _tag(actor:Node3D,title:String,height:float,tint:Color):
++	if not is_instance_valid(actor) or not actor.is_visible_in_tree() or title.is_empty():return
++	_label(actor.global_position,title,height,tint)
++
++func _label(origin:Vector3,title:String,height:float,tint:Color):
++	var camera:Camera3D=game.world.camera
++	var point:=origin+Vector3.UP*height
++	if camera.is_position_behind(point):return
++	var bounds:=Rect2(Vector2.ZERO,size)
++	var anchor:=camera.unproject_position(point)
++	if not bounds.has_point(anchor):
++		var mid:=origin+Vector3.UP*height*.56
++		if camera.is_position_behind(mid) or not bounds.has_point(camera.unproject_position(mid)):return
++	if not widths.has(title):
++		if widths.size()>512:widths.clear()
++		widths[title]=ceilf(lettering.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x)+10.
++	var rect:=place(anchor,Vector2(widths[title],20),bounds,occupied)
++	occupied.append(rect)
++	var tail:=Vector2(rect.get_center().x,rect.end.y)
++	if tail.distance_squared_to(anchor)>40.:draw_line(tail,anchor,Color(tint,.56),1.)
++	draw_rect(rect,Color(.012,.026,.046,.68))
++	draw_string_outline(lettering,rect.position+Vector2(5,15),title,HORIZONTAL_ALIGNMENT_LEFT,-1,15,2,Color("#040e17"))
++	draw_string(lettering,rect.position+Vector2(5,15),title,HORIZONTAL_ALIGNMENT_LEFT,-1,15,tint)
++	shown+=1
+diff --git a/Lite/game/code/visible_names.gd.uid b/Lite/game/code/visible_names.gd.uid
+new file mode 100644
+--- /dev/null
++++ b/Lite/game/code/visible_names.gd.uid
+@@ -0,0 +1,1 @@
++uid://c8vo7m4dyh2nw
+diff --git a/Web/game/code/visible_names.gd b/Web/game/code/visible_names.gd
+new file mode 100644
+--- /dev/null
++++ b/Web/game/code/visible_names.gd
+@@ -0,0 +1,99 @@
++extends Control
++
++# Compact, passive world labels. Target bars keep priority and all hit testing.
++var lettering:=FontVariation.new()
++const FIRST:=["Ae","Bel","Cael","Del","Eil","Fen","Gal","Hae","Ith","Jas","Kes","Lys","Mael","Nor","Oth","Pel","Quin","Ros","Ser","Tal","Ulv","Vey"]
++const LAST:=["rin","wyn","mar","len","elle","ric","ian","ven","ith","or","is","eth"]
++
++func scholar(i:int)->String:
++	return FIRST[i%FIRST.size()]+LAST[int(i/FIRST.size())%LAST.size()]
++const STATURE = preload("res://code/mount_stature.gd")
++var game
++var occupied:Array[Rect2]=[]
++var widths:Dictionary={}
++var shown:=0
++
++static func place(anchor:Vector2,span:Vector2,bounds:Rect2,taken:Array[Rect2])->Rect2:
++	var upper:=bounds.position+Vector2(3,3)
++	var lower:Vector2=(bounds.end-span-Vector2(3,3)).max(upper)
++	var home:Vector2=(anchor-Vector2(span.x*.5,span.y)).clamp(upper,lower).round()
++	var candidate:=Rect2(home,span)
++	for offset in [Vector2.ZERO,Vector2(0,-1),Vector2(0,-2),Vector2(-1,0),Vector2(1,0),Vector2(-1,-1),Vector2(1,-1),Vector2(0,-3),Vector2(-1,-2),Vector2(1,-2),Vector2(0,-4),Vector2(-1,-3),Vector2(1,-3)]:
++		candidate.position=(home+offset*(span+Vector2(3,2))).clamp(upper,lower)
++		var fits:=true
++		for rect in taken:
++			if candidate.intersects(rect):
++				fits=false
++				break
++		if fits:return candidate
++	return Rect2(home,span)
++
++func _ready():
++	lettering.base_font=preload("res://art/sourcesans3.ttf")
++	lettering.variation_opentype={0x77676874:625}
++	mouse_filter=Control.MOUSE_FILTER_IGNORE
++	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
++
++func _process(_delta):
++	if game.arena.state=="" or shown:queue_redraw()
++
++func _draw():
++	shown=0
++	if not game.is_inside_tree() or game.hud.page!="" or game.arena.state!="" or not is_instance_valid(game.world.camera):return
++	if not game.town and game.run_finished:return
++	occupied.clear()
++	var plate=get_parent()
++	for bar in [plate.face,plate.order_face]:
++		if bar.visible:occupied.append(bar.get_global_rect())
++	_tag(game.player,game.profile.hero_name,2.24+(STATURE.shoulder(game) if game.riding else 0.),Color("#ffdd90"))
++	if game.town:
++		var shared=game.get_node_or_null("SharedRealm")
++		if shared:
++			for peer in shared.guests.values():
++				_tag(peer.body,"Guest #%s"%peer.id,2.24,Color("#c1edff"))
++		for a in game.travelers:
++			_tag(a.node,a.tag,3.16 if a.mount>=0 else 2.2,Color("#d6ece2"))
++		for visitor in game.gates.crowd._visits:
++			if not visitor.actor.is_empty():_tag(visitor.actor.node,visitor.actor.tag,2.22,Color("#d6ece2"))
++		var court=game.world.stage.get_node_or_null("Procession")
++		if is_instance_valid(court) and court.is_visible_in_tree():
++			for pair in court.riders.pairs:
++				_tag(pair.root,String(pair.root.name),3.17,Color("#d6ece2"))
++			for table in court.tables.matches:
++				for side in 2:
++					_tag(table.figures[side],scholar(220+table.id*2+side),2.12,Color("#d6ece2"))
++			for i in court.visible_scholars:
++				var guest=court.guests[i]
++				_label(court.to_global(guest.at),scholar(i),2.22*guest.size,Color("#d6ece2"))
++		return
++	for a in game.enemies:
++		if a.hp<=0.:continue
++		if (plate.face.visible and is_same(plate.face.target,a)) or (plate.order_face.visible and is_same(plate.order_face.target,a)):continue
++		_tag(a.node,a.tag,maxf(a.get("plate_height",0.)+.19,2.1),Color("#ffbda0"))
++	for a in game.companions:
++		if a.hp>0.:_tag(a.node,a.tag,2.18,Color("#a3ead2"))
++
++func _tag(actor:Node3D,title:String,height:float,tint:Color):
++	if not is_instance_valid(actor) or not actor.is_visible_in_tree() or title.is_empty():return
++	_label(actor.global_position,title,height,tint)
++
++func _label(origin:Vector3,title:String,height:float,tint:Color):
++	var camera:Camera3D=game.world.camera
++	var point:=origin+Vector3.UP*height
++	if camera.is_position_behind(point):return
++	var bounds:=Rect2(Vector2.ZERO,size)
++	var anchor:=camera.unproject_position(point)
++	if not bounds.has_point(anchor):
++		var mid:=origin+Vector3.UP*height*.56
++		if camera.is_position_behind(mid) or not bounds.has_point(camera.unproject_position(mid)):return
++	if not widths.has(title):
++		if widths.size()>512:widths.clear()
++		widths[title]=ceilf(lettering.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x)+10.
++	var rect:=place(anchor,Vector2(widths[title],20),bounds,occupied)
++	occupied.append(rect)
++	var tail:=Vector2(rect.get_center().x,rect.end.y)
++	if tail.distance_squared_to(anchor)>40.:draw_line(tail,anchor,Color(tint,.56),1.)
++	draw_rect(rect,Color(.012,.026,.046,.68))
++	draw_string_outline(lettering,rect.position+Vector2(5,15),title,HORIZONTAL_ALIGNMENT_LEFT,-1,15,2,Color("#040e17"))
++	draw_string(lettering,rect.position+Vector2(5,15),title,HORIZONTAL_ALIGNMENT_LEFT,-1,15,tint)
++	shown+=1
+diff --git a/Web/game/code/visible_names.gd.uid b/Web/game/code/visible_names.gd.uid
+new file mode 100644
+--- /dev/null
++++ b/Web/game/code/visible_names.gd.uid
+@@ -0,0 +1,1 @@
++uid://c8vo7m4dyh2nw
+diff --git a/Full/game/code/arena_view.gd b/Full/game/code/arena_view.gd
+index af22a37..8539709 100644
+--- a/Full/game/code/arena_view.gd
++++ b/Full/game/code/arena_view.gd
+@@ -239,6 +239,7 @@ func _position_units() -> void:
+ 				order.push_front(id)
+ 		order.resize(mini(order.size(),5 if arena.game.graphics.lite else 8))
+ 		if host:order.resize(mini(order.size(),4 if arena.game.graphics.lite else 6))
++	_short_labels.clear()
+ 	for index in order:
+ 		var near:Vector2=faces[index]
+ 		var plate:=_fit_plate(near,occupied)
+@@ -246,6 +247,16 @@ func _position_units() -> void:
+ 			_plates[index]=plate
+ 			occupied.append(plate.grow(7. if arena.elimination() else 4.))
+ 
++	# Reserve lightweight captions for every visible combatant without a full bar.
++	for index in faces:
++		if _plates.has(index):continue
++		var spot:Vector2=faces[index]
++		var caption:=preload("res://code/visible_names.gd").place(spot,Vector2(94,18),_canvas,occupied)
++		_short_labels[index]=caption
++		occupied.append(caption)
++
++var _short_labels:Dictionary={}
++
+ func _fit_plate(near:Vector2,occupied:Array[Rect2]) -> Rect2:
+ 	var upper:=_canvas.position+Vector2(6,9)
+ 	var lower:=_canvas.end-PLATE-Vector2(6,8)
+@@ -371,11 +382,11 @@ func _school_list() -> void:
+ 		draw_line(Vector2(x,144),Vector2(x,653),Color(GOLD,.3),1.,true)
+ 		Inlay.gem(self,Vector2(x,138),5.,GOLD)
+ 		Inlay.gem(self,Vector2(x,658),5.,GOLD)
+-	var heading:="Offline   ·   Team elimination" if arena.elimination() else "Offline skirmish   ·   90 seconds"
+-	if arena.capture.enabled:heading="Capture the flag   ·   90 seconds"
++	var heading:="Elimination   ·   Local AI" if arena.elimination() else "Skirmish   ·   Local AI"
++	if arena.capture.enabled:heading="Capture the flag   ·   Local AI"
+ 	_text(62,49,277 if lobby else 595,heading if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
+ 	if arena.capture.enabled and not lobby:_text(62,77,595,arena.capture.status(),16,SEA)
+-	_text(60,109,400,"Arena" if lobby else "Schools",38 if lobby else 46,PAPER,LEFT,true)
++	_text(60,109,400,"PvP" if lobby else "Schools",38 if lobby else 46,PAPER,LEFT,true)
+ 	if lobby:
+ 		var pad:bool=arena.game.harbor_pad.using_pad
+ 		for arrow in ["court_prev","court_next"]:
+@@ -394,9 +405,8 @@ func _school_list() -> void:
+ 			var key := "mode%d" % mode
+ 			var area: Rect2 = _boxes[key]
+ 			var active: bool = arena.format_id() == mode
+-			var ink := SEA if _hover == key else GOLD if active else MUTED
+-			if active or _hover==key:
+-				Inlay.plate(self,area,Color(ink,.21),Color(ink,.037),Color(ink,.58),5.)
++			var ink := SEA if _hover == key else GOLD if active else PAPER
++			Inlay.plate(self,area,Color(ink,.31 if active else .08),Color(ink,.05),Color(ink,.83 if active else .28),5.)
+ 			_text(area.position.x,102,area.size.x,"2v2v2" if mode==222 else "%dv%d" % [mode,mode],17 if mode>=10 else 20,ink,MID,true)
+ 			_line(area.position.x,area.end.y,area.size.x,ink if active or _hover == key else RULE)
+ 			if active:Inlay.gem(self,area.get_center()+Vector2(0,22),4.,ink)
+@@ -475,7 +485,7 @@ func _school_list() -> void:
+ 		if arena.size_mode==50:briefing="10 healers per side    ·    49 AI allies vs 50 rivals    ·    One life"
+ 		_text(62,740,605,briefing,16 if arena.size_mode==50 else 20,PAPER,MID,true)
+ 		if arena.notice.is_empty():
+-			var accent:=SEA if _hover=="capture" else GOLD if arena.capture.enabled else SILVER
++			var accent:=SEA if _hover=="capture" else GOLD
+ 			Inlay.plate(self,_boxes.capture,Color(accent,.18),Color(accent,.035),Color(accent,.50),5.)
+ 			_text(62,774,194,"D-pad   Format" if pad else "Tab   Format",16,SILVER,MID)
+ 			_text(262,774,204,("Y" if pad else arena.game.key_label(KEY_C))+"   Capture the flag"+("   ✓" if arena.capture.enabled else ""),17,accent,MID)
+@@ -781,6 +791,13 @@ func _inspection(unit:Dictionary)->void:
+ 	_text(411,681,618,_fit_name(info,618.,16),16,PAPER,MID)
+ 
+ func _match_hud() -> void:
++	for i in _short_labels:
++		if i>=arena.units.size():continue
++		var u:Dictionary=arena.units[i]
++		var box:Rect2=_short_labels[i]
++		if u.hp<=0.:continue
++		draw_rect(box,Color(.02,.035,.05,.74))
++		_text(box.position.x,box.end.y-4,box.size.x,_fit_name(u.tag,92,14),14,GOLD if i==0 else SEA if u.team==arena.units[0].team else Color("#ffc3a0"),MID)
+ 	var remaining := maxi(0,ceili(arena.time_left))
+ 	var trio:bool=arena.team_count==3
+ 	var teams:bool=arena.elimination()
+diff --git a/Full/game/code/damage_panel.gd b/Full/game/code/damage_panel.gd
+index b413225..64c25ac 100644
+--- a/Full/game/code/damage_panel.gd
++++ b/Full/game/code/damage_panel.gd
+@@ -38,6 +38,9 @@ static func _ranking(rows:Array)->Dictionary:
+ 
+ static func _avoid(g)->Array[Rect2]:
+ 	var areas:Array[Rect2]=[]
++	var kit=g.get("watch_spells")
++	if is_instance_valid(kit) and kit.visible:
++		for button in kit.buttons:areas.append(button.get_global_rect())
+ 	var arena=g.get("arena")
+ 	if arena!=null and arena.state!="":
+ 		var view=arena.view
+diff --git a/Full/game/code/expedition_journal.gd b/Full/game/code/expedition_journal.gd
+index d713216..3d298ac 100644
+--- a/Full/game/code/expedition_journal.gd
++++ b/Full/game/code/expedition_journal.gd
+@@ -148,7 +148,7 @@ func setup(hud, initial_high_tide := false) -> void:
+ 	_pve_finder.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ 	_pve_finder.tooltip_text="Dungeons, raids, towers and endless waves."
+ 	activity_tabs.add_child(_pve_finder)
+-	_button(_pvp_finder,"PvPFinder","PvP",_game.arena_lobby)
++	_button(_pvp_finder,"PvPFinder","PvP  ·  Arena",_game.arena_lobby,true)
+ 	_pvp_finder.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ 	_pvp_finder.tooltip_text="Open the PvP lobby to choose an arena format and team size."
+ 	activity_tabs.add_child(_pvp_finder)
+diff --git a/Full/game/code/expedition_result.gd b/Full/game/code/expedition_result.gd
+index f544cf6..e8af5ca 100644
+--- a/Full/game/code/expedition_result.gd
++++ b/Full/game/code/expedition_result.gd
+@@ -286,7 +286,7 @@ func _build_actions(game, victory: bool) -> void:
+ 		again.add_theme_stylebox_override("normal",_hud.style(Color("#173a43"),Color("#7dbeb4")))
+ 		_connect_actions([leave,again])
+ 		return
+-	var journal := _action(actions,"ResultJournal","Instances    "+game.key_label(KEY_I),_hud.open_result_journal)
++	var journal := _action(actions,"ResultJournal","Instances",_hud.open_result_journal)
+ 	journal.tooltip_text = "Choose a dungeon or raid. Press Esc to return to this result."
+ 	var caption := "Play again" if victory else "Retry"
+ 	var retry := _action(actions,"RetryExpedition",caption+"    R",game.join.bind(game.site,game.high_tide,game.toll!=null))
+diff --git a/Full/game/code/harbor_dock.gd b/Full/game/code/harbor_dock.gd
+index b6cf5f3..db5d380 100644
+--- a/Full/game/code/harbor_dock.gd
++++ b/Full/game/code/harbor_dock.gd
+@@ -66,7 +66,7 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
+ 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ 	var x := 0.0
+ 	for spec in [
+-		["Instances",game.key_label(KEY_I),"finder",164.,"Play offline. Choose a dungeon or raid, face AI teams, or try a table game."],
++		["Instances","","finder",164.,"Play offline. Choose a dungeon or raid, face AI teams, or try a table game."],
+ 		["Wizard",game.key_label(KEY_C),"wizard",136.,"Choose your Wizard's name and appearance."],
+ 		["Equipment",game.key_label(KEY_J),"equipment",168.,"Open season chests and equip your gear."],
+ 		["Stables",game.key_label(KEY_B),"stable",144.,"Choose a mount and ride through Lysmer."],
+@@ -99,6 +99,20 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
+ 	for item in items:
+ 		item.offset_left-=dock_width*.5
+ 		item.offset_right-=dock_width*.5
++	var duels:=Button.new()
++	add_child(duels)
++	duels.name="PvPShortcut"
++	duels.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
++	duels.offset_left=22.
++	duels.offset_right=177.
++	duels.offset_top=-112.
++	duels.offset_bottom=-73.
++	duels.text="PvP    ·    Tab"
++	duels.tooltip_text="Skirmish, team elimination or capture the flag against local AI."
++	duels.pressed.connect(game.arena_lobby)
++	_lettering(duels,HORIZONTAL_ALIGNMENT_CENTER)
++	Enamel.skin(duels,true,3.)
++	duels.add_theme_color_override("font_color",Color("#ffdd92"))
+ 	add_child(commands)
+ 	commands.name="Commands"
+ 	commands.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+@@ -106,10 +120,10 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
+ 	commands.offset_right=194.
+ 	commands.offset_top=-69.
+ 	commands.offset_bottom=-23.
+-	commands.tooltip_text="Tab   ·   Show spells, waves, dungeons and equipment"
++	commands.tooltip_text="Shift+Tab   ·   Show spells, waves, dungeons and equipment"
+ 	commands.pressed.connect(toggle_commands)
+ 	_lettering(commands,HORIZONTAL_ALIGNMENT_LEFT)
+-	commands.text="Tab    ·    Commands"
++	commands.text="Shift+Tab   Menu"
+ 	for button:Button in [portals,station,sail]:
+ 		add_child(button)
+ 		button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+@@ -169,8 +183,8 @@ func _lettering(button:Button,align:HorizontalAlignment)->void:
+ 
+ func _command_hint()->void:
+ 	if pad_item:commands.text=_back+"    ·    Back"
+-	elif pinned and not _pad_hint:commands.text="Tab    ·    Close"
+-	else:commands.text="D-pad up    ·    Menu" if _pad_hint else "Tab    ·    Commands"
++	elif pinned and not _pad_hint:commands.text="Shift+Tab   Close"
++	else:commands.text="D-pad up    ·    Menu" if _pad_hint else "Shift+Tab   Menu"
+ 
+ func toggle_commands()->void:
+ 	if pad_item:finish_pad(false)
+@@ -217,7 +231,7 @@ func finish_pad(fold:=true)->void:
+ 	if not pad_item:return
+ 	pad_item.focus_mode=Control.FOCUS_NONE
+ 	pad_item=null
+-	commands.text="Tab    ·    Close"
++	commands.text="Shift+Tab   Close"
+ 	if fold and pinned:toggle_commands()
+ 	queue_redraw()
+ 
+@@ -357,7 +371,7 @@ func _shortcuts() -> void:
+ 		["QuickRaid","Raid","Twenty Wizards, four healers",game.quick_instance.bind(true)],
+ 		["WavesFive","Waves 5","Endless Tide  ·  Five wizards. Survive the waves for seasonal XP.",game.endless.start.bind(game,5)],
+ 		["WavesTwenty","Waves 20","Endless Tide  ·  Twenty wizards. An elite rises every third wave.",game.endless.start.bind(game,20)],
+-		["ArenaLobby","Arena","Arena lobby and local leaderboard",game.arena_lobby],
++		["ArenaLobby","PvP · Tab","Arena • Team elimination • Capture the flag\nFace local AI teams and earn seasonal XP.",game.arena_lobby],
+ 		["QuickDuo","2v2","Enter the offline Arena with one ally",game.quick_arena.bind(2)],
+ 		["QuickTrio","3v3","Enter the offline Arena with two allies",game.quick_arena.bind(3)],
+ 		["QuickTriad","2v2v2","Three rival pairs. Last duo standing wins.",game.quick_arena.bind(222)],
+@@ -370,7 +384,7 @@ func _shortcuts() -> void:
+ 		link.tooltip_text=entry[2]
+ 		link.add_theme_font_override("font",body)
+ 		link.add_theme_font_size_override("font_size",16)
+-		link.add_theme_color_override("font_color",Color("#9befd8") if link.name.begins_with("Waves") else Color("#d4e4dc"))
++		link.add_theme_color_override("font_color",Color("#ffcf83") if link.name=="ArenaLobby" else Color("#9befd8") if link.name.begins_with("Waves") else Color("#d4e4dc"))
+ 		link.add_theme_color_override("font_hover_color",Color("#eafcef"))
+ 		link.add_theme_color_override("font_outline_color",Color("#071220"))
+ 		link.add_theme_constant_override("outline_size",4)
+@@ -622,14 +636,14 @@ class DockAction extends BaseButton:
+ 			var rim:=get_theme_stylebox("focus")
+ 			draw_style_box(rim,Rect2(Vector2.ZERO,size))
+ 		var span:=heading.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,TITLE_SIZE).x
+-		var space:=0. if controller else 31.
++		var space:=0. if controller or binding.is_empty() else 31.
+ 		var x:=roundf((w-span-space)*.5)
+ 		var pen:=Enamel.FOAM if active else HIGHLIGHT
+ 		if active:
+ 			draw_line(Vector2(6,43),Vector2(w-6,43),pen,1.4,true)
+ 		draw_string_outline(heading,Vector2(x+space,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-space,TITLE_SIZE,3,INK)
+ 		draw_string(heading,Vector2(x+space,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-space,TITLE_SIZE,pen if active else PAPER)
+-		if controller:return
++		if controller or binding.is_empty():return
+ 		var key:=Rect2(x,12,21,21)
+ 		draw_rect(key,Color("#090f15b9"))
+ 		draw_rect(key,pen,false,1.,true)
+diff --git a/Full/game/code/pageant.gd b/Full/game/code/pageant.gd
+index afba32e..fb8bf46 100644
+--- a/Full/game/code/pageant.gd
++++ b/Full/game/code/pageant.gd
+@@ -68,6 +68,7 @@ var clock:=0.
+ var _delay:=0.
+ var _dice:=RandomNumberGenerator.new()
+ var active_members:=0
++var visible_scholars:Array[int]=[]
+ 
+ func build(game)->void:
+ 	if _host:return
+@@ -247,6 +248,7 @@ func _update(game)->void:
+ 	var shared=game.get_node_or_null("SharedRealm")
+ 	if is_instance_valid(shared) and shared.is_online():online=clampi(int(shared.world_online),0,SCHOLARS)
+ 	active_members=maxi(0,SCHOLARS-online-clampi(game.gates.crowd.home_count(),0,3))
++	visible_scholars.clear()
+ 	var counts:=[0,0]
+ 	var near:Array[int]=[]
+ 	var transforms:={}
+@@ -263,6 +265,7 @@ func _update(game)->void:
+ 		var opacity:=smoothstep(1.1,2.1,clearance)
+ 		opacity*=1.-smoothstep(20. if lite else 30.,24. if lite else 36.,d)
+ 		if opacity<.015:continue
++		visible_scholars.append(i)
+ 		var turn:=g.facing
+ 		if g.gait==0.:turn+=.091*sin(clock*.65+g.seed*54.)
+ 		var t:=Transform3D(Basis(U,turn).scaled(Vector3.ONE*g.size),g.at)
+diff --git a/Full/game/code/pause_menu.gd b/Full/game/code/pause_menu.gd
+index bc7d8b3..a9bf197 100644
+--- a/Full/game/code/pause_menu.gd
++++ b/Full/game/code/pause_menu.gd
+@@ -391,7 +391,7 @@ func wizard_bindings(parent: VBoxContainer) -> void:
+ 	_keys=grid
+ 	var controls := [["","Move"],["RMB","Interact" if game.town else "Auto-heal" if game.profile.school==Schools.HEALER else "Auto-attack"]]
+ 	if game.town:
+-		controls.append_array([[game.key_label(KEY_I),"Instances · choose an activity"],[game.key_label(KEY_J),"Equipment"],[game.key_label(KEY_T),"Change class"],[game.key_label(KEY_U),"Class orders"],
++		controls.append_array([["Tab","PvP lobby"],["Shift+Tab","Menu · Instances"],[game.key_label(KEY_J),"Equipment"],[game.key_label(KEY_T),"Change class"],[game.key_label(KEY_U),"Class orders"],
+ 			
+ 			
+ 			
+diff --git a/Full/game/code/realm.gd b/Full/game/code/realm.gd
+index 6e61e17..48adf23 100644
+--- a/Full/game/code/realm.gd
++++ b/Full/game/code/realm.gd
+@@ -991,7 +991,7 @@ func city():
+ 		hud.flight_tip(true)
+ 	else:
+ 		var travel:="Drag to orbit   ·   Home to recenter" if world.mmo else "Left-click to move"
+-		hud.welcome(travel+"   ·   Z mount/dismount   ·   Press %s to open Instances   ·   %s portals"%[key_label(KEY_I),key_label(KEY_P)])
++		hud.welcome(travel+"   ·   Z mount/dismount   ·   %s opens PvP   ·   %s portals"%[key_label(KEY_TAB),key_label(KEY_P)])
+ 
+ func visit_college(lake:=false) -> void:
+ 	if not town or hud.page!="" or not is_instance_valid(player):return
+@@ -1466,7 +1466,7 @@ func movement_hit(screen:Vector2):
+ 	return Plane(Vector3.UP,player.position.y).intersects_ray(lens.project_ray_origin(screen),lens.project_ray_normal(screen))
+ 
+ func _input(event):
+-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_I,KEY_T,KEY_F6,KEY_F9,KEY_F12,KEY_M,KEY_B,KEY_P]:world.view.release()
++	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_TAB,KEY_T,KEY_F6,KEY_F9,KEY_F12,KEY_M,KEY_B,KEY_P]:world.view.release()
+ 	if is_node_ready() and not frontier.map.visible and conclave.handle(event):
+ 		get_viewport().set_input_as_handled()
+ 		return
+@@ -1505,7 +1505,8 @@ func _input(event):
+ 	# Keep ordinary world presses behind the GUI. Once an orbit or dive starts,
+ 	# its release must still reach the camera even above a control.
+ 	var gui_first:bool=arena.state=="" and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]
+-	if not gui_first and (world.mmo or world.view.flight_event(event)) and world.view.handle(self,event):
++	var orbit_input:bool=world.view._pressed or (arena.state=="battle" and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT) or (event is InputEventKey and event.physical_keycode==KEY_HOME)
++	if not gui_first and (world.mmo or orbit_input or world.view.flight_event(event)) and world.view.handle(self,event):
+ 		get_viewport().set_input_as_handled()
+ 		return
+ 	if flight_key(event):
+@@ -1521,8 +1522,10 @@ func _input(event):
+ 		return
+ 	if town and hud.page in ["","finder"] and event is InputEventKey and event.pressed and not event.echo and not event.alt_pressed and not event.ctrl_pressed and not event.meta_pressed:
+ 		var shortcut = event.physical_keycode if event.physical_keycode else event.keycode
+-		if shortcut==KEY_TAB and hud.page=="" and arena.state=="" and not arena.choosing and not event.shift_pressed:
+-			hud.harbor_dock.toggle_commands()
++		if shortcut==KEY_TAB and hud.page=="" and arena.state=="" and not arena.choosing:
++			if get_viewport().gui_get_focus_owner() is LineEdit:return
++			if event.shift_pressed:hud.harbor_dock.toggle_commands()
++			else:arena_lobby()
+ 			get_viewport().set_input_as_handled()
+ 			return
+ 		if free_flight and hud.page=="" and arena.state=="" and not arena.choosing and shortcut in [KEY_F7,KEY_F8]:
+@@ -1614,7 +1617,7 @@ func _unhandled_input(event):
+ 	if is_instance_valid(frost_gate):return
+ 	if sailing.active:return
+ 	if nacre_choice.active or soul_index.active or tower_book.active:return
+-	if arena.state=="" and event is InputEventMouseButton and event.pressed and ((world.mmo and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]) or world.view.flight_press(self,event)):
++	if arena.state=="" and event is InputEventMouseButton and event.pressed and (event.button_index==MOUSE_BUTTON_LEFT or (world.mmo and event.button_index==MOUSE_BUTTON_RIGHT) or world.view.flight_press(self,event)):
+ 		if world.view.handle(self,event):
+ 			get_viewport().set_input_as_handled()
+ 			return
+@@ -1647,17 +1650,14 @@ func _world_action(event):
+ 		if key==KEY_F10 and hud.page in ["","settings","pause"]:
+ 			hud.open("layout")
+ 			return
+-		if key in [KEY_I,KEY_J] and hud.page in ["finder","equipment"] and not (event.ctrl_pressed or event.meta_pressed or event.alt_pressed):
+-			var selected:="finder" if key==KEY_I else "equipment"
++		if key==KEY_J and hud.page in ["finder","equipment"] and not (event.ctrl_pressed or event.meta_pressed or event.alt_pressed):
++			var selected:="equipment"
+ 			if hud.page==selected:
+ 				if not town:hud.close_journal()
+ 				else:hud.close()
+ 			elif town:hud.open(selected)
+ 			get_viewport().set_input_as_handled()
+ 			return
+-		if key==KEY_I and hud.page=="result":
+-			if not endless.active and not tower.active:hud.open_result_journal()
+-			return
+ 		if key==KEY_N and hud.page=="result":
+ 			chain_expedition()
+ 			return
+@@ -1677,7 +1677,6 @@ func _world_action(event):
+ 		if key==KEY_F11:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+ 		elif key==KEY_G:toggle_rally()
+ 		elif key==KEY_V:toggle_focus_order()
+-		elif key==KEY_I and town:hud.open("finder")
+ 		elif key==KEY_J and town:hud.open("equipment")
+ 		elif key==KEY_C and town:hud.open("wizard")
+ 		elif key==KEY_B and town:hud.open("stable")
+diff --git a/Full/game/code/shared_realm.gd b/Full/game/code/shared_realm.gd
+index 3d64161..e7fbaa9 100644
+--- a/Full/game/code/shared_realm.gd
++++ b/Full/game/code/shared_realm.gd
+@@ -379,9 +379,6 @@ func _paint() -> void:
+ 	var occupied := [button]
+ 	if signal_ring and signal_ring.visible:
+ 		_tag(camera, signal_ring.global_position + Vector3.UP * 1.65, "Beacon  %d/%d" % [beacon.count, beacon.goal], GOLD, occupied)
+-	for peer in guests.values():
+-		if occupied.size() >= 11: break
+-		_tag(camera, peer.body.global_position + Vector3.UP * 2.19, "Guest #%s" % peer.id, LIGHT, occupied)
+ 
+ func _tag(camera: Camera3D, at: Vector3, text: String, tint: Color, occupied: Array) -> void:
+ 	if camera.is_position_behind(at) or camera.global_position.distance_squared_to(at) > 85. * 85.: return
+diff --git a/Full/game/code/shoulder_view.gd b/Full/game/code/shoulder_view.gd
+index 8609689..74fc94a 100644
+--- a/Full/game/code/shoulder_view.gd
++++ b/Full/game/code/shoulder_view.gd
+@@ -6,6 +6,9 @@ const DRAG_PIXELS:=5.
+ const SENSITIVITY:=.0042
+ const MIN_ZOOM:=2.4
+ const MAX_ZOOM:=10.
++var top_turn:=0.
++var top_tilt:=0.
++var _since:=0
+ var yaw:=.0
+ var pitch:=.14
+ var _point:=Vector3.ZERO
+@@ -32,6 +35,11 @@ var _idle_return:=false
+ var _last_position:=Vector3.INF
+ var clearance:=preload("res://code/camera_clearance.gd").new()
+ 
++func top_axis(base:Vector3)->Vector3:
++	if top_turn==0. and top_tilt==0.:return base.normalized()
++	var angle:=clampf(asin(base.normalized().y)+top_tilt,.55,1.34)
++	return base.slide(Vector3.UP).normalized().rotated(Vector3.UP,-top_turn)*cos(angle)+Vector3.UP*sin(angle)
++
+ func direction(local:Vector3)->Vector3:
+ 	return local.rotated(Vector3.UP,-yaw)
+ 
+@@ -120,9 +128,12 @@ func handle(g,event:InputEvent)->bool:
+ 	if event is InputEventKey:
+ 		if event.pressed and not event.echo and event.physical_keycode==KEY_HOME and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+ 			release()
+-			_recenter(g)
++			if g.world.mmo:_recenter(g)
++			else:
++				top_turn=0.
++				top_tilt=0.
+ 			return true
+-		if _pressed and event.pressed and event.physical_keycode in [KEY_ESCAPE,KEY_J,KEY_P,KEY_B,KEY_I,KEY_C,KEY_T]:
++		if _pressed and event.pressed and event.physical_keycode in [KEY_ESCAPE,KEY_J,KEY_P,KEY_B,KEY_TAB,KEY_C,KEY_T]:
+ 			release()
+ 		return false
+ 	if event is InputEventMouseMotion and _pressed:
+@@ -152,11 +163,17 @@ func handle(g,event:InputEvent)->bool:
+ 				if _delta.y<5. or _pull_peak-_delta.y>=12.:cancel_dive()
+ 				return true
+ 		if not _dragging:
+-			if _delta.length()<DRAG_PIXELS:return true
++			var held:=_held_event.button_index==MOUSE_BUTTON_LEFT and Time.get_ticks_msec()-_since>=180
++			if _delta.length()<(1. if held else DRAG_PIXELS):return true
+ 			_dragging=true
+ 			_returning=false
+-			_idle_return=g.town
++			_idle_return=g.town and _held_event.button_index!=MOUSE_BUTTON_LEFT
+ 			_capture_pointer()
++		if not g.world.mmo:
++			top_turn=wrapf(top_turn+_delta.x*SENSITIVITY,-PI,PI)
++			top_tilt=clampf(top_tilt+_delta.y*SENSITIVITY,-.34,.42)
++			_delta=Vector2.ZERO
++			return true
+ 		yaw=wrapf(yaw+_delta.x*SENSITIVITY,-PI,PI)
+ 		pitch=clampf(pitch+_delta.y*SENSITIVITY,-.38,1.01)
+ 		_delta=Vector2.ZERO
+@@ -174,7 +191,13 @@ func handle(g,event:InputEvent)->bool:
+ 		if _pressed:return true
+ 		# Let the GUI consume combat buttons before an orbit can claim the tap.
+ 		# A stale hover after a camera warp must not block a world click.
+-		if g.arena.state=="battle" and g.arena.view and not g.arena.view.pick(event.position).is_empty():return false
++		if g.arena.state=="battle" and g.arena.view:
++			var panel=g.arena.view
++			var picked:String=panel.pick(event.position)
++			if not picked.is_empty():
++				if not picked.begins_with("unit"):return false
++				var who:=int(picked.substr(4))
++				if not panel._plates.has(who) or not panel._plates[who].has_point(panel._logical(event.position)):return false
+ 		if event.button_index==MOUSE_BUTTON_RIGHT and not g.town and g.arena.state=="":
+ 			var control:Control=g.get_viewport().gui_get_hovered_control()
+ 			while control:
+@@ -182,6 +205,7 @@ func handle(g,event:InputEvent)->bool:
+ 					var local:Vector2=control.get_global_transform_with_canvas().affine_inverse()*event.position
+ 					if Rect2(Vector2.ZERO,control.size).has_point(local):return false
+ 				control=control.get_parent_control()
++		_since=Time.get_ticks_msec()
+ 		_pressed=true
+ 		_flight_press=flight_press(g,event)
+ 		_cursor=event.position
+@@ -197,7 +221,8 @@ func handle(g,event:InputEvent)->bool:
+ 	if _held_event.button_index!=event.button_index:return true
+ 	var recenter:bool=g.world.mmo and _held_event.double_click and _held_event.button_index==MOUSE_BUTTON_RIGHT
+ 	if recenter and _flight_press and not _dragging and not event.canceled:_recenter(g)
+-	var tap:bool=not _dragging and not recenter and not event.canceled
++	var held_left:bool=event.button_index==MOUSE_BUTTON_LEFT and Time.get_ticks_msec()-_since>=260
++	var tap:bool=not held_left and not _dragging and not recenter and not event.canceled
+ 	var click:=_held_event
+ 	release(false)
+ 	if _idle_return:_follow_delay=2.2
+diff --git a/Full/game/code/target_plate.gd b/Full/game/code/target_plate.gd
+index 39658e6..687c2d5 100644
+--- a/Full/game/code/target_plate.gd
++++ b/Full/game/code/target_plate.gd
+@@ -193,7 +193,7 @@ class PlateFace extends Node2D:
+ 		marker -= position
+ 
+ 	func show_name() -> bool:
+-		return not target.boss or focus_seconds > 0.
++		return true
+ 
+ 	func name_row_height() -> float:
+ 		return 25. if order_only or target.boss else 32.
+@@ -339,6 +339,10 @@ var patient_seal:=PatientSeal.new()
+ func setup(owner_game):
+ 	game = owner_game
+ 	layer = 0
++	var names=preload("res://code/visible_names.gd").new()
++	names.game=game
++	names.name="VisibleNames"
++	add_child(names)
+ 	patient_seal.game=game
+ 	add_child(patient_seal)
+ 	order_face.order_only = true
+diff --git a/Full/game/code/watch_spells.gd b/Full/game/code/watch_spells.gd
+index b701321..a9a7cd5 100644
+--- a/Full/game/code/watch_spells.gd
++++ b/Full/game/code/watch_spells.gd
+@@ -18,7 +18,7 @@ func setup(host):
+ 	for i in 3:
+ 		var b:=Button.new()
+ 		b.focus_mode=Control.FOCUS_NONE
+-		b.size=Vector2(103,34)
++		b.size=Vector2(86,44)
+ 		b.add_theme_font_size_override("font_size",14)
+ 		var style:=StyleBoxFlat.new()
+ 		style.bg_color=Color("#101b20ed")
+@@ -75,15 +75,15 @@ func _process(_dt):
+ 	if not visible:return
+ 	var corner:=get_viewport().get_visible_rect().size
+ 	var scale_factor:=minf(1.,corner.x/1440.)
+-	var left:=corner.x*.5+212.*scale_factor
++	var left:=corner.x-280.*scale_factor
+ 	for i in 3:
+ 		var b:=buttons[i]
+-		b.position=Vector2(left+i*106.*scale_factor,corner.y-44.*scale_factor)
++		b.position=Vector2(left+i*89.*scale_factor,corner.y-54.*scale_factor)
+ 		b.scale=Vector2.ONE*scale_factor
+ 		var wait:float=ward_cd if i==0 else pulse_cd if i==1 else 0.
+ 		var caption:String=["8   Shield","9   Stun","H   Potion"][i]
+-		if i==0 and shield>0.:caption="Ward %d · %ds"%[ceili(shield),ceili(duration)]
+-		elif wait>0.:caption+="  %d"%ceili(wait)
++		if i==0 and shield>0.:caption="Ward %d\n%ds"%[ceili(shield),ceili(duration)]
++		elif wait>0.:caption+="\n%ds"%ceili(wait)
+ 		elif i==2 and g.potions<=0:caption="H   Empty"
+ 		if b.text!=caption:b.text=caption
+ 		var tint:=Color("#a1abb1") if wait>0. or (i==2 and g.potions<=0) else Color("#a5ecd2") if i==2 else Color("#f6dfab")
+diff --git a/Full/game/code/winter_menu.gd b/Full/game/code/winter_menu.gd
+index 43a6d05..8823387 100644
+--- a/Full/game/code/winter_menu.gd
++++ b/Full/game/code/winter_menu.gd
+@@ -14,7 +14,7 @@ const TITLE=preload("res://art/cinzel.ttf")
+ const TEXT=preload("res://art/sourcesans3.ttf")
+ const ROUTES:=["play","finder","arena","classes","sail","settings","quit","conclave"]
+ const ORDER:=[0,1,2,3,7,4,5,6]
+-const LABELS:=["Enter the World","Dungeons & Raids","Arena","Classes","Sail the Outer Isles","Options","Quit Game","Specializations"]
++const LABELS:=["Enter the World","Dungeons & Raids","PvP  ·  Arena","Classes","Sail the Outer Isles","Options","Quit Game","Specializations"]
+ const LORE:=["University, coast and Twin Lights","Dungeons, raids and towers","Fight offline against rival wizards","Choose your school and healer specialty","Walk to the Nightjar at Lysmer Quay","Camera, graphics, sound and controls","Close Oriveldra","40 specializations    ·    Ctrl + T in town"]
+ const LETTER:=Color("#e9e9e0")
+ const FROST:=Color("#ffe3a2")
+diff --git a/Full/game/code/world.gd b/Full/game/code/world.gd
+index 37f92f9..b1ec803 100644
+--- a/Full/game/code/world.gd
++++ b/Full/game/code/world.gd
+@@ -377,7 +377,7 @@ func _recall_zoom()->void:
+ 	initialized=false
+ 
+ func place_arpg(focus:Vector3,reach:float)->void:
+-	var axis:=HIGH_VIEW.normalized()
++	var axis:=view.top_axis(HIGH_VIEW)
+ 	camera.global_transform=Transform3D(Basis.looking_at(-axis,Vector3.UP),focus+axis*reach)
+ 
+ func zoom_by(delta:float,town:bool)->void:
+@@ -420,7 +420,7 @@ func view_direction(direction:Vector3)->Vector3:
+ 	return arpg_direction(direction)
+ 
+ func arpg_direction(direction:Vector3)->Vector3:
+-	var back:=HIGH_VIEW.slide(Vector3.UP).normalized()
++	var back:=view.top_axis(HIGH_VIEW).slide(Vector3.UP).normalized()
+ 	return Vector3.UP.cross(back)*direction.x+back*direction.z+Vector3.UP*direction.y
+ 
+ # Height in excess of the ordinary combat frame, measured after fitting
+@@ -455,11 +455,11 @@ func follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO):
+ 				var drift:=smoothstep(3.,7.,toward.length())*(1.-smoothstep(12.,18.,toward.length()))
+ 				# Keep the boss inside the upper safe area while the camera
+ 				# continues to follow the player's actual ground movement.
+-				var toward_up:=Vector3.UP.slide(HIGH_VIEW.normalized()).normalized()
++				var toward_up:=Vector3.UP.slide(view.top_axis(HIGH_VIEW)).normalized()
+ 				focus_offset+=toward_up*minf(1.38,maxf(0.,toward.dot(toward_up)*.31))*drift
+ 		if rise>0.:
+ 			var close:=1.-smoothstep(13.,25.,distance)
+-			var axis:=HIGH_VIEW.normalized()
++			var axis:=view.top_axis(HIGH_VIEW)
+ 			var up:=Vector3.UP.slide(axis).normalized()
+ 			focus_offset+=rise*(up*(.19+.54*close)+axis*.79*close)
+ 	_top_follow(position3,dt,town,focus_offset)
+diff --git a/Full/game/export_presets.cfg b/Full/game/export_presets.cfg
+index 1d5d845..2caa127 100644
+--- a/Full/game/export_presets.cfg
++++ b/Full/game/export_presets.cfg
+@@ -17,6 +17,6 @@ binary_format/architecture="x86_64"
+ application/modify_resources=false
+ application/product_name="Oriveldra Online — Full"
+ application/file_description="Oriveldra Online — Full"
+-application/file_version="10.0.16.0"
+-application/product_version="10.0.16.0"
++application/file_version="10.0.17.0"
++application/product_version="10.0.17.0"
+ 
+diff --git a/Full/game/project.godot b/Full/game/project.godot
+index 3962c0b..88aa568 100644
+--- a/Full/game/project.godot
++++ b/Full/game/project.godot
+@@ -2,7 +2,7 @@
+ config_version=5
+ 
+ [application]
+-config/version="10.0.16"
++config/version="10.0.17"
+ config/name="Oriveldra Online — Full"
+ run/max_fps=60
+ ; Separate offline save for this edition.
+diff --git a/Lite/game/code/arena_view.gd b/Lite/game/code/arena_view.gd
+index 5787400..b862285 100644
+--- a/Lite/game/code/arena_view.gd
++++ b/Lite/game/code/arena_view.gd
+@@ -239,6 +239,7 @@ func _position_units() -> void:
+ 				order.push_front(id)
+ 		order.resize(mini(order.size(),5 if arena.game.graphics.lite else 8))
+ 		if host:order.resize(mini(order.size(),4 if arena.game.graphics.lite else 6))
++	_short_labels.clear()
+ 	for index in order:
+ 		var near:Vector2=faces[index]
+ 		var plate:=_fit_plate(near,occupied)
+@@ -246,6 +247,16 @@ func _position_units() -> void:
+ 			_plates[index]=plate
+ 			occupied.append(plate.grow(7. if arena.elimination() else 4.))
+ 
++	# Reserve lightweight captions for every visible combatant without a full bar.
++	for index in faces:
++		if _plates.has(index):continue
++		var spot:Vector2=faces[index]
++		var caption:=preload("res://code/visible_names.gd").place(spot,Vector2(94,18),_canvas,occupied)
++		_short_labels[index]=caption
++		occupied.append(caption)
++
++var _short_labels:Dictionary={}
++
+ func _fit_plate(near:Vector2,occupied:Array[Rect2]) -> Rect2:
+ 	var upper:=_canvas.position+Vector2(6,9)
+ 	var lower:=_canvas.end-PLATE-Vector2(6,8)
+@@ -371,11 +382,11 @@ func _school_list() -> void:
+ 		draw_line(Vector2(x,144),Vector2(x,653),Color(GOLD,.3),1.,true)
+ 		Inlay.gem(self,Vector2(x,138),5.,GOLD)
+ 		Inlay.gem(self,Vector2(x,658),5.,GOLD)
+-	var heading:="Offline   ·   Team elimination" if arena.elimination() else "Offline skirmish   ·   90 seconds"
+-	if arena.capture.enabled:heading="Capture the flag   ·   90 seconds"
++	var heading:="Elimination   ·   Local AI" if arena.elimination() else "Skirmish   ·   Local AI"
++	if arena.capture.enabled:heading="Capture the flag   ·   Local AI"
+ 	_text(62,49,277 if lobby else 595,heading if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
+ 	if arena.capture.enabled and not lobby:_text(62,77,595,arena.capture.status(),16,SEA)
+-	_text(60,109,400,"Arena" if lobby else "Schools",38 if lobby else 46,PAPER,LEFT,true)
++	_text(60,109,400,"PvP" if lobby else "Schools",38 if lobby else 46,PAPER,LEFT,true)
+ 	if lobby:
+ 		var pad:bool=arena.game.harbor_pad.using_pad
+ 		for arrow in ["court_prev","court_next"]:
+@@ -394,9 +405,8 @@ func _school_list() -> void:
+ 			var key := "mode%d" % mode
+ 			var area: Rect2 = _boxes[key]
+ 			var active: bool = arena.format_id() == mode
+-			var ink := SEA if _hover == key else GOLD if active else MUTED
+-			if active or _hover==key:
+-				Inlay.plate(self,area,Color(ink,.21),Color(ink,.037),Color(ink,.58),5.)
++			var ink := SEA if _hover == key else GOLD if active else PAPER
++			Inlay.plate(self,area,Color(ink,.31 if active else .08),Color(ink,.05),Color(ink,.83 if active else .28),5.)
+ 			_text(area.position.x,102,area.size.x,"2v2v2" if mode==222 else "%dv%d" % [mode,mode],17 if mode>=10 else 20,ink,MID,true)
+ 			_line(area.position.x,area.end.y,area.size.x,ink if active or _hover == key else RULE)
+ 			if active:Inlay.gem(self,area.get_center()+Vector2(0,22),4.,ink)
+@@ -475,7 +485,7 @@ func _school_list() -> void:
+ 		if arena.size_mode==50:briefing="10 healers per side    ·    49 AI allies vs 50 rivals    ·    One life"
+ 		_text(62,740,605,briefing,16 if arena.size_mode==50 else 20,PAPER,MID,true)
+ 		if arena.notice.is_empty():
+-			var accent:=SEA if _hover=="capture" else GOLD if arena.capture.enabled else SILVER
++			var accent:=SEA if _hover=="capture" else GOLD
+ 			Inlay.plate(self,_boxes.capture,Color(accent,.18),Color(accent,.035),Color(accent,.50),5.)
+ 			_text(62,774,194,"D-pad   Format" if pad else "Tab   Format",16,SILVER,MID)
+ 			_text(262,774,204,("Y" if pad else arena.game.key_label(KEY_C))+"   Capture the flag"+("   ✓" if arena.capture.enabled else ""),17,accent,MID)
+@@ -781,6 +791,13 @@ func _inspection(unit:Dictionary)->void:
+ 	_text(411,681,618,_fit_name(info,618.,16),16,PAPER,MID)
+ 
+ func _match_hud() -> void:
++	for i in _short_labels:
++		if i>=arena.units.size():continue
++		var u:Dictionary=arena.units[i]
++		var box:Rect2=_short_labels[i]
++		if u.hp<=0.:continue
++		draw_rect(box,Color(.02,.035,.05,.74))
++		_text(box.position.x,box.end.y-4,box.size.x,_fit_name(u.tag,92,14),14,GOLD if i==0 else SEA if u.team==arena.units[0].team else Color("#ffc3a0"),MID)
+ 	var remaining := maxi(0,ceili(arena.time_left))
+ 	var trio:bool=arena.team_count==3
+ 	var teams:bool=arena.elimination()
+diff --git a/Lite/game/code/damage_panel.gd b/Lite/game/code/damage_panel.gd
+index b413225..64c25ac 100644
+--- a/Lite/game/code/damage_panel.gd
++++ b/Lite/game/code/damage_panel.gd
+@@ -38,6 +38,9 @@ static func _ranking(rows:Array)->Dictionary:
+ 
+ static func _avoid(g)->Array[Rect2]:
+ 	var areas:Array[Rect2]=[]
++	var kit=g.get("watch_spells")
++	if is_instance_valid(kit) and kit.visible:
++		for button in kit.buttons:areas.append(button.get_global_rect())
+ 	var arena=g.get("arena")
+ 	if arena!=null and arena.state!="":
+ 		var view=arena.view
+diff --git a/Lite/game/code/expedition_journal.gd b/Lite/game/code/expedition_journal.gd
+index d713216..3d298ac 100644
+--- a/Lite/game/code/expedition_journal.gd
++++ b/Lite/game/code/expedition_journal.gd
+@@ -148,7 +148,7 @@ func setup(hud, initial_high_tide := false) -> void:
+ 	_pve_finder.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ 	_pve_finder.tooltip_text="Dungeons, raids, towers and endless waves."
+ 	activity_tabs.add_child(_pve_finder)
+-	_button(_pvp_finder,"PvPFinder","PvP",_game.arena_lobby)
++	_button(_pvp_finder,"PvPFinder","PvP  ·  Arena",_game.arena_lobby,true)
+ 	_pvp_finder.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ 	_pvp_finder.tooltip_text="Open the PvP lobby to choose an arena format and team size."
+ 	activity_tabs.add_child(_pvp_finder)
+diff --git a/Lite/game/code/expedition_result.gd b/Lite/game/code/expedition_result.gd
+index f544cf6..e8af5ca 100644
+--- a/Lite/game/code/expedition_result.gd
++++ b/Lite/game/code/expedition_result.gd
+@@ -286,7 +286,7 @@ func _build_actions(game, victory: bool) -> void:
+ 		again.add_theme_stylebox_override("normal",_hud.style(Color("#173a43"),Color("#7dbeb4")))
+ 		_connect_actions([leave,again])
+ 		return
+-	var journal := _action(actions,"ResultJournal","Instances    "+game.key_label(KEY_I),_hud.open_result_journal)
++	var journal := _action(actions,"ResultJournal","Instances",_hud.open_result_journal)
+ 	journal.tooltip_text = "Choose a dungeon or raid. Press Esc to return to this result."
+ 	var caption := "Play again" if victory else "Retry"
+ 	var retry := _action(actions,"RetryExpedition",caption+"    R",game.join.bind(game.site,game.high_tide,game.toll!=null))
+diff --git a/Lite/game/code/harbor_dock.gd b/Lite/game/code/harbor_dock.gd
+index b6cf5f3..db5d380 100644
+--- a/Lite/game/code/harbor_dock.gd
++++ b/Lite/game/code/harbor_dock.gd
+@@ -66,7 +66,7 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
+ 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ 	var x := 0.0
+ 	for spec in [
+-		["Instances",game.key_label(KEY_I),"finder",164.,"Play offline. Choose a dungeon or raid, face AI teams, or try a table game."],
++		["Instances","","finder",164.,"Play offline. Choose a dungeon or raid, face AI teams, or try a table game."],
+ 		["Wizard",game.key_label(KEY_C),"wizard",136.,"Choose your Wizard's name and appearance."],
+ 		["Equipment",game.key_label(KEY_J),"equipment",168.,"Open season chests and equip your gear."],
+ 		["Stables",game.key_label(KEY_B),"stable",144.,"Choose a mount and ride through Lysmer."],
+@@ -99,6 +99,20 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
+ 	for item in items:
+ 		item.offset_left-=dock_width*.5
+ 		item.offset_right-=dock_width*.5
++	var duels:=Button.new()
++	add_child(duels)
++	duels.name="PvPShortcut"
++	duels.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
++	duels.offset_left=22.
++	duels.offset_right=177.
++	duels.offset_top=-112.
++	duels.offset_bottom=-73.
++	duels.text="PvP    ·    Tab"
++	duels.tooltip_text="Skirmish, team elimination or capture the flag against local AI."
++	duels.pressed.connect(game.arena_lobby)
++	_lettering(duels,HORIZONTAL_ALIGNMENT_CENTER)
++	Enamel.skin(duels,true,3.)
++	duels.add_theme_color_override("font_color",Color("#ffdd92"))
+ 	add_child(commands)
+ 	commands.name="Commands"
+ 	commands.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+@@ -106,10 +120,10 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
+ 	commands.offset_right=194.
+ 	commands.offset_top=-69.
+ 	commands.offset_bottom=-23.
+-	commands.tooltip_text="Tab   ·   Show spells, waves, dungeons and equipment"
++	commands.tooltip_text="Shift+Tab   ·   Show spells, waves, dungeons and equipment"
+ 	commands.pressed.connect(toggle_commands)
+ 	_lettering(commands,HORIZONTAL_ALIGNMENT_LEFT)
+-	commands.text="Tab    ·    Commands"
++	commands.text="Shift+Tab   Menu"
+ 	for button:Button in [portals,station,sail]:
+ 		add_child(button)
+ 		button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+@@ -169,8 +183,8 @@ func _lettering(button:Button,align:HorizontalAlignment)->void:
+ 
+ func _command_hint()->void:
+ 	if pad_item:commands.text=_back+"    ·    Back"
+-	elif pinned and not _pad_hint:commands.text="Tab    ·    Close"
+-	else:commands.text="D-pad up    ·    Menu" if _pad_hint else "Tab    ·    Commands"
++	elif pinned and not _pad_hint:commands.text="Shift+Tab   Close"
++	else:commands.text="D-pad up    ·    Menu" if _pad_hint else "Shift+Tab   Menu"
+ 
+ func toggle_commands()->void:
+ 	if pad_item:finish_pad(false)
+@@ -217,7 +231,7 @@ func finish_pad(fold:=true)->void:
+ 	if not pad_item:return
+ 	pad_item.focus_mode=Control.FOCUS_NONE
+ 	pad_item=null
+-	commands.text="Tab    ·    Close"
++	commands.text="Shift+Tab   Close"
+ 	if fold and pinned:toggle_commands()
+ 	queue_redraw()
+ 
+@@ -357,7 +371,7 @@ func _shortcuts() -> void:
+ 		["QuickRaid","Raid","Twenty Wizards, four healers",game.quick_instance.bind(true)],
+ 		["WavesFive","Waves 5","Endless Tide  ·  Five wizards. Survive the waves for seasonal XP.",game.endless.start.bind(game,5)],
+ 		["WavesTwenty","Waves 20","Endless Tide  ·  Twenty wizards. An elite rises every third wave.",game.endless.start.bind(game,20)],
+-		["ArenaLobby","Arena","Arena lobby and local leaderboard",game.arena_lobby],
++		["ArenaLobby","PvP · Tab","Arena • Team elimination • Capture the flag\nFace local AI teams and earn seasonal XP.",game.arena_lobby],
+ 		["QuickDuo","2v2","Enter the offline Arena with one ally",game.quick_arena.bind(2)],
+ 		["QuickTrio","3v3","Enter the offline Arena with two allies",game.quick_arena.bind(3)],
+ 		["QuickTriad","2v2v2","Three rival pairs. Last duo standing wins.",game.quick_arena.bind(222)],
+@@ -370,7 +384,7 @@ func _shortcuts() -> void:
+ 		link.tooltip_text=entry[2]
+ 		link.add_theme_font_override("font",body)
+ 		link.add_theme_font_size_override("font_size",16)
+-		link.add_theme_color_override("font_color",Color("#9befd8") if link.name.begins_with("Waves") else Color("#d4e4dc"))
++		link.add_theme_color_override("font_color",Color("#ffcf83") if link.name=="ArenaLobby" else Color("#9befd8") if link.name.begins_with("Waves") else Color("#d4e4dc"))
+ 		link.add_theme_color_override("font_hover_color",Color("#eafcef"))
+ 		link.add_theme_color_override("font_outline_color",Color("#071220"))
+ 		link.add_theme_constant_override("outline_size",4)
+@@ -622,14 +636,14 @@ class DockAction extends BaseButton:
+ 			var rim:=get_theme_stylebox("focus")
+ 			draw_style_box(rim,Rect2(Vector2.ZERO,size))
+ 		var span:=heading.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,TITLE_SIZE).x
+-		var space:=0. if controller else 31.
++		var space:=0. if controller or binding.is_empty() else 31.
+ 		var x:=roundf((w-span-space)*.5)
+ 		var pen:=Enamel.FOAM if active else HIGHLIGHT
+ 		if active:
+ 			draw_line(Vector2(6,43),Vector2(w-6,43),pen,1.4,true)
+ 		draw_string_outline(heading,Vector2(x+space,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-space,TITLE_SIZE,3,INK)
+ 		draw_string(heading,Vector2(x+space,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-space,TITLE_SIZE,pen if active else PAPER)
+-		if controller:return
++		if controller or binding.is_empty():return
+ 		var key:=Rect2(x,12,21,21)
+ 		draw_rect(key,Color("#090f15b9"))
+ 		draw_rect(key,pen,false,1.,true)
+diff --git a/Lite/game/code/pageant.gd b/Lite/game/code/pageant.gd
+index afba32e..fb8bf46 100644
+--- a/Lite/game/code/pageant.gd
++++ b/Lite/game/code/pageant.gd
+@@ -68,6 +68,7 @@ var clock:=0.
+ var _delay:=0.
+ var _dice:=RandomNumberGenerator.new()
+ var active_members:=0
++var visible_scholars:Array[int]=[]
+ 
+ func build(game)->void:
+ 	if _host:return
+@@ -247,6 +248,7 @@ func _update(game)->void:
+ 	var shared=game.get_node_or_null("SharedRealm")
+ 	if is_instance_valid(shared) and shared.is_online():online=clampi(int(shared.world_online),0,SCHOLARS)
+ 	active_members=maxi(0,SCHOLARS-online-clampi(game.gates.crowd.home_count(),0,3))
++	visible_scholars.clear()
+ 	var counts:=[0,0]
+ 	var near:Array[int]=[]
+ 	var transforms:={}
+@@ -263,6 +265,7 @@ func _update(game)->void:
+ 		var opacity:=smoothstep(1.1,2.1,clearance)
+ 		opacity*=1.-smoothstep(20. if lite else 30.,24. if lite else 36.,d)
+ 		if opacity<.015:continue
++		visible_scholars.append(i)
+ 		var turn:=g.facing
+ 		if g.gait==0.:turn+=.091*sin(clock*.65+g.seed*54.)
+ 		var t:=Transform3D(Basis(U,turn).scaled(Vector3.ONE*g.size),g.at)
+diff --git a/Lite/game/code/pause_menu.gd b/Lite/game/code/pause_menu.gd
+index bc7d8b3..a9bf197 100644
+--- a/Lite/game/code/pause_menu.gd
++++ b/Lite/game/code/pause_menu.gd
+@@ -391,7 +391,7 @@ func wizard_bindings(parent: VBoxContainer) -> void:
+ 	_keys=grid
+ 	var controls := [["","Move"],["RMB","Interact" if game.town else "Auto-heal" if game.profile.school==Schools.HEALER else "Auto-attack"]]
+ 	if game.town:
+-		controls.append_array([[game.key_label(KEY_I),"Instances · choose an activity"],[game.key_label(KEY_J),"Equipment"],[game.key_label(KEY_T),"Change class"],[game.key_label(KEY_U),"Class orders"],
++		controls.append_array([["Tab","PvP lobby"],["Shift+Tab","Menu · Instances"],[game.key_label(KEY_J),"Equipment"],[game.key_label(KEY_T),"Change class"],[game.key_label(KEY_U),"Class orders"],
+ 			
+ 			
+ 			
+diff --git a/Lite/game/code/realm.gd b/Lite/game/code/realm.gd
+index c729bf6..18ff47c 100644
+--- a/Lite/game/code/realm.gd
++++ b/Lite/game/code/realm.gd
+@@ -991,7 +991,7 @@ func city():
+ 		hud.flight_tip(true)
+ 	else:
+ 		var travel:="Drag to orbit   ·   Home to recenter" if world.mmo else "Left-click to move"
+-		hud.welcome(travel+"   ·   %s mount/dismount   ·   Press %s to open Instances   ·   %s portals"%[key_label(KEY_Z),key_label(KEY_I),key_label(KEY_P)])
++		hud.welcome(travel+"   ·   %s mount/dismount   ·   %s opens PvP   ·   %s portals"%[key_label(KEY_Z),key_label(KEY_TAB),key_label(KEY_P)])
+ 
+ func visit_college(lake:=false) -> void:
+ 	if not town or hud.page!="" or not is_instance_valid(player):return
+@@ -1466,7 +1466,7 @@ func movement_hit(screen:Vector2):
+ 	return Plane(Vector3.UP,player.position.y).intersects_ray(lens.project_ray_origin(screen),lens.project_ray_normal(screen))
+ 
+ func _input(event):
+-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_I,KEY_T,KEY_F6,KEY_F9,KEY_F12,KEY_M,KEY_B,KEY_P]:world.view.release()
++	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_TAB,KEY_T,KEY_F6,KEY_F9,KEY_F12,KEY_M,KEY_B,KEY_P]:world.view.release()
+ 	if is_node_ready() and not frontier.map.visible and conclave.handle(event):
+ 		get_viewport().set_input_as_handled()
+ 		return
+@@ -1505,7 +1505,8 @@ func _input(event):
+ 	# Keep ordinary world presses behind the GUI. Once an orbit or dive starts,
+ 	# its release must still reach the camera even above a control.
+ 	var gui_first:bool=arena.state=="" and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]
+-	if not gui_first and (world.mmo or world.view.flight_event(event)) and world.view.handle(self,event):
++	var orbit_input:bool=world.view._pressed or (arena.state=="battle" and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT) or (event is InputEventKey and event.physical_keycode==KEY_HOME)
++	if not gui_first and (world.mmo or orbit_input or world.view.flight_event(event)) and world.view.handle(self,event):
+ 		get_viewport().set_input_as_handled()
+ 		return
+ 	if flight_key(event):
+@@ -1521,8 +1522,10 @@ func _input(event):
+ 		return
+ 	if town and hud.page in ["","finder"] and event is InputEventKey and event.pressed and not event.echo and not event.alt_pressed and not event.ctrl_pressed and not event.meta_pressed:
+ 		var shortcut = event.physical_keycode if event.physical_keycode else event.keycode
+-		if shortcut==KEY_TAB and hud.page=="" and arena.state=="" and not arena.choosing and not event.shift_pressed:
+-			hud.harbor_dock.toggle_commands()
++		if shortcut==KEY_TAB and hud.page=="" and arena.state=="" and not arena.choosing:
++			if get_viewport().gui_get_focus_owner() is LineEdit:return
++			if event.shift_pressed:hud.harbor_dock.toggle_commands()
++			else:arena_lobby()
+ 			get_viewport().set_input_as_handled()
+ 			return
+ 		if free_flight and hud.page=="" and arena.state=="" and not arena.choosing and shortcut in [KEY_F7,KEY_F8]:
+@@ -1614,7 +1617,7 @@ func _unhandled_input(event):
+ 	if is_instance_valid(frost_gate):return
+ 	if sailing.active:return
+ 	if nacre_choice.active or soul_index.active or tower_book.active:return
+-	if arena.state=="" and event is InputEventMouseButton and event.pressed and ((world.mmo and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]) or world.view.flight_press(self,event)):
++	if arena.state=="" and event is InputEventMouseButton and event.pressed and (event.button_index==MOUSE_BUTTON_LEFT or (world.mmo and event.button_index==MOUSE_BUTTON_RIGHT) or world.view.flight_press(self,event)):
+ 		if world.view.handle(self,event):
+ 			get_viewport().set_input_as_handled()
+ 			return
+@@ -1647,17 +1650,14 @@ func _world_action(event):
+ 		if key==KEY_F10 and hud.page in ["","settings","pause"]:
+ 			hud.open("layout")
+ 			return
+-		if key in [KEY_I,KEY_J] and hud.page in ["finder","equipment"] and not (event.ctrl_pressed or event.meta_pressed or event.alt_pressed):
+-			var selected:="finder" if key==KEY_I else "equipment"
++		if key==KEY_J and hud.page in ["finder","equipment"] and not (event.ctrl_pressed or event.meta_pressed or event.alt_pressed):
++			var selected:="equipment"
+ 			if hud.page==selected:
+ 				if not town:hud.close_journal()
+ 				else:hud.close()
+ 			elif town:hud.open(selected)
+ 			get_viewport().set_input_as_handled()
+ 			return
+-		if key==KEY_I and hud.page=="result":
+-			if not endless.active and not tower.active:hud.open_result_journal()
+-			return
+ 		if key==KEY_N and hud.page=="result":
+ 			chain_expedition()
+ 			return
+@@ -1677,7 +1677,6 @@ func _world_action(event):
+ 		if key==KEY_F11:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+ 		elif key==KEY_G:toggle_rally()
+ 		elif key==KEY_V:toggle_focus_order()
+-		elif key==KEY_I and town:hud.open("finder")
+ 		elif key==KEY_J and town:hud.open("equipment")
+ 		elif key==KEY_C and town:hud.open("wizard")
+ 		elif key==KEY_B and town:hud.open("stable")
+diff --git a/Lite/game/code/shared_realm.gd b/Lite/game/code/shared_realm.gd
+index 3d64161..e7fbaa9 100644
+--- a/Lite/game/code/shared_realm.gd
++++ b/Lite/game/code/shared_realm.gd
+@@ -379,9 +379,6 @@ func _paint() -> void:
+ 	var occupied := [button]
+ 	if signal_ring and signal_ring.visible:
+ 		_tag(camera, signal_ring.global_position + Vector3.UP * 1.65, "Beacon  %d/%d" % [beacon.count, beacon.goal], GOLD, occupied)
+-	for peer in guests.values():
+-		if occupied.size() >= 11: break
+-		_tag(camera, peer.body.global_position + Vector3.UP * 2.19, "Guest #%s" % peer.id, LIGHT, occupied)
+ 
+ func _tag(camera: Camera3D, at: Vector3, text: String, tint: Color, occupied: Array) -> void:
+ 	if camera.is_position_behind(at) or camera.global_position.distance_squared_to(at) > 85. * 85.: return
+diff --git a/Lite/game/code/shoulder_view.gd b/Lite/game/code/shoulder_view.gd
+index 8609689..74fc94a 100644
+--- a/Lite/game/code/shoulder_view.gd
++++ b/Lite/game/code/shoulder_view.gd
+@@ -6,6 +6,9 @@ const DRAG_PIXELS:=5.
+ const SENSITIVITY:=.0042
+ const MIN_ZOOM:=2.4
+ const MAX_ZOOM:=10.
++var top_turn:=0.
++var top_tilt:=0.
++var _since:=0
+ var yaw:=.0
+ var pitch:=.14
+ var _point:=Vector3.ZERO
+@@ -32,6 +35,11 @@ var _idle_return:=false
+ var _last_position:=Vector3.INF
+ var clearance:=preload("res://code/camera_clearance.gd").new()
+ 
++func top_axis(base:Vector3)->Vector3:
++	if top_turn==0. and top_tilt==0.:return base.normalized()
++	var angle:=clampf(asin(base.normalized().y)+top_tilt,.55,1.34)
++	return base.slide(Vector3.UP).normalized().rotated(Vector3.UP,-top_turn)*cos(angle)+Vector3.UP*sin(angle)
++
+ func direction(local:Vector3)->Vector3:
+ 	return local.rotated(Vector3.UP,-yaw)
+ 
+@@ -120,9 +128,12 @@ func handle(g,event:InputEvent)->bool:
+ 	if event is InputEventKey:
+ 		if event.pressed and not event.echo and event.physical_keycode==KEY_HOME and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+ 			release()
+-			_recenter(g)
++			if g.world.mmo:_recenter(g)
++			else:
++				top_turn=0.
++				top_tilt=0.
+ 			return true
+-		if _pressed and event.pressed and event.physical_keycode in [KEY_ESCAPE,KEY_J,KEY_P,KEY_B,KEY_I,KEY_C,KEY_T]:
++		if _pressed and event.pressed and event.physical_keycode in [KEY_ESCAPE,KEY_J,KEY_P,KEY_B,KEY_TAB,KEY_C,KEY_T]:
+ 			release()
+ 		return false
+ 	if event is InputEventMouseMotion and _pressed:
+@@ -152,11 +163,17 @@ func handle(g,event:InputEvent)->bool:
+ 				if _delta.y<5. or _pull_peak-_delta.y>=12.:cancel_dive()
+ 				return true
+ 		if not _dragging:
+-			if _delta.length()<DRAG_PIXELS:return true
++			var held:=_held_event.button_index==MOUSE_BUTTON_LEFT and Time.get_ticks_msec()-_since>=180
++			if _delta.length()<(1. if held else DRAG_PIXELS):return true
+ 			_dragging=true
+ 			_returning=false
+-			_idle_return=g.town
++			_idle_return=g.town and _held_event.button_index!=MOUSE_BUTTON_LEFT
+ 			_capture_pointer()
++		if not g.world.mmo:
++			top_turn=wrapf(top_turn+_delta.x*SENSITIVITY,-PI,PI)
++			top_tilt=clampf(top_tilt+_delta.y*SENSITIVITY,-.34,.42)
++			_delta=Vector2.ZERO
++			return true
+ 		yaw=wrapf(yaw+_delta.x*SENSITIVITY,-PI,PI)
+ 		pitch=clampf(pitch+_delta.y*SENSITIVITY,-.38,1.01)
+ 		_delta=Vector2.ZERO
+@@ -174,7 +191,13 @@ func handle(g,event:InputEvent)->bool:
+ 		if _pressed:return true
+ 		# Let the GUI consume combat buttons before an orbit can claim the tap.
+ 		# A stale hover after a camera warp must not block a world click.
+-		if g.arena.state=="battle" and g.arena.view and not g.arena.view.pick(event.position).is_empty():return false
++		if g.arena.state=="battle" and g.arena.view:
++			var panel=g.arena.view
++			var picked:String=panel.pick(event.position)
++			if not picked.is_empty():
++				if not picked.begins_with("unit"):return false
++				var who:=int(picked.substr(4))
++				if not panel._plates.has(who) or not panel._plates[who].has_point(panel._logical(event.position)):return false
+ 		if event.button_index==MOUSE_BUTTON_RIGHT and not g.town and g.arena.state=="":
+ 			var control:Control=g.get_viewport().gui_get_hovered_control()
+ 			while control:
+@@ -182,6 +205,7 @@ func handle(g,event:InputEvent)->bool:
+ 					var local:Vector2=control.get_global_transform_with_canvas().affine_inverse()*event.position
+ 					if Rect2(Vector2.ZERO,control.size).has_point(local):return false
+ 				control=control.get_parent_control()
++		_since=Time.get_ticks_msec()
+ 		_pressed=true
+ 		_flight_press=flight_press(g,event)
+ 		_cursor=event.position
+@@ -197,7 +221,8 @@ func handle(g,event:InputEvent)->bool:
+ 	if _held_event.button_index!=event.button_index:return true
+ 	var recenter:bool=g.world.mmo and _held_event.double_click and _held_event.button_index==MOUSE_BUTTON_RIGHT
+ 	if recenter and _flight_press and not _dragging and not event.canceled:_recenter(g)
+-	var tap:bool=not _dragging and not recenter and not event.canceled
++	var held_left:bool=event.button_index==MOUSE_BUTTON_LEFT and Time.get_ticks_msec()-_since>=260
++	var tap:bool=not held_left and not _dragging and not recenter and not event.canceled
+ 	var click:=_held_event
+ 	release(false)
+ 	if _idle_return:_follow_delay=2.2
+diff --git a/Lite/game/code/target_plate.gd b/Lite/game/code/target_plate.gd
+index 39658e6..687c2d5 100644
+--- a/Lite/game/code/target_plate.gd
++++ b/Lite/game/code/target_plate.gd
+@@ -193,7 +193,7 @@ class PlateFace extends Node2D:
+ 		marker -= position
+ 
+ 	func show_name() -> bool:
+-		return not target.boss or focus_seconds > 0.
++		return true
+ 
+ 	func name_row_height() -> float:
+ 		return 25. if order_only or target.boss else 32.
+@@ -339,6 +339,10 @@ var patient_seal:=PatientSeal.new()
+ func setup(owner_game):
+ 	game = owner_game
+ 	layer = 0
++	var names=preload("res://code/visible_names.gd").new()
++	names.game=game
++	names.name="VisibleNames"
++	add_child(names)
+ 	patient_seal.game=game
+ 	add_child(patient_seal)
+ 	order_face.order_only = true
+diff --git a/Lite/game/code/watch_spells.gd b/Lite/game/code/watch_spells.gd
+index b701321..a9a7cd5 100644
+--- a/Lite/game/code/watch_spells.gd
++++ b/Lite/game/code/watch_spells.gd
+@@ -18,7 +18,7 @@ func setup(host):
+ 	for i in 3:
+ 		var b:=Button.new()
+ 		b.focus_mode=Control.FOCUS_NONE
+-		b.size=Vector2(103,34)
++		b.size=Vector2(86,44)
+ 		b.add_theme_font_size_override("font_size",14)
+ 		var style:=StyleBoxFlat.new()
+ 		style.bg_color=Color("#101b20ed")
+@@ -75,15 +75,15 @@ func _process(_dt):
+ 	if not visible:return
+ 	var corner:=get_viewport().get_visible_rect().size
+ 	var scale_factor:=minf(1.,corner.x/1440.)
+-	var left:=corner.x*.5+212.*scale_factor
++	var left:=corner.x-280.*scale_factor
+ 	for i in 3:
+ 		var b:=buttons[i]
+-		b.position=Vector2(left+i*106.*scale_factor,corner.y-44.*scale_factor)
++		b.position=Vector2(left+i*89.*scale_factor,corner.y-54.*scale_factor)
+ 		b.scale=Vector2.ONE*scale_factor
+ 		var wait:float=ward_cd if i==0 else pulse_cd if i==1 else 0.
+ 		var caption:String=["8   Shield","9   Stun","H   Potion"][i]
+-		if i==0 and shield>0.:caption="Ward %d · %ds"%[ceili(shield),ceili(duration)]
+-		elif wait>0.:caption+="  %d"%ceili(wait)
++		if i==0 and shield>0.:caption="Ward %d\n%ds"%[ceili(shield),ceili(duration)]
++		elif wait>0.:caption+="\n%ds"%ceili(wait)
+ 		elif i==2 and g.potions<=0:caption="H   Empty"
+ 		if b.text!=caption:b.text=caption
+ 		var tint:=Color("#a1abb1") if wait>0. or (i==2 and g.potions<=0) else Color("#a5ecd2") if i==2 else Color("#f6dfab")
+diff --git a/Lite/game/code/winter_menu.gd b/Lite/game/code/winter_menu.gd
+index 43a6d05..8823387 100644
+--- a/Lite/game/code/winter_menu.gd
++++ b/Lite/game/code/winter_menu.gd
+@@ -14,7 +14,7 @@ const TITLE=preload("res://art/cinzel.ttf")
+ const TEXT=preload("res://art/sourcesans3.ttf")
+ const ROUTES:=["play","finder","arena","classes","sail","settings","quit","conclave"]
+ const ORDER:=[0,1,2,3,7,4,5,6]
+-const LABELS:=["Enter the World","Dungeons & Raids","Arena","Classes","Sail the Outer Isles","Options","Quit Game","Specializations"]
++const LABELS:=["Enter the World","Dungeons & Raids","PvP  ·  Arena","Classes","Sail the Outer Isles","Options","Quit Game","Specializations"]
+ const LORE:=["University, coast and Twin Lights","Dungeons, raids and towers","Fight offline against rival wizards","Choose your school and healer specialty","Walk to the Nightjar at Lysmer Quay","Camera, graphics, sound and controls","Close Oriveldra","40 specializations    ·    Ctrl + T in town"]
+ const LETTER:=Color("#e9e9e0")
+ const FROST:=Color("#ffe3a2")
+diff --git a/Lite/game/code/world.gd b/Lite/game/code/world.gd
+index 37f92f9..b1ec803 100644
+--- a/Lite/game/code/world.gd
++++ b/Lite/game/code/world.gd
+@@ -377,7 +377,7 @@ func _recall_zoom()->void:
+ 	initialized=false
+ 
+ func place_arpg(focus:Vector3,reach:float)->void:
+-	var axis:=HIGH_VIEW.normalized()
++	var axis:=view.top_axis(HIGH_VIEW)
+ 	camera.global_transform=Transform3D(Basis.looking_at(-axis,Vector3.UP),focus+axis*reach)
+ 
+ func zoom_by(delta:float,town:bool)->void:
+@@ -420,7 +420,7 @@ func view_direction(direction:Vector3)->Vector3:
+ 	return arpg_direction(direction)
+ 
+ func arpg_direction(direction:Vector3)->Vector3:
+-	var back:=HIGH_VIEW.slide(Vector3.UP).normalized()
++	var back:=view.top_axis(HIGH_VIEW).slide(Vector3.UP).normalized()
+ 	return Vector3.UP.cross(back)*direction.x+back*direction.z+Vector3.UP*direction.y
+ 
+ # Height in excess of the ordinary combat frame, measured after fitting
+@@ -455,11 +455,11 @@ func follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO):
+ 				var drift:=smoothstep(3.,7.,toward.length())*(1.-smoothstep(12.,18.,toward.length()))
+ 				# Keep the boss inside the upper safe area while the camera
+ 				# continues to follow the player's actual ground movement.
+-				var toward_up:=Vector3.UP.slide(HIGH_VIEW.normalized()).normalized()
++				var toward_up:=Vector3.UP.slide(view.top_axis(HIGH_VIEW)).normalized()
+ 				focus_offset+=toward_up*minf(1.38,maxf(0.,toward.dot(toward_up)*.31))*drift
+ 		if rise>0.:
+ 			var close:=1.-smoothstep(13.,25.,distance)
+-			var axis:=HIGH_VIEW.normalized()
++			var axis:=view.top_axis(HIGH_VIEW)
+ 			var up:=Vector3.UP.slide(axis).normalized()
+ 			focus_offset+=rise*(up*(.19+.54*close)+axis*.79*close)
+ 	_top_follow(position3,dt,town,focus_offset)
+diff --git a/Lite/game/export_presets.cfg b/Lite/game/export_presets.cfg
+index 13362b0..9a72775 100644
+--- a/Lite/game/export_presets.cfg
++++ b/Lite/game/export_presets.cfg
+@@ -17,6 +17,6 @@ binary_format/architecture="x86_64"
+ application/modify_resources=false
+ application/product_name="Oriveldra Online — Lite"
+ application/file_description="Oriveldra Online — Lite"
+-application/file_version="10.0.16.0"
+-application/product_version="10.0.16.0"
++application/file_version="10.0.17.0"
++application/product_version="10.0.17.0"
+ 
+diff --git a/Lite/game/project.godot b/Lite/game/project.godot
+index 0c5ebe1..ccf16bb 100644
+--- a/Lite/game/project.godot
++++ b/Lite/game/project.godot
+@@ -4,7 +4,7 @@ config_version=5
+ [application]
+ config/gloam_lite=true
+ run/max_fps=30
+-config/version="10.0.16"
++config/version="10.0.17"
+ config/name="Oriveldra Online — Lite"
+ ; Separate offline save for this edition.
+ config/use_custom_user_dir=true
+diff --git a/Web/game/code/arena_view.gd b/Web/game/code/arena_view.gd
+index dd6391c..8d6eb65 100644
+--- a/Web/game/code/arena_view.gd
++++ b/Web/game/code/arena_view.gd
+@@ -239,6 +239,7 @@ func _position_units() -> void:
+ 				order.push_front(id)
+ 		order.resize(mini(order.size(),5 if arena.game.graphics.lite else 8))
+ 		if host:order.resize(mini(order.size(),4 if arena.game.graphics.lite else 6))
++	_short_labels.clear()
+ 	for index in order:
+ 		var near:Vector2=faces[index]
+ 		var plate:=_fit_plate(near,occupied)
+@@ -246,6 +247,16 @@ func _position_units() -> void:
+ 			_plates[index]=plate
+ 			occupied.append(plate.grow(7. if arena.elimination() else 4.))
+ 
++	# Reserve lightweight captions for every visible combatant without a full bar.
++	for index in faces:
++		if _plates.has(index):continue
++		var spot:Vector2=faces[index]
++		var caption:=preload("res://code/visible_names.gd").place(spot,Vector2(94,18),_canvas,occupied)
++		_short_labels[index]=caption
++		occupied.append(caption)
++
++var _short_labels:Dictionary={}
++
+ func _fit_plate(near:Vector2,occupied:Array[Rect2]) -> Rect2:
+ 	var upper:=_canvas.position+Vector2(6,9)
+ 	var lower:=_canvas.end-PLATE-Vector2(6,8)
+@@ -371,11 +382,11 @@ func _school_list() -> void:
+ 		draw_line(Vector2(x,144),Vector2(x,653),Color(GOLD,.3),1.,true)
+ 		Inlay.gem(self,Vector2(x,138),5.,GOLD)
+ 		Inlay.gem(self,Vector2(x,658),5.,GOLD)
+-	var heading:="Offline   ·   Team elimination" if arena.elimination() else "Offline skirmish   ·   90 seconds"
+-	if arena.capture.enabled:heading="Capture the flag   ·   90 seconds"
++	var heading:="Elimination   ·   Local AI" if arena.elimination() else "Skirmish   ·   Local AI"
++	if arena.capture.enabled:heading="Capture the flag   ·   Local AI"
+ 	_text(62,49,277 if lobby else 595,heading if lobby else "Wizard    /    "+str(arena.game.profile.hero_name),17,MUTED)
+ 	if arena.capture.enabled and not lobby:_text(62,77,595,arena.capture.status(),16,SEA)
+-	_text(60,109,400,"Arena" if lobby else "Schools",38 if lobby else 46,PAPER,LEFT,true)
++	_text(60,109,400,"PvP" if lobby else "Schools",38 if lobby else 46,PAPER,LEFT,true)
+ 	if lobby:
+ 		var pad:bool=arena.game.harbor_pad.using_pad
+ 		for arrow in ["court_prev","court_next"]:
+@@ -394,9 +405,8 @@ func _school_list() -> void:
+ 			var key := "mode%d" % mode
+ 			var area: Rect2 = _boxes[key]
+ 			var active: bool = arena.format_id() == mode
+-			var ink := SEA if _hover == key else GOLD if active else MUTED
+-			if active or _hover==key:
+-				Inlay.plate(self,area,Color(ink,.21),Color(ink,.037),Color(ink,.58),5.)
++			var ink := SEA if _hover == key else GOLD if active else PAPER
++			Inlay.plate(self,area,Color(ink,.31 if active else .08),Color(ink,.05),Color(ink,.83 if active else .28),5.)
+ 			_text(area.position.x,102,area.size.x,"2v2v2" if mode==222 else "%dv%d" % [mode,mode],17 if mode>=10 else 20,ink,MID,true)
+ 			_line(area.position.x,area.end.y,area.size.x,ink if active or _hover == key else RULE)
+ 			if active:Inlay.gem(self,area.get_center()+Vector2(0,22),4.,ink)
+@@ -475,7 +485,7 @@ func _school_list() -> void:
+ 		if arena.size_mode==50:briefing="10 healers per side    ·    49 AI allies vs 50 rivals    ·    One life"
+ 		_text(62,740,605,briefing,16 if arena.size_mode==50 else 20,PAPER,MID,true)
+ 		if arena.notice.is_empty():
+-			var accent:=SEA if _hover=="capture" else GOLD if arena.capture.enabled else SILVER
++			var accent:=SEA if _hover=="capture" else GOLD
+ 			Inlay.plate(self,_boxes.capture,Color(accent,.18),Color(accent,.035),Color(accent,.50),5.)
+ 			_text(62,774,194,"D-pad   Format" if pad else "Tab   Format",16,SILVER,MID)
+ 			_text(262,774,204,("Y" if pad else arena.game.key_label(KEY_C))+"   Capture the flag"+("   ✓" if arena.capture.enabled else ""),17,accent,MID)
+@@ -781,6 +791,13 @@ func _inspection(unit:Dictionary)->void:
+ 	_text(411,681,618,_fit_name(info,618.,16),16,PAPER,MID)
+ 
+ func _match_hud() -> void:
++	for i in _short_labels:
++		if i>=arena.units.size():continue
++		var u:Dictionary=arena.units[i]
++		var box:Rect2=_short_labels[i]
++		if u.hp<=0.:continue
++		draw_rect(box,Color(.02,.035,.05,.74))
++		_text(box.position.x,box.end.y-4,box.size.x,_fit_name(u.tag,92,14),14,GOLD if i==0 else SEA if u.team==arena.units[0].team else Color("#ffc3a0"),MID)
+ 	var remaining := maxi(0,ceili(arena.time_left))
+ 	var trio:bool=arena.team_count==3
+ 	var teams:bool=arena.elimination()
+diff --git a/Web/game/code/damage_panel.gd b/Web/game/code/damage_panel.gd
+index b413225..64c25ac 100644
+--- a/Web/game/code/damage_panel.gd
++++ b/Web/game/code/damage_panel.gd
+@@ -38,6 +38,9 @@ static func _ranking(rows:Array)->Dictionary:
+ 
+ static func _avoid(g)->Array[Rect2]:
+ 	var areas:Array[Rect2]=[]
++	var kit=g.get("watch_spells")
++	if is_instance_valid(kit) and kit.visible:
++		for button in kit.buttons:areas.append(button.get_global_rect())
+ 	var arena=g.get("arena")
+ 	if arena!=null and arena.state!="":
+ 		var view=arena.view
+diff --git a/Web/game/code/expedition_journal.gd b/Web/game/code/expedition_journal.gd
+index d713216..3d298ac 100644
+--- a/Web/game/code/expedition_journal.gd
++++ b/Web/game/code/expedition_journal.gd
+@@ -148,7 +148,7 @@ func setup(hud, initial_high_tide := false) -> void:
+ 	_pve_finder.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ 	_pve_finder.tooltip_text="Dungeons, raids, towers and endless waves."
+ 	activity_tabs.add_child(_pve_finder)
+-	_button(_pvp_finder,"PvPFinder","PvP",_game.arena_lobby)
++	_button(_pvp_finder,"PvPFinder","PvP  ·  Arena",_game.arena_lobby,true)
+ 	_pvp_finder.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ 	_pvp_finder.tooltip_text="Open the PvP lobby to choose an arena format and team size."
+ 	activity_tabs.add_child(_pvp_finder)
+diff --git a/Web/game/code/expedition_result.gd b/Web/game/code/expedition_result.gd
+index f544cf6..e8af5ca 100644
+--- a/Web/game/code/expedition_result.gd
++++ b/Web/game/code/expedition_result.gd
+@@ -286,7 +286,7 @@ func _build_actions(game, victory: bool) -> void:
+ 		again.add_theme_stylebox_override("normal",_hud.style(Color("#173a43"),Color("#7dbeb4")))
+ 		_connect_actions([leave,again])
+ 		return
+-	var journal := _action(actions,"ResultJournal","Instances    "+game.key_label(KEY_I),_hud.open_result_journal)
++	var journal := _action(actions,"ResultJournal","Instances",_hud.open_result_journal)
+ 	journal.tooltip_text = "Choose a dungeon or raid. Press Esc to return to this result."
+ 	var caption := "Play again" if victory else "Retry"
+ 	var retry := _action(actions,"RetryExpedition",caption+"    R",game.join.bind(game.site,game.high_tide,game.toll!=null))
+diff --git a/Web/game/code/harbor_dock.gd b/Web/game/code/harbor_dock.gd
+index b6cf5f3..db5d380 100644
+--- a/Web/game/code/harbor_dock.gd
++++ b/Web/game/code/harbor_dock.gd
+@@ -66,7 +66,7 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
+ 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ 	var x := 0.0
+ 	for spec in [
+-		["Instances",game.key_label(KEY_I),"finder",164.,"Play offline. Choose a dungeon or raid, face AI teams, or try a table game."],
++		["Instances","","finder",164.,"Play offline. Choose a dungeon or raid, face AI teams, or try a table game."],
+ 		["Wizard",game.key_label(KEY_C),"wizard",136.,"Choose your Wizard's name and appearance."],
+ 		["Equipment",game.key_label(KEY_J),"equipment",168.,"Open season chests and equip your gear."],
+ 		["Stables",game.key_label(KEY_B),"stable",144.,"Choose a mount and ride through Lysmer."],
+@@ -99,6 +99,20 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
+ 	for item in items:
+ 		item.offset_left-=dock_width*.5
+ 		item.offset_right-=dock_width*.5
++	var duels:=Button.new()
++	add_child(duels)
++	duels.name="PvPShortcut"
++	duels.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
++	duels.offset_left=22.
++	duels.offset_right=177.
++	duels.offset_top=-112.
++	duels.offset_bottom=-73.
++	duels.text="PvP    ·    Tab"
++	duels.tooltip_text="Skirmish, team elimination or capture the flag against local AI."
++	duels.pressed.connect(game.arena_lobby)
++	_lettering(duels,HORIZONTAL_ALIGNMENT_CENTER)
++	Enamel.skin(duels,true,3.)
++	duels.add_theme_color_override("font_color",Color("#ffdd92"))
+ 	add_child(commands)
+ 	commands.name="Commands"
+ 	commands.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+@@ -106,10 +120,10 @@ func setup(realm, heading_font: Font, body_font: Font, select_page: Callable):
+ 	commands.offset_right=194.
+ 	commands.offset_top=-69.
+ 	commands.offset_bottom=-23.
+-	commands.tooltip_text="Tab   ·   Show spells, waves, dungeons and equipment"
++	commands.tooltip_text="Shift+Tab   ·   Show spells, waves, dungeons and equipment"
+ 	commands.pressed.connect(toggle_commands)
+ 	_lettering(commands,HORIZONTAL_ALIGNMENT_LEFT)
+-	commands.text="Tab    ·    Commands"
++	commands.text="Shift+Tab   Menu"
+ 	for button:Button in [portals,station,sail]:
+ 		add_child(button)
+ 		button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+@@ -169,8 +183,8 @@ func _lettering(button:Button,align:HorizontalAlignment)->void:
+ 
+ func _command_hint()->void:
+ 	if pad_item:commands.text=_back+"    ·    Back"
+-	elif pinned and not _pad_hint:commands.text="Tab    ·    Close"
+-	else:commands.text="D-pad up    ·    Menu" if _pad_hint else "Tab    ·    Commands"
++	elif pinned and not _pad_hint:commands.text="Shift+Tab   Close"
++	else:commands.text="D-pad up    ·    Menu" if _pad_hint else "Shift+Tab   Menu"
+ 
+ func toggle_commands()->void:
+ 	if pad_item:finish_pad(false)
+@@ -217,7 +231,7 @@ func finish_pad(fold:=true)->void:
+ 	if not pad_item:return
+ 	pad_item.focus_mode=Control.FOCUS_NONE
+ 	pad_item=null
+-	commands.text="Tab    ·    Close"
++	commands.text="Shift+Tab   Close"
+ 	if fold and pinned:toggle_commands()
+ 	queue_redraw()
+ 
+@@ -357,7 +371,7 @@ func _shortcuts() -> void:
+ 		["QuickRaid","Raid","Twenty Wizards, four healers",game.quick_instance.bind(true)],
+ 		["WavesFive","Waves 5","Endless Tide  ·  Five wizards. Survive the waves for seasonal XP.",game.endless.start.bind(game,5)],
+ 		["WavesTwenty","Waves 20","Endless Tide  ·  Twenty wizards. An elite rises every third wave.",game.endless.start.bind(game,20)],
+-		["ArenaLobby","Arena","Arena lobby and local leaderboard",game.arena_lobby],
++		["ArenaLobby","PvP · Tab","Arena • Team elimination • Capture the flag\nFace local AI teams and earn seasonal XP.",game.arena_lobby],
+ 		["QuickDuo","2v2","Enter the offline Arena with one ally",game.quick_arena.bind(2)],
+ 		["QuickTrio","3v3","Enter the offline Arena with two allies",game.quick_arena.bind(3)],
+ 		["QuickTriad","2v2v2","Three rival pairs. Last duo standing wins.",game.quick_arena.bind(222)],
+@@ -370,7 +384,7 @@ func _shortcuts() -> void:
+ 		link.tooltip_text=entry[2]
+ 		link.add_theme_font_override("font",body)
+ 		link.add_theme_font_size_override("font_size",16)
+-		link.add_theme_color_override("font_color",Color("#9befd8") if link.name.begins_with("Waves") else Color("#d4e4dc"))
++		link.add_theme_color_override("font_color",Color("#ffcf83") if link.name=="ArenaLobby" else Color("#9befd8") if link.name.begins_with("Waves") else Color("#d4e4dc"))
+ 		link.add_theme_color_override("font_hover_color",Color("#eafcef"))
+ 		link.add_theme_color_override("font_outline_color",Color("#071220"))
+ 		link.add_theme_constant_override("outline_size",4)
+@@ -622,14 +636,14 @@ class DockAction extends BaseButton:
+ 			var rim:=get_theme_stylebox("focus")
+ 			draw_style_box(rim,Rect2(Vector2.ZERO,size))
+ 		var span:=heading.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,TITLE_SIZE).x
+-		var space:=0. if controller else 31.
++		var space:=0. if controller or binding.is_empty() else 31.
+ 		var x:=roundf((w-span-space)*.5)
+ 		var pen:=Enamel.FOAM if active else HIGHLIGHT
+ 		if active:
+ 			draw_line(Vector2(6,43),Vector2(w-6,43),pen,1.4,true)
+ 		draw_string_outline(heading,Vector2(x+space,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-space,TITLE_SIZE,3,INK)
+ 		draw_string(heading,Vector2(x+space,29),title,HORIZONTAL_ALIGNMENT_LEFT,w-space,TITLE_SIZE,pen if active else PAPER)
+-		if controller:return
++		if controller or binding.is_empty():return
+ 		var key:=Rect2(x,12,21,21)
+ 		draw_rect(key,Color("#090f15b9"))
+ 		draw_rect(key,pen,false,1.,true)
+diff --git a/Web/game/code/pageant.gd b/Web/game/code/pageant.gd
+index afba32e..fb8bf46 100644
+--- a/Web/game/code/pageant.gd
++++ b/Web/game/code/pageant.gd
+@@ -68,6 +68,7 @@ var clock:=0.
+ var _delay:=0.
+ var _dice:=RandomNumberGenerator.new()
+ var active_members:=0
++var visible_scholars:Array[int]=[]
+ 
+ func build(game)->void:
+ 	if _host:return
+@@ -247,6 +248,7 @@ func _update(game)->void:
+ 	var shared=game.get_node_or_null("SharedRealm")
+ 	if is_instance_valid(shared) and shared.is_online():online=clampi(int(shared.world_online),0,SCHOLARS)
+ 	active_members=maxi(0,SCHOLARS-online-clampi(game.gates.crowd.home_count(),0,3))
++	visible_scholars.clear()
+ 	var counts:=[0,0]
+ 	var near:Array[int]=[]
+ 	var transforms:={}
+@@ -263,6 +265,7 @@ func _update(game)->void:
+ 		var opacity:=smoothstep(1.1,2.1,clearance)
+ 		opacity*=1.-smoothstep(20. if lite else 30.,24. if lite else 36.,d)
+ 		if opacity<.015:continue
++		visible_scholars.append(i)
+ 		var turn:=g.facing
+ 		if g.gait==0.:turn+=.091*sin(clock*.65+g.seed*54.)
+ 		var t:=Transform3D(Basis(U,turn).scaled(Vector3.ONE*g.size),g.at)
+diff --git a/Web/game/code/pause_menu.gd b/Web/game/code/pause_menu.gd
+index bc7d8b3..a9bf197 100644
+--- a/Web/game/code/pause_menu.gd
++++ b/Web/game/code/pause_menu.gd
+@@ -391,7 +391,7 @@ func wizard_bindings(parent: VBoxContainer) -> void:
+ 	_keys=grid
+ 	var controls := [["","Move"],["RMB","Interact" if game.town else "Auto-heal" if game.profile.school==Schools.HEALER else "Auto-attack"]]
+ 	if game.town:
+-		controls.append_array([[game.key_label(KEY_I),"Instances · choose an activity"],[game.key_label(KEY_J),"Equipment"],[game.key_label(KEY_T),"Change class"],[game.key_label(KEY_U),"Class orders"],
++		controls.append_array([["Tab","PvP lobby"],["Shift+Tab","Menu · Instances"],[game.key_label(KEY_J),"Equipment"],[game.key_label(KEY_T),"Change class"],[game.key_label(KEY_U),"Class orders"],
+ 			
+ 			
+ 			
+diff --git a/Web/game/code/realm.gd b/Web/game/code/realm.gd
+index 9fb7a15..e7a784e 100644
+--- a/Web/game/code/realm.gd
++++ b/Web/game/code/realm.gd
+@@ -996,7 +996,7 @@ func city():
+ 		hud.flight_tip(true)
+ 	else:
+ 		var travel:="Drag to orbit   ·   Home to recenter" if world.mmo else "Left-click to move"
+-		hud.welcome(travel+"   ·   %s mount/dismount   ·   Press %s to open Instances   ·   %s portals"%[key_label(KEY_Z),key_label(KEY_I),key_label(KEY_P)])
++		hud.welcome(travel+"   ·   %s mount/dismount   ·   %s opens PvP   ·   %s portals"%[key_label(KEY_Z),key_label(KEY_TAB),key_label(KEY_P)])
+ 
+ func visit_college(lake:=false) -> void:
+ 	if not town or hud.page!="" or not is_instance_valid(player):return
+@@ -1471,7 +1471,7 @@ func movement_hit(screen:Vector2):
+ 	return Plane(Vector3.UP,player.position.y).intersects_ray(lens.project_ray_origin(screen),lens.project_ray_normal(screen))
+ 
+ func _input(event):
+-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_I,KEY_T,KEY_F6,KEY_F9,KEY_F12,KEY_M,KEY_B,KEY_P]:world.view.release()
++	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_TAB,KEY_T,KEY_F6,KEY_F9,KEY_F12,KEY_M,KEY_B,KEY_P]:world.view.release()
+ 	if is_node_ready() and not frontier.map.visible and conclave.handle(event):
+ 		get_viewport().set_input_as_handled()
+ 		return
+@@ -1510,7 +1510,8 @@ func _input(event):
+ 	# Keep ordinary world presses behind the GUI. Once an orbit or dive starts,
+ 	# its release must still reach the camera even above a control.
+ 	var gui_first:bool=arena.state=="" and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]
+-	if not gui_first and (world.mmo or world.view.flight_event(event)) and world.view.handle(self,event):
++	var orbit_input:bool=world.view._pressed or (arena.state=="battle" and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT) or (event is InputEventKey and event.physical_keycode==KEY_HOME)
++	if not gui_first and (world.mmo or orbit_input or world.view.flight_event(event)) and world.view.handle(self,event):
+ 		get_viewport().set_input_as_handled()
+ 		return
+ 	if flight_key(event):
+@@ -1526,8 +1527,10 @@ func _input(event):
+ 		return
+ 	if town and hud.page in ["","finder"] and event is InputEventKey and event.pressed and not event.echo and not event.alt_pressed and not event.ctrl_pressed and not event.meta_pressed:
+ 		var shortcut = event.physical_keycode if event.physical_keycode else event.keycode
+-		if shortcut==KEY_TAB and hud.page=="" and arena.state=="" and not arena.choosing and not event.shift_pressed:
+-			hud.harbor_dock.toggle_commands()
++		if shortcut==KEY_TAB and hud.page=="" and arena.state=="" and not arena.choosing:
++			if get_viewport().gui_get_focus_owner() is LineEdit:return
++			if event.shift_pressed:hud.harbor_dock.toggle_commands()
++			else:arena_lobby()
+ 			get_viewport().set_input_as_handled()
+ 			return
+ 		if free_flight and hud.page=="" and arena.state=="" and not arena.choosing and shortcut in [KEY_F7,KEY_F8]:
+@@ -1619,7 +1622,7 @@ func _unhandled_input(event):
+ 	if is_instance_valid(frost_gate):return
+ 	if sailing.active:return
+ 	if nacre_choice.active or soul_index.active or tower_book.active:return
+-	if arena.state=="" and event is InputEventMouseButton and event.pressed and ((world.mmo and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]) or world.view.flight_press(self,event)):
++	if arena.state=="" and event is InputEventMouseButton and event.pressed and (event.button_index==MOUSE_BUTTON_LEFT or (world.mmo and event.button_index==MOUSE_BUTTON_RIGHT) or world.view.flight_press(self,event)):
+ 		if world.view.handle(self,event):
+ 			get_viewport().set_input_as_handled()
+ 			return
+@@ -1652,17 +1655,14 @@ func _world_action(event):
+ 		if key==KEY_F10 and hud.page in ["","settings","pause"]:
+ 			hud.open("layout")
+ 			return
+-		if key in [KEY_I,KEY_J] and hud.page in ["finder","equipment"] and not (event.ctrl_pressed or event.meta_pressed or event.alt_pressed):
+-			var selected:="finder" if key==KEY_I else "equipment"
++		if key==KEY_J and hud.page in ["finder","equipment"] and not (event.ctrl_pressed or event.meta_pressed or event.alt_pressed):
++			var selected:="equipment"
+ 			if hud.page==selected:
+ 				if not town:hud.close_journal()
+ 				else:hud.close()
+ 			elif town:hud.open(selected)
+ 			get_viewport().set_input_as_handled()
+ 			return
+-		if key==KEY_I and hud.page=="result":
+-			if not endless.active and not tower.active:hud.open_result_journal()
+-			return
+ 		if key==KEY_N and hud.page=="result":
+ 			chain_expedition()
+ 			return
+@@ -1682,7 +1682,6 @@ func _world_action(event):
+ 		if key==KEY_F11:DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+ 		elif key==KEY_G:toggle_rally()
+ 		elif key==KEY_V:toggle_focus_order()
+-		elif key==KEY_I and town:hud.open("finder")
+ 		elif key==KEY_J and town:hud.open("equipment")
+ 		elif key==KEY_C and town:hud.open("wizard")
+ 		elif key==KEY_B and town:hud.open("stable")
+diff --git a/Web/game/code/shared_realm.gd b/Web/game/code/shared_realm.gd
+index 46d5e9f..6356a05 100644
+--- a/Web/game/code/shared_realm.gd
++++ b/Web/game/code/shared_realm.gd
+@@ -378,9 +378,6 @@ func _paint() -> void:
+ 	var occupied := [button]
+ 	if signal_ring and signal_ring.visible:
+ 		_tag(camera, signal_ring.global_position + Vector3.UP * 1.65, "Beacon  %d/%d" % [beacon.count, beacon.goal], GOLD, occupied)
+-	for peer in guests.values():
+-		if occupied.size() >= 11: break
+-		_tag(camera, peer.body.global_position + Vector3.UP * 2.19, "Guest #%s" % peer.id, LIGHT, occupied)
+ 
+ func _tag(camera: Camera3D, at: Vector3, text: String, tint: Color, occupied: Array) -> void:
+ 	if camera.is_position_behind(at) or camera.global_position.distance_squared_to(at) > 85. * 85.: return
+diff --git a/Web/game/code/shoulder_view.gd b/Web/game/code/shoulder_view.gd
+index 8609689..74fc94a 100644
+--- a/Web/game/code/shoulder_view.gd
++++ b/Web/game/code/shoulder_view.gd
+@@ -6,6 +6,9 @@ const DRAG_PIXELS:=5.
+ const SENSITIVITY:=.0042
+ const MIN_ZOOM:=2.4
+ const MAX_ZOOM:=10.
++var top_turn:=0.
++var top_tilt:=0.
++var _since:=0
+ var yaw:=.0
+ var pitch:=.14
+ var _point:=Vector3.ZERO
+@@ -32,6 +35,11 @@ var _idle_return:=false
+ var _last_position:=Vector3.INF
+ var clearance:=preload("res://code/camera_clearance.gd").new()
+ 
++func top_axis(base:Vector3)->Vector3:
++	if top_turn==0. and top_tilt==0.:return base.normalized()
++	var angle:=clampf(asin(base.normalized().y)+top_tilt,.55,1.34)
++	return base.slide(Vector3.UP).normalized().rotated(Vector3.UP,-top_turn)*cos(angle)+Vector3.UP*sin(angle)
++
+ func direction(local:Vector3)->Vector3:
+ 	return local.rotated(Vector3.UP,-yaw)
+ 
+@@ -120,9 +128,12 @@ func handle(g,event:InputEvent)->bool:
+ 	if event is InputEventKey:
+ 		if event.pressed and not event.echo and event.physical_keycode==KEY_HOME and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+ 			release()
+-			_recenter(g)
++			if g.world.mmo:_recenter(g)
++			else:
++				top_turn=0.
++				top_tilt=0.
+ 			return true
+-		if _pressed and event.pressed and event.physical_keycode in [KEY_ESCAPE,KEY_J,KEY_P,KEY_B,KEY_I,KEY_C,KEY_T]:
++		if _pressed and event.pressed and event.physical_keycode in [KEY_ESCAPE,KEY_J,KEY_P,KEY_B,KEY_TAB,KEY_C,KEY_T]:
+ 			release()
+ 		return false
+ 	if event is InputEventMouseMotion and _pressed:
+@@ -152,11 +163,17 @@ func handle(g,event:InputEvent)->bool:
+ 				if _delta.y<5. or _pull_peak-_delta.y>=12.:cancel_dive()
+ 				return true
+ 		if not _dragging:
+-			if _delta.length()<DRAG_PIXELS:return true
++			var held:=_held_event.button_index==MOUSE_BUTTON_LEFT and Time.get_ticks_msec()-_since>=180
++			if _delta.length()<(1. if held else DRAG_PIXELS):return true
+ 			_dragging=true
+ 			_returning=false
+-			_idle_return=g.town
++			_idle_return=g.town and _held_event.button_index!=MOUSE_BUTTON_LEFT
+ 			_capture_pointer()
++		if not g.world.mmo:
++			top_turn=wrapf(top_turn+_delta.x*SENSITIVITY,-PI,PI)
++			top_tilt=clampf(top_tilt+_delta.y*SENSITIVITY,-.34,.42)
++			_delta=Vector2.ZERO
++			return true
+ 		yaw=wrapf(yaw+_delta.x*SENSITIVITY,-PI,PI)
+ 		pitch=clampf(pitch+_delta.y*SENSITIVITY,-.38,1.01)
+ 		_delta=Vector2.ZERO
+@@ -174,7 +191,13 @@ func handle(g,event:InputEvent)->bool:
+ 		if _pressed:return true
+ 		# Let the GUI consume combat buttons before an orbit can claim the tap.
+ 		# A stale hover after a camera warp must not block a world click.
+-		if g.arena.state=="battle" and g.arena.view and not g.arena.view.pick(event.position).is_empty():return false
++		if g.arena.state=="battle" and g.arena.view:
++			var panel=g.arena.view
++			var picked:String=panel.pick(event.position)
++			if not picked.is_empty():
++				if not picked.begins_with("unit"):return false
++				var who:=int(picked.substr(4))
++				if not panel._plates.has(who) or not panel._plates[who].has_point(panel._logical(event.position)):return false
+ 		if event.button_index==MOUSE_BUTTON_RIGHT and not g.town and g.arena.state=="":
+ 			var control:Control=g.get_viewport().gui_get_hovered_control()
+ 			while control:
+@@ -182,6 +205,7 @@ func handle(g,event:InputEvent)->bool:
+ 					var local:Vector2=control.get_global_transform_with_canvas().affine_inverse()*event.position
+ 					if Rect2(Vector2.ZERO,control.size).has_point(local):return false
+ 				control=control.get_parent_control()
++		_since=Time.get_ticks_msec()
+ 		_pressed=true
+ 		_flight_press=flight_press(g,event)
+ 		_cursor=event.position
+@@ -197,7 +221,8 @@ func handle(g,event:InputEvent)->bool:
+ 	if _held_event.button_index!=event.button_index:return true
+ 	var recenter:bool=g.world.mmo and _held_event.double_click and _held_event.button_index==MOUSE_BUTTON_RIGHT
+ 	if recenter and _flight_press and not _dragging and not event.canceled:_recenter(g)
+-	var tap:bool=not _dragging and not recenter and not event.canceled
++	var held_left:bool=event.button_index==MOUSE_BUTTON_LEFT and Time.get_ticks_msec()-_since>=260
++	var tap:bool=not held_left and not _dragging and not recenter and not event.canceled
+ 	var click:=_held_event
+ 	release(false)
+ 	if _idle_return:_follow_delay=2.2
+diff --git a/Web/game/code/target_plate.gd b/Web/game/code/target_plate.gd
+index 39658e6..687c2d5 100644
+--- a/Web/game/code/target_plate.gd
++++ b/Web/game/code/target_plate.gd
+@@ -193,7 +193,7 @@ class PlateFace extends Node2D:
+ 		marker -= position
+ 
+ 	func show_name() -> bool:
+-		return not target.boss or focus_seconds > 0.
++		return true
+ 
+ 	func name_row_height() -> float:
+ 		return 25. if order_only or target.boss else 32.
+@@ -339,6 +339,10 @@ var patient_seal:=PatientSeal.new()
+ func setup(owner_game):
+ 	game = owner_game
+ 	layer = 0
++	var names=preload("res://code/visible_names.gd").new()
++	names.game=game
++	names.name="VisibleNames"
++	add_child(names)
+ 	patient_seal.game=game
+ 	add_child(patient_seal)
+ 	order_face.order_only = true
+diff --git a/Web/game/code/watch_spells.gd b/Web/game/code/watch_spells.gd
+index b701321..a9a7cd5 100644
+--- a/Web/game/code/watch_spells.gd
++++ b/Web/game/code/watch_spells.gd
+@@ -18,7 +18,7 @@ func setup(host):
+ 	for i in 3:
+ 		var b:=Button.new()
+ 		b.focus_mode=Control.FOCUS_NONE
+-		b.size=Vector2(103,34)
++		b.size=Vector2(86,44)
+ 		b.add_theme_font_size_override("font_size",14)
+ 		var style:=StyleBoxFlat.new()
+ 		style.bg_color=Color("#101b20ed")
+@@ -75,15 +75,15 @@ func _process(_dt):
+ 	if not visible:return
+ 	var corner:=get_viewport().get_visible_rect().size
+ 	var scale_factor:=minf(1.,corner.x/1440.)
+-	var left:=corner.x*.5+212.*scale_factor
++	var left:=corner.x-280.*scale_factor
+ 	for i in 3:
+ 		var b:=buttons[i]
+-		b.position=Vector2(left+i*106.*scale_factor,corner.y-44.*scale_factor)
++		b.position=Vector2(left+i*89.*scale_factor,corner.y-54.*scale_factor)
+ 		b.scale=Vector2.ONE*scale_factor
+ 		var wait:float=ward_cd if i==0 else pulse_cd if i==1 else 0.
+ 		var caption:String=["8   Shield","9   Stun","H   Potion"][i]
+-		if i==0 and shield>0.:caption="Ward %d · %ds"%[ceili(shield),ceili(duration)]
+-		elif wait>0.:caption+="  %d"%ceili(wait)
++		if i==0 and shield>0.:caption="Ward %d\n%ds"%[ceili(shield),ceili(duration)]
++		elif wait>0.:caption+="\n%ds"%ceili(wait)
+ 		elif i==2 and g.potions<=0:caption="H   Empty"
+ 		if b.text!=caption:b.text=caption
+ 		var tint:=Color("#a1abb1") if wait>0. or (i==2 and g.potions<=0) else Color("#a5ecd2") if i==2 else Color("#f6dfab")
+diff --git a/Web/game/code/winter_menu.gd b/Web/game/code/winter_menu.gd
+index 162c299..75fccd5 100644
+--- a/Web/game/code/winter_menu.gd
++++ b/Web/game/code/winter_menu.gd
+@@ -14,7 +14,7 @@ const TITLE=preload("res://art/cinzel.ttf")
+ const TEXT=preload("res://art/sourcesans3.ttf")
+ const ROUTES:=["play","finder","arena","classes","sail","settings","quit","conclave"]
+ const ORDER:=[0,1,2,3,7,4,5,6]
+-const LABELS:=["Enter the World","Dungeons & Raids","Arena","Classes","Sail the Outer Isles","Options","Quit Game","Specializations"]
++const LABELS:=["Enter the World","Dungeons & Raids","PvP  ·  Arena","Classes","Sail the Outer Isles","Options","Quit Game","Specializations"]
+ const LORE:=["University, coast and Twin Lights","Dungeons, raids and towers","Fight offline against rival wizards","Choose your school and healer specialty","Walk to the Nightjar at Lysmer Quay","Camera, graphics, sound and controls","Close Oriveldra","40 specializations    ·    Shift + T in town"]
+ const LETTER:=Color("#e9e9e0")
+ const FROST:=Color("#ffe3a2")
+diff --git a/Web/game/code/world.gd b/Web/game/code/world.gd
+index 37f92f9..b1ec803 100644
+--- a/Web/game/code/world.gd
++++ b/Web/game/code/world.gd
+@@ -377,7 +377,7 @@ func _recall_zoom()->void:
+ 	initialized=false
+ 
+ func place_arpg(focus:Vector3,reach:float)->void:
+-	var axis:=HIGH_VIEW.normalized()
++	var axis:=view.top_axis(HIGH_VIEW)
+ 	camera.global_transform=Transform3D(Basis.looking_at(-axis,Vector3.UP),focus+axis*reach)
+ 
+ func zoom_by(delta:float,town:bool)->void:
+@@ -420,7 +420,7 @@ func view_direction(direction:Vector3)->Vector3:
+ 	return arpg_direction(direction)
+ 
+ func arpg_direction(direction:Vector3)->Vector3:
+-	var back:=HIGH_VIEW.slide(Vector3.UP).normalized()
++	var back:=view.top_axis(HIGH_VIEW).slide(Vector3.UP).normalized()
+ 	return Vector3.UP.cross(back)*direction.x+back*direction.z+Vector3.UP*direction.y
+ 
+ # Height in excess of the ordinary combat frame, measured after fitting
+@@ -455,11 +455,11 @@ func follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO):
+ 				var drift:=smoothstep(3.,7.,toward.length())*(1.-smoothstep(12.,18.,toward.length()))
+ 				# Keep the boss inside the upper safe area while the camera
+ 				# continues to follow the player's actual ground movement.
+-				var toward_up:=Vector3.UP.slide(HIGH_VIEW.normalized()).normalized()
++				var toward_up:=Vector3.UP.slide(view.top_axis(HIGH_VIEW)).normalized()
+ 				focus_offset+=toward_up*minf(1.38,maxf(0.,toward.dot(toward_up)*.31))*drift
+ 		if rise>0.:
+ 			var close:=1.-smoothstep(13.,25.,distance)
+-			var axis:=HIGH_VIEW.normalized()
++			var axis:=view.top_axis(HIGH_VIEW)
+ 			var up:=Vector3.UP.slide(axis).normalized()
+ 			focus_offset+=rise*(up*(.19+.54*close)+axis*.79*close)
+ 	_top_follow(position3,dt,town,focus_offset)
+diff --git a/Web/game/project.godot b/Web/game/project.godot
+index 904bb7c..8bc8ed0 100644
+--- a/Web/game/project.godot
++++ b/Web/game/project.godot
+@@ -4,7 +4,7 @@ config_version=5
+ [application]
+ config/gloam_lite=true
+ run/max_fps=30
+-config/version="10.0.16"
++config/version="10.0.17"
+ config/name="Oriveldra Online - Web Lite"
+ ; Separate offline save for this edition.
+ config/use_custom_user_dir=true

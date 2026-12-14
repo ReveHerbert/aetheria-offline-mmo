@@ -183,6 +183,43 @@ func combat_kit(pvp:bool):
 	await key(KEY_H)
 	expect((a.units[0].hp if pvp else game.hp)==healed,"potion stays empty")
 
+func orbit_left():
+	var v=game.world.view
+	var point:=root.get_visible_rect().size*Vector2(.44,.55)
+	hover(point)
+	var down:=InputEventMouseButton.new()
+	down.position=point
+	down.button_index=MOUSE_BUTTON_LEFT
+	down.button_mask=MOUSE_BUTTON_MASK_LEFT
+	down.pressed=true
+	var target=game.walk_target
+	var old:float=v.yaw if game.world.mmo else v.top_turn
+	var pitch:float=v.pitch if game.world.mmo else v.top_tilt
+	root.push_input(down,true)
+	expect(v._pressed,"left captured")
+	v._since-=320
+	var motion:=InputEventMouseMotion.new()
+	motion.relative=Vector2(70,23)
+	motion.button_mask=MOUSE_BUTTON_MASK_LEFT
+	motion.position=point+motion.relative
+	root.push_input(motion,true)
+	root.push_input(motion,true)
+	var current:float=v.yaw if game.world.mmo else v.top_turn
+	expect(absf(current-old)>.46 and absf((v.pitch if game.world.mmo else v.top_tilt)-pitch)>.09,"continuous orbit")
+	down.pressed=false
+	down.button_mask=0
+	root.push_input(down,true)
+	motion.button_mask=0
+	root.push_input(motion,true)
+	expect(not v._pressed and is_equal_approx(v.yaw if game.world.mmo else v.top_turn,current),"release stops orbit")
+	expect(game.walk_target==target,"no unwanted move")
+	if not game.world.mmo:
+		await key(KEY_HOME)
+		expect(v.top_turn==0. and v.top_tilt==0.,"ARPG reset")
+	else:
+		v.yaw=old
+		v.pitch=pitch
+
 func begin():
 	game=load("res://realm.tscn").instantiate()
 	root.add_child(game)
@@ -190,8 +227,18 @@ func begin():
 	if headless:root.size=Vector2i(1280,720)
 	await settle()
 	expect(game.town and not game.world.mmo,"fresh session")
+	await key(KEY_I)
+	expect(game.hud.page=="" and game.town,"I unbound")
+	await key(KEY_TAB)
+	expect(game.arena.state=="lobby","Tab opens PvP")
+	if not headless:root.get_texture().get_image().save_png(folder.path_join("lobby.png"))
+	game.arena.leave()
+	await settle()
+	if headless:await orbit_left()
+	expect(game.target_plate.has_node("VisibleNames"),"world labels")
 	await shot("hub-arpg")
 	await change("hub-mmo")
+	if headless:await orbit_left()
 	if errors.is_empty():
 		var point:=root.get_visible_rect().size*Vector2(.58,.54)
 		await pointer(point)
@@ -228,6 +275,7 @@ func begin():
 		expect(not game.riding,"Z dismount")
 		game.join(0)
 		await shot("dungeon-arpg")
+		if headless:await orbit_left()
 		await change("dungeon-mmo")
 		await combat_kit(false)
 		game.city()
@@ -235,7 +283,9 @@ func begin():
 		game.arena.set_format(3)
 		game.arena.start()
 		await shot("arena-mmo")
+		if headless:await orbit_left()
 		await change("arena-arpg")
+		if headless:await orbit_left()
 		await combat_kit(true)
 		game.arena.leave()
 		expect(game.town and not game.world.mmo,"return")
