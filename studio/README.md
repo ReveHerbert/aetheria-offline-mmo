@@ -1,4 +1,12 @@
-# Oriveldra Online 10.0.14
+# Oriveldra Online 10.0.15
+
+Use Esc → Options → Camera in town. In PvE and arena fights, open Pause and select Camera. ARPG is the default. MMO uses the mouse or right stick to orbit and Home, double right-click or R3 to recenter. Ground clicks remain movement commands in ARPG. In MMO they leave the current attack and movement alone. Both views support double-click and drag down to dive. The arena lobby portrait, sailing and standalone tables keep their own cameras.
+
+The source patch for 10.0.14 is `oriveldra-10.0.15.patch`. Apply it once at the studio root with the flags below, copy the new track as described under Paper Moons and reimport before export. The game stores the view in the local profile for each edition. Free Flight keeps its choice only during the session.
+
+Run `checks/oriveldra_camera.gd` with the headless command below, replacing the profile prefix with `cypress-camera-` and appending `-- --integrated` after the script. It checks the lens, movement, collision, orbit, player position and mounted sightlines, plus the real menu, save failure, scene reload and arena pause. Only run it with fresh test directories.
+
+## Upgrading from 10.0.13 to 10.0.14
 
 The desktop Full, desktop Lite and Web Lite exports are separate Godot projects. They share the arena rules but use different graphics, assets and save paths. The `native` directory in this repository is the earlier reference project.
 

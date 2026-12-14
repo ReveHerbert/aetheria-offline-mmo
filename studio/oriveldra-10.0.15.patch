@@ -1,0 +1,2840 @@
+diff --git a/Full/game/code/arena_match.gd b/Full/game/code/arena_match.gd
+index d271e54..2e035f0 100644
+--- a/Full/game/code/arena_match.gd
++++ b/Full/game/code/arena_match.gd
+@@ -206,11 +206,13 @@ func cycle_court(step:int)->void:
+ func _lobby_camera()->void:
+ 	var point:Vector3=game.player.position
+ 	var camera:Camera3D=game.world.camera
++	# The character portrait in the lobby keeps its own fixed framing.
++	camera.fov=32.
+ 	var aspect:=camera.get_viewport().get_visible_rect().size.aspect()
+ 	var depth:=11. if game.profile.nacrewing else 7.8
+ 	var offset:=depth*tan(deg_to_rad(camera.fov*.5))*minf(aspect,1.78)*.185
+ 	var focus:=point+Vector3.UP*(.83 if game.profile.nacrewing else 1.1)
+-	focus-=game.world.view_direction(Vector3.RIGHT)*offset
++	focus-=game.world.arpg_direction(Vector3.RIGHT)*offset
+ 	game.world.place_arpg(focus,depth)
+ 	game.world.sky_light.global_position=point+Vector3(.4,2.6,1.4)
+ 	view.queue_redraw()
+@@ -460,6 +462,10 @@ func _camera(dt:=0.):
+ 				if opponent>=0:
+ 					game.world.face_view(units[opponent].node.position-units[choice].node.position)
+ 			subject=units[choice].node
++	if game.world.mmo:
++		_iso_focus=subject.position
++		game.world.follow(subject.position,dt,false)
++		return
+ 	var aim:=subject.position+Vector3(.1,.75,-.18)
+ 	if target>=0 and target<units.size() and units[target].hp>0.:
+ 		var lead:Vector3=units[target].node.position-subject.position
+@@ -533,6 +539,11 @@ func _pause():
+ 		_resume=state
+ 		state="paused"
+ 
++func _reset_zoom()->void:
++	if game.world.mmo:game.world.distance=4.7
++	else:_zoom=21.3
++	_camera()
++
+ func zoom_pad(amount:float)->void:
+ 	_zoom=clampf(_zoom+amount,15.,24.)
+ 
+@@ -557,9 +568,8 @@ func pad_button(key:int)->void:
+ 			return
+ 		"paused":
+ 			if key in [JOY_BUTTON_START,JOY_BUTTON_A]:_pause()
+-			elif key==JOY_BUTTON_Y:
+-				_zoom=21.3
+-				_camera()
++			elif key==JOY_BUTTON_Y:_reset_zoom()
++			elif key==JOY_BUTTON_X:game.set_camera_view(not game.world.mmo)
+ 			elif key==JOY_BUTTON_B:leave()
+ 			elif key==JOY_BUTTON_BACK:open()
+ 			return
+@@ -581,7 +591,8 @@ func pad_button(key:int)->void:
+ 		JOY_BUTTON_LEFT_STICK:
+ 			game.ten.switch_bank(game)
+ 		JOY_BUTTON_RIGHT_STICK:
+-			_zoom=21.3
++			if game.world.mmo:game.world.view.recenter_pad(game)
++			else:_zoom=21.3
+ 		JOY_BUTTON_X:
+ 			if dash_cd>0.:game.leap.press(dash_cd)
+ 			else:_dash(true)
+@@ -676,9 +687,11 @@ func handle(event:InputEvent) -> bool:
+ 	if state in ["result","paused"]:
+ 		if click=="close" or (down and key==KEY_ESCAPE and state=="result"):leave()
+ 		elif click=="lobby" or (down and key==KEY_K):open()
++		elif state=="paused" and click=="camera":
++			game.set_camera_view(not game.world.mmo)
++			view.queue_redraw()
+ 		elif state=="paused" and click=="zoom":
+-			_zoom=21.3
+-			_camera()
++			_reset_zoom()
+ 			view.queue_redraw()
+ 		elif state=="paused" and (click=="resume" or down and key==KEY_ESCAPE):_pause()
+ 		elif state=="result" and (click=="again" or down and key==KEY_R):start()
+@@ -716,6 +729,7 @@ func handle(event:InputEvent) -> bool:
+ 			# Body hits stay out of view.pick(). Shoulder view delivers a tap
+ 			# here only after release, and consumes an orbit without a tap.
+ 			if units[0].school==Schools.HEALER and _toggle_mend(_pick_body(event.position,true)):return true
++			if game.world.mmo:return true
+ 			auto=false
+ 			var point=game.world.ground_point(event.position)
+ 			if point!=null:_walk=_floor(point)
+@@ -848,8 +862,8 @@ func _dash(from_pad:=false):
+ 	var pos:Vector3=hero.node.position
+ 	var dir:=_direction().normalized()
+ 	if dir==Vector3.ZERO:
+-		var point=game.world.ground_point(_pointer) if not from_pad and _pointer.is_finite() else null
+-		dir=pos.direction_to(point) if point!=null and pos.distance_to(point)>.1 else hero.node.basis.z
++		var point=game.world.ground_point(_pointer) if not game.world.mmo and not from_pad and _pointer.is_finite() else null
++		dir=pos.direction_to(point) if point!=null and pos.distance_to(point)>.1 else (game.world.view_direction(Vector3.FORWARD) if game.world.mmo else hero.node.basis.z)
+ 	pos=_dash_end(pos,dir)
+ 	game.magic.arc(hero.node.position+Vector3.UP,pos+Vector3.UP,Color("#a3d8e6"),.032)
+ 	game.sound("step",true)
+diff --git a/Full/game/code/arena_view.gd b/Full/game/code/arena_view.gd
+index e88f0cd..af22a37 100644
+--- a/Full/game/code/arena_view.gd
++++ b/Full/game/code/arena_view.gd
+@@ -101,7 +101,8 @@ func _layout() -> void:
+ 			_boxes.resume = Rect2(547,353,346,45)
+ 			_boxes.lobby = Rect2(547,406,346,45)
+ 			_boxes.zoom = Rect2(547,459,346,45)
+-			_boxes.close = Rect2(547,512,346,45)
++			_boxes.camera = Rect2(547,512,346,45)
++			_boxes.close = Rect2(547,565,346,45)
+ 		"result":
+ 			_boxes.again = Rect2(359,627,211,45)
+ 			_boxes.lobby = Rect2(617,627,196,45)
+@@ -1062,7 +1063,7 @@ func _sheet(box: Rect2) -> void:
+ 
+ func _pause() -> void:
+ 	var pad:bool=arena.game.harbor_pad.using_pad
+-	_sheet(Rect2(500,225,440,384))
++	_sheet(Rect2(500,225,440,437))
+ 	if arena.size_mode==3:
+ 		_fade(Rect2(430,88,580,124),Color("#0c1c28ee"),Color("#0b1817f5"),true)
+ 		_text(446,116,548,"3v3   ·   Follow the burst",19,GOLD,MID,true)
+@@ -1079,6 +1080,7 @@ func _pause() -> void:
+ 	_action("resume","A" if pad else "Esc","Resume",true)
+ 	_action("lobby","Back" if pad else arena.game.key_label(KEY_K),"Arena lobby")
+ 	_action("zoom","Y" if pad else "","Reset zoom")
++	_action("camera","X" if pad else "","Camera    "+("MMO" if arena.game.world.mmo else "ARPG"))
+ 	_action("close","B" if pad else "","Return to Wizard University")
+ 
+ func _result() -> void:
+diff --git a/Full/game/code/camera_clearance.gd b/Full/game/code/camera_clearance.gd
+index b92dca5..8e1e4ae 100644
+--- a/Full/game/code/camera_clearance.gd
++++ b/Full/game/code/camera_clearance.gd
+@@ -49,7 +49,7 @@ var _memory:=0.
+ var _previous:=Vector3.ZERO
+ var _previous_axis:=Vector3.ZERO
+ 
+-func setup(stage:Node3D) -> void:
++func setup(stage:Node3D,roots:Variant=null) -> void:
+     framing=.0
+     _arm=-1.
+     _hold=0.
+@@ -62,9 +62,9 @@ func setup(stage:Node3D) -> void:
+     var parent:=Transform3D.IDENTITY
+     if stage.is_inside_tree() and stage.get_parent_node_3d()!=null:
+         parent=stage.get_parent_node_3d().global_transform
+-    _collect(stage,parent)
++    _collect(stage,parent,roots)
+ 
+-func _collect(node:Node,xf:Transform3D) -> void:
++func _collect(node:Node,xf:Transform3D,roots:Variant=null) -> void:
+     if node is Node3D:
+         if not node.visible:return
+         xf=node.transform if node.top_level else xf*node.transform
+@@ -79,7 +79,8 @@ func _collect(node:Node,xf:Transform3D) -> void:
+                 var batch:MultiMesh=node.multimesh
+                 if batch!=null and batch.mesh!=null and batch.transform_format==MultiMesh.TRANSFORM_3D:
+                     _batch(node,batch,xf,leaves)
+-    for child in node.get_children():_collect(child,xf)
++    for child in (roots if roots!=null else node.get_children()):
++        if is_instance_valid(child):_collect(child,xf)
+ 
+ func _batch(node:MultiMeshInstance3D,batch:MultiMesh,xf:Transform3D,leaves:bool) -> void:
+     # Read a batch once when entering the area. A missing renderer buffer
+diff --git a/Full/game/code/harbor_pad.gd b/Full/game/code/harbor_pad.gd
+index 3cd7ff0..41a45c2 100644
+--- a/Full/game/code/harbor_pad.gd
++++ b/Full/game/code/harbor_pad.gd
+@@ -244,7 +244,8 @@ func handle(g,event:InputEvent)->bool:
+ 			g.leap.hub.press(g.leap)
+ 		JOY_BUTTON_Y:g.toggle_mount()
+ 		JOY_BUTTON_RIGHT_STICK:
+-			g.world.distance=20.
++			if g.world.mmo:g.world.view.recenter_pad(g)
++			else:g.world.distance=20.
+ 		JOY_BUTTON_START:
+ 			suspend()
+ 			g.winter_gate()
+@@ -276,7 +277,8 @@ func _battle_button(g,button:int)->void:
+ 				g.request_mend(-1)
+ 			else:g.toggle_focus_order()
+ 		JOY_BUTTON_RIGHT_STICK:
+-			g.world.distance=20.
++			if g.world.mmo:g.world.view.recenter_pad(g)
++			else:g.world.distance=20.
+ 		JOY_BUTTON_BACK:
+ 			_revive_owner=g
+ 			g.set_revive_held(true)
+@@ -319,6 +321,7 @@ func steer(g,dt:float)->Vector2:
+ 	if not look.is_zero_approx():
+ 		# Gentle centre for fine aim, maximum turn rate at full deflection.
+ 		look*=.36+.64*look.length_squared()
+-		if g.arena.state=="battle":g.arena.zoom_pad(look.y*11.*dt)
++		if g.world.mmo:g.world.view.orbit_pad(look,dt)
++		elif g.arena.state=="battle":g.arena.zoom_pad(look.y*11.*dt)
+ 		else:g.world.zoom_by(look.y*11.*dt,g.town)
+ 	return movement()
+diff --git a/Full/game/code/pause_menu.gd b/Full/game/code/pause_menu.gd
+index 0f954c3..bc7d8b3 100644
+--- a/Full/game/code/pause_menu.gd
++++ b/Full/game/code/pause_menu.gd
+@@ -15,6 +15,9 @@ var game
+ var actions: Array[Button] = []
+ var music_button:Button
+ var pad_button:Button
++var camera_button:Button
++var orbit_keys:Label
++var orbit_hint:Label
+ var quick_keys:Dictionary = {}
+ var travel_keys:Label
+ var _keys:GridContainer
+@@ -47,8 +50,10 @@ func setup(owner_hud) -> void:
+ 	commands.add_theme_constant_override("separation",7)
+ 	row.add_child(commands)
+ 	action(commands,"ResumeGame","Resume",hud.close,"Esc",true)
++	action(commands,"CameraView","Camera",_toggle_camera)
++	camera_button=actions.back()
+ 	action(commands,"ResetZoom","Reset zoom",_reset_zoom)
+-	actions.back().tooltip_text="Restore the standard overhead distance. Scroll to adjust zoom."
++	actions.back().tooltip_text="Restore the default zoom for this view."
+ 	action(commands,"EditCombatLayout","Edit HUD Layout",hud.open.bind("layout"),"F10")
+ 	action(commands,"GraphicsSettings","Graphics",hud.open.bind("settings"))
+ 	if game.get("music")!=null:
+@@ -87,6 +92,7 @@ func setup(owner_hud) -> void:
+ 	tonic.visibility_changed.connect(_link_actions)
+ 	tonic.reset.visibility_changed.connect(_link_actions)
+ 	_link_actions()
++	_camera_label()
+ 	actions[0].grab_focus()
+ 	_refresh_style()
+ 
+@@ -105,12 +111,28 @@ func _link_actions() -> void:
+ 
+ func _sync_movement_keys() -> void:
+ 	if travel_keys:
+-		travel_keys.text="%s%s%s%s / LMB"%[game.key_label(KEY_W),game.key_label(KEY_A),game.key_label(KEY_S),game.key_label(KEY_D)]
++		travel_keys.text="%s%s%s%s"%[game.key_label(KEY_W),game.key_label(KEY_A),game.key_label(KEY_S),game.key_label(KEY_D)]+("" if game.world.mmo else " / LMB")
+ 	for code in quick_keys:
+ 		quick_keys[code].text=game.key_label(code)
+ 
++func _camera_label()->void:
++	var shoulder:bool=game.world.mmo
++	camera_button.text="Camera    "+("MMO" if shoulder else "ARPG")
++	camera_button.tooltip_text="Switch to the overhead ARPG view" if shoulder else "Switch to the third-person MMO view"
++	camera_button.accessibility_description=camera_button.tooltip_text
++	orbit_keys.visible=shoulder
++	orbit_hint.visible=shoulder
++	_sync_movement_keys()
++	if pad_button:_zone_text()
++
++func _toggle_camera()->void:
++	game.set_camera_view(not game.world.mmo)
++	_camera_label()
++	_control_style=-1
++	_refresh_style()
++
+ func _reset_zoom()->void:
+-	game.world.distance=20.
++	game.world.distance=(4.65 if game.town else 4.7) if game.world.mmo else 20.
+ 	game.world.follow(game.player.position,0.,game.town)
+ 	hud.toast("Zoom reset",1.2)
+ 
+@@ -230,7 +252,7 @@ func _navigation_chart(c:Control)->void:
+ 
+ func _zone_text()->void:
+ 	pad_button.text="Stick dead zone    %d%%"%game.profile.stick_zone
+-	pad_button.tooltip_text="Increase to prevent stick drift. Both sticks use this setting.\nLeft stick    Move      Right stick    Zoom      R3    Reset zoom\nSouth    Interact      West    Dash or jump      North    Mount      Start    Pause\nD-pad up / Select    Commands      L1 / R1    Journal tabs"
++	pad_button.tooltip_text="Increase to prevent stick drift. Both sticks use this setting.\nLeft stick    Move      Right stick    %s      R3    %s\nSouth    Interact      West    Dash or jump      North    Mount      Start    Pause\nD-pad up / Select    Commands      L1 / R1    Journal tabs"%(["Orbit","Recenter"] if game.world.mmo else ["Zoom","Reset zoom"])
+ 	if game.free_flight:pad_button.tooltip_text+="\nFree Flight    This session only"
+ 	pad_button.accessibility_name=pad_button.text
+ 	pad_button.accessibility_description=pad_button.tooltip_text
+@@ -263,7 +285,7 @@ func _toggle_music():
+ # Each command has a distinct motif. Draw inside the reserved left gutter only.
+ func _command_mark(c:Button)->void:
+ 	var p:=Vector2(21.,roundf(c.size.y*.5))
+-	var symbols:={"ResumeGame":1,"ResetZoom":6,"EditCombatLayout":4,"StickZone":8,"MusicLevel":8,"GraphicsSettings":6,"ReturnToLysmer":5,"QuitToDesktop":7}
++	var symbols:={"ResumeGame":1,"CameraView":2,"ResetZoom":6,"EditCombatLayout":4,"StickZone":8,"MusicLevel":8,"GraphicsSettings":6,"ReturnToLysmer":5,"QuitToDesktop":7}
+ 	var tint:=Color.WHITE if c.is_hovered() or c.has_focus() else Color(.86,.91,.96)
+ 	preload("res://code/highwater_seals.gd").stamp(c,symbols.get(str(c.name),0),p,35.,tint)
+ 
+@@ -395,6 +417,10 @@ func wizard_bindings(parent: VBoxContainer) -> void:
+ 		meaning.size_flags_horizontal = SIZE_EXPAND_FILL
+ 		grid.add_child(meaning)
+ 
++	orbit_keys=hud.label("Drag / Home",15,false,SILVER)
++	orbit_hint=hud.label("Orbit / Recenter",16,false,PEWTER)
++	grid.add_child(orbit_keys)
++	grid.add_child(orbit_hint)
+ 	_sync_movement_keys()
+ 
+ # Keep the focus owners in place. Changing device only changes the reference
+@@ -461,7 +487,7 @@ func _refresh_style():
+ 		if on:_casts[i].text=pad.menu_keys()[i] if i<3 else names[i]
+ 	if not on:return
+ 	var labels:Array=pad.menu_keys()
+-	var look:="Zoom"
++	var look:="Orbit" if game.world.mmo else "Zoom"
+ 	var entries:Array=["Left stick","Steer" if game.riding else "Move","Right stick",look]
+ 	if game.town:
+ 		if game.riding:
+@@ -473,7 +499,7 @@ func _refresh_style():
+ 	else:
+ 		entries.append_array(["D-pad L/R","Cycle enemy","D-pad U/D","Heal target" if game.profile.school==6 else "Focus / Mend",
+ 			"Hold "+labels[0],"Repeat spell",labels[3],"Dash / jump",names[6],"Crimson Tonic","Hold Select","Revive ally"])
+-	entries.append_array(["R3","Reset zoom",labels[4],"Resume"])
++	entries.append_array(["R3","Recenter" if game.world.mmo else "Reset zoom",labels[4],"Resume"])
+ 	for i in entries.size():_rows[i].text=entries[i]
+ 	_confirm_note()
+ 
+diff --git a/Full/game/code/realm.gd b/Full/game/code/realm.gd
+index 0b670a3..5bcb7c9 100644
+--- a/Full/game/code/realm.gd
++++ b/Full/game/code/realm.gd
+@@ -269,8 +269,7 @@ func _ready():
+ 	conclave.setup(self)
+ 	add_child(world)
+ 	world.setup()
+-	profile.camera_view="arpg"
+-	world.perspective(false)
++	world.perspective(profile.camera_view=="mmo")
+ 	# Keep a player's explicit quality choice. On a first launch, start at
+ 	# maximum quality only on a device with sufficient headroom.
+ 	var fresh:bool=not FileAccess.file_exists(save_path)
+@@ -397,7 +396,10 @@ func load_profile():
+ 	var file=ConfigFile.new()
+ 	if file.load(save_path)==OK:
+ 		for k in profile.keys():
+-			if k=="camera_view":continue
++			if k=="camera_view":
++				var saved_view:Variant=file.get_value("wizard",k,"arpg")
++				profile.camera_view="mmo" if saved_view is String and saved_view=="mmo" else "arpg"
++				continue
+ 			if file.has_section_key("wizard",k):profile[k]=file.get_value("wizard",k)
+ 		var ladder:Variant=file.get_value("wizard","arena_ladder",{})
+ 		var archived:Variant=file.get_value("wizard","previous_passages",{})
+@@ -518,10 +520,29 @@ func load_profile():
+ 				if profile.tide_records.has(str(id)) and entry is int and entry>0:grand_tides[str(id)]={"best_ms":entry}
+ 		grand_records=PassageRecord.sanitize(grand_data.get("records",{}),direct_routes,profile.clears,grand_tides)
+ 		if is_instance_valid(graphics.game):graphics.apply()
+-func set_camera_view(_legacy_mode:bool)->void:
+-	# Compatibility for legacy callers. Preserve actor, movement and zoom.
+-	profile.camera_view="arpg"
+-	world.perspective(false)
++func set_camera_view(over_shoulder:bool)->void:
++	if not is_instance_valid(player) or over_shoulder==world.mmo:return
++	var former:String=profile.camera_view
++	profile.camera_view="mmo" if over_shoulder else "arpg"
++	if save()!=OK:
++		profile.camera_view=former
++		if arena.state!="":arena._say("Could not save camera settings")
++		else:hud.toast("Could not save the camera view. Try again.")
++		return
++	if over_shoulder:
++		walk_target=null
++		step_mark.clear()
++		arena._walk=null
++	world.perspective(over_shoulder)
++	if town:gates.reframe_hall(self)
++	world.face_view(player.basis.z)
++	# Reframe the existing actor. Preserve motion, altitude, target and location.
++	if arena.state!="":
++		arena._camera(0.)
++	elif not town and not run_finished and hp<=0. and crew.observed>=0 and crew.observed<companions.size():
++		world.follow(companions[crew.observed].node.position,0.,false)
++	else:
++		world.follow(player.position,0.,town)
+ 
+ func save()->Error:
+ 	if _changing_form:return OK
+@@ -967,7 +988,7 @@ func city():
+ 	if free_flight:
+ 		hud.flight_tip(true)
+ 	else:
+-		var travel:="Left-click to move"
++		var travel:="Drag to orbit   ·   Home to recenter" if world.mmo else "Left-click to move"
+ 		hud.welcome(travel+"   ·   Z mount/dismount   ·   Press %s to open Instances   ·   %s portals"%[key_label(KEY_I),key_label(KEY_P)])
+ 
+ func visit_college(lake:=false) -> void:
+@@ -1443,6 +1464,7 @@ func movement_hit(screen:Vector2):
+ 	return Plane(Vector3.UP,player.position.y).intersects_ray(lens.project_ray_origin(screen),lens.project_ray_normal(screen))
+ 
+ func _input(event):
++	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_I,KEY_T,KEY_F6,KEY_F9,KEY_F12,KEY_M,KEY_B,KEY_P]:world.view.release()
+ 	if is_node_ready() and not frontier.map.visible and conclave.handle(event):
+ 		get_viewport().set_input_as_handled()
+ 		return
+@@ -1478,8 +1500,10 @@ func _input(event):
+ 		if event is InputEventKey and not event.echo and event.physical_keycode==KEY_ESCAPE:gates.cancel(self)
+ 		get_viewport().set_input_as_handled()
+ 		return
+-	# The GUI gets first refusal on a dive press. Continue tracking a claimed gesture over UI.
+-	if world.view.flight_event(event) and world.view.handle(self,event):
++	# Keep ordinary world presses behind the GUI. Once an orbit or dive starts,
++	# its release must still reach the camera even above a control.
++	var gui_first:bool=arena.state=="" and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]
++	if not gui_first and (world.mmo or world.view.flight_event(event)) and world.view.handle(self,event):
+ 		get_viewport().set_input_as_handled()
+ 		return
+ 	if flight_key(event):
+@@ -1588,7 +1612,7 @@ func _unhandled_input(event):
+ 	if is_instance_valid(frost_gate):return
+ 	if sailing.active:return
+ 	if nacre_choice.active or soul_index.active or tower_book.active:return
+-	if arena.state=="" and event is InputEventMouseButton and event.pressed and world.view.flight_press(self,event):
++	if arena.state=="" and event is InputEventMouseButton and event.pressed and ((world.mmo and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]) or world.view.flight_press(self,event)):
+ 		if world.view.handle(self,event):
+ 			get_viewport().set_input_as_handled()
+ 			return
+@@ -1693,12 +1717,14 @@ func _world_action(event):
+ 						request_mend(patient)
+ 						get_viewport().set_input_as_handled()
+ 						return
+-			auto_attack=false
++			if world.mmo and not town:return
++			if not world.mmo:auto_attack=false
+ 			var hit=movement_hit(event.position)
+ 			if hit!=null:
+ 				if town and sailing.ship_hit(self,hit):
+ 					get_viewport().set_input_as_handled()
+ 					return
++				if world.mmo:return
+ 				walk_target=travel_target(hit)
+ 				if town and riding:walk_target.y=player.position.y
+ 				step_mark.indicate(walk_target, player.position)
+diff --git a/Full/game/code/shoulder_view.gd b/Full/game/code/shoulder_view.gd
+index 07598ed..8609689 100644
+--- a/Full/game/code/shoulder_view.gd
++++ b/Full/game/code/shoulder_view.gd
+@@ -1,37 +1,79 @@
+ extends RefCounted
+ 
+-# A mounted double press can turn into a dive. The pointer never controls
+-# the lens. A tap without a drag still inspects or orders movement.
+-var _held_event:InputEventMouseButton
++# A single bearing drives the camera, movement, dash and point selection.
++# Manual orbit takes priority over route following and idle recentering.
++const DRAG_PIXELS:=5.
++const SENSITIVITY:=.0042
++const MIN_ZOOM:=2.4
++const MAX_ZOOM:=10.
++var yaw:=.0
++var pitch:=.14
++var _point:=Vector3.ZERO
++var _range:=4.65
++var _boss_lift:=0.
++var _rear_ease:=0.
++var _follow_delay:=0.
++var _pressed:=false
++var _dragging:=false
+ var _cursor:=Vector2.ZERO
+ var _delta:=Vector2.ZERO
+-var _diving:=false
+ var _captured:=false
+ var _old_mode:=Input.MOUSE_MODE_VISIBLE
+-var _hold_time:=0.
++var _held_event:InputEventMouseButton
++var _flight_press:=false
++var _diving:=false
+ var _pull_peak:=0.
++var _hold_time:=0.
++var _returning:=false
++var _return_yaw:=0.
++var _return_pitch:=.14
++var _return_time:=0.
++var _idle_return:=false
++var _last_position:=Vector3.INF
++var clearance:=preload("res://code/camera_clearance.gd").new()
++
++func direction(local:Vector3)->Vector3:
++	return local.rotated(Vector3.UP,-yaw)
++
++func _bearing(heading:Vector3)->float:
++	return atan2(heading.x,-heading.z)
+ 
+-func release()->void:
++func face(heading:Vector3,combat:=false)->void:
++	release()
++	if heading.x*heading.x+heading.z*heading.z>.0001:yaw=_bearing(heading)
++	pitch=.23 if combat else .14
++	_follow_delay=0.
++
++func release(reset_motion:=true)->void:
++	if reset_motion:
++		_returning=false
++		_idle_return=false
++		_follow_delay=0.
+ 	if _captured:
+ 		_captured=false
+ 		Input.mouse_mode=_old_mode
+ 		if _old_mode==Input.MOUSE_MODE_VISIBLE:Input.warp_mouse(_cursor)
+-	_held_event=null
++	_pressed=false
++	_dragging=false
++	_flight_press=false
+ 	_diving=false
+-	_delta=Vector2.ZERO
+-	_hold_time=0.
+ 	_pull_peak=0.
++	_hold_time=0.
++	_delta=Vector2.ZERO
++	_held_event=null
+ 
++# Both views wait for an unhandled world press. Once claimed, even a
++# release over a button must reach us before the GUI consumes it.
+ func flight_press(g,event:InputEventMouseButton)->bool:
+ 	return event.double_click and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT] \
+ 		and g.town and g.riding and g.hud.page=="" and g.arena.state=="" and not g.arena.choosing \
+ 		and g.gates.pending<0 and not g.mount_motion.landing and is_instance_valid(g.player) and g.player.position.y>0.
+ 
+ func flight_event(event:InputEvent)->bool:
+-	return _held_event!=null and (event is InputEventMouseMotion or (event is InputEventMouseButton and event.button_index==_held_event.button_index))
++	return _flight_press and (event is InputEventMouseMotion or (event is InputEventMouseButton and event.button_index==_held_event.button_index))
+ 
+ func cancel_dive()->void:
+-	release()
++	if _flight_press:release(false)
+ 
+ func dive_strength(dt:float)->float:
+ 	if not _diving:return 0.
+@@ -39,34 +81,257 @@ func dive_strength(dt:float)->float:
+ 	var pull:=clampf((_delta.y-8.)/142.,0.,1.)
+ 	return (.25+.75*pull)*(.64+.36*smoothstep(0.,.78,_hold_time))
+ 
++func _capture_pointer()->void:
++	# Browsers can refuse pointer lock outside a click. Keep drag usable without it.
++	if not OS.has_feature("web") and DisplayServer.get_name()!="headless" and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
++		_old_mode=Input.mouse_mode
++		_captured=true
++		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
++
++func _recenter(g)->void:
++	_returning=true
++	_return_time=0.
++	_return_yaw=_bearing(g.player.basis.z)
++	_return_pitch=.14 if g.town else .23
++	_idle_return=false
++	_follow_delay=0.
++
++func recenter_pad(g)->void:
++	if not _pressed:_recenter(g)
++
++func orbit_pad(stick:Vector2,dt:float)->void:
++	if _pressed:return
++	_returning=false
++	_idle_return=false
++	_follow_delay=2.2
++	yaw=wrapf(yaw+stick.x*2.85*dt,-PI,PI)
++	pitch=clampf(pitch+stick.y*1.72*dt,-.38,1.01)
++
++func _active(g)->bool:
++	if not is_instance_valid(g.player) or g.ending_session:return false
++	if g.arena.choosing:return false
++	if g.arena.state!="":return g.arena.state=="battle"
++	return g.hud.page=="" and (g.town or not g.run_finished)
++
+ func handle(g,event:InputEvent)->bool:
+-	if event is InputEventMouseButton and event.pressed:
+-		if not flight_press(g,event):return false
+-		release()
+-		_cursor=event.position
+-		_held_event=event.duplicate()
+-		return true
+-	if not flight_event(event):return false
+-	if event is InputEventMouseMotion:
++	if not _active(g):
++		if _pressed:release()
++		return false
++	if event is InputEventKey:
++		if event.pressed and not event.echo and event.physical_keycode==KEY_HOME and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
++			release()
++			_recenter(g)
++			return true
++		if _pressed and event.pressed and event.physical_keycode in [KEY_ESCAPE,KEY_J,KEY_P,KEY_B,KEY_I,KEY_C,KEY_T]:
++			release()
++		return false
++	if event is InputEventMouseMotion and _pressed:
+ 		_delta+=event.relative
+-		if not _diving:
+-			if _delta.length()<9.:return true
+-			if _delta.y<8. or _delta.y<absf(_delta.x)*.8:
+-				release()
++		if _flight_press:
++			if not _diving:
++				if _delta.length()<9.:return true
++				if _delta.y>=8. and _delta.y>=absf(_delta.x)*.8:
++					_diving=true
++					if g.get("harbor_pad")!=null:g.harbor_pad.hold_flight()
++					_dragging=true
++					_returning=false
++					_idle_return=false
++					# The first ARPG tap may have issued a move order.
++					if not g.world.mmo:
++						g.walk_target=null
++						g.step_mark.clear()
++					_capture_pointer()
++				elif g.world.mmo:
++					# A sideways or upward double-drag still orbits.
++					_flight_press=false
++				else:
++					cancel_dive()
++					return true
++			if _diving:
++				_pull_peak=maxf(_pull_peak,_delta.y)
++				if _delta.y<5. or _pull_peak-_delta.y>=12.:cancel_dive()
+ 				return true
+-			_diving=true
+-			if g.get("harbor_pad")!=null:g.harbor_pad.hold_flight()
+-			g.walk_target=null
+-			g.step_mark.clear()
+-			if DisplayServer.get_name()!="headless" and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+-				_old_mode=Input.mouse_mode
+-				_captured=true
+-				Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+-		_pull_peak=maxf(_pull_peak,_delta.y)
+-		if _delta.y<5. or _pull_peak-_delta.y>=12.:release()
++		if not _dragging:
++			if _delta.length()<DRAG_PIXELS:return true
++			_dragging=true
++			_returning=false
++			_idle_return=g.town
++			_capture_pointer()
++		yaw=wrapf(yaw+_delta.x*SENSITIVITY,-PI,PI)
++		pitch=clampf(pitch+_delta.y*SENSITIVITY,-.38,1.01)
++		_delta=Vector2.ZERO
++		_follow_delay=2.2
++		return true
++	if not event is InputEventMouseButton:return false
++	if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
++		var steps:=maxf(.1,absf(event.factor))
++		var amount:=(-.115 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .115)*steps
++		g.world.distance=clampf(g.world.distance*exp(amount),MIN_ZOOM,MAX_ZOOM)
++		return true
++	if event.button_index not in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:return false
++	if g.rally.mode=="preview" and not _pressed:return false
++	if event.pressed:
++		if _pressed:return true
++		# Let the GUI consume combat buttons before an orbit can claim the tap.
++		# A stale hover after a camera warp must not block a world click.
++		if g.arena.state=="battle" and g.arena.view and not g.arena.view.pick(event.position).is_empty():return false
++		if event.button_index==MOUSE_BUTTON_RIGHT and not g.town and g.arena.state=="":
++			var control:Control=g.get_viewport().gui_get_hovered_control()
++			while control:
++				if control.mouse_filter==Control.MOUSE_FILTER_STOP and control.is_visible_in_tree():
++					var local:Vector2=control.get_global_transform_with_canvas().affine_inverse()*event.position
++					if Rect2(Vector2.ZERO,control.size).has_point(local):return false
++				control=control.get_parent_control()
++		_pressed=true
++		_flight_press=flight_press(g,event)
++		_cursor=event.position
++		_delta=Vector2.ZERO
++		_held_event=event.duplicate()
++		# Remember the ally beneath the press. Committing on a tap keeps
++		# orbit drags inert even when the party runs across the pointer.
++		if not g.town and g.arena.state=="" and event.button_index==MOUSE_BUTTON_LEFT and g.profile.school==6:
++			_held_event.set_meta(&"patient",g.pick_patient(event.position))
++		if g.world.mmo and event.double_click and event.button_index==MOUSE_BUTTON_RIGHT and not _flight_press:_recenter(g)
+ 		return true
+-	var tap:bool=not _diving and not event.canceled
++	if not _pressed:return false
++	if _held_event.button_index!=event.button_index:return true
++	var recenter:bool=g.world.mmo and _held_event.double_click and _held_event.button_index==MOUSE_BUTTON_RIGHT
++	if recenter and _flight_press and not _dragging and not event.canceled:_recenter(g)
++	var tap:bool=not _dragging and not recenter and not event.canceled
+ 	var click:=_held_event
+-	release()
+-	if tap:g._world_action(click)
++	release(false)
++	if _idle_return:_follow_delay=2.2
++	# A short press retains inspection, combat targeting and arena attacks.
++	if tap and click:
++		if g.arena.state=="battle":g.arena.handle(click)
++		else:g._world_action(click)
+ 	return true
++
++func minimum_ride(g)->float:
++	var id:int=preload("res://code/vigil_book.gd").anatomy(g.profile.mount)
++	var wide:=1.0 if id in [0,2,3,12,13,14,15,16,17,18,28,29] else .0
++	var scale_at:=preload("res://code/mount_stature.gd").size_at(g)
++	var arm:=4.65+wide*.75+(.82 if id==16 else .0)
++	# In the travel form we don't get the wide exterior camera multiplier.
++	if scale_at<=2. and id in preload("res://code/mount_stature.gd").DRAGONS:
++		arm=maxf(arm,7.23 if id==0 else 6.42)
++	return arm*scale_at
++
++func follow(w,position:Vector3,dt:float,town:bool,offset:Vector3)->void:
++	var g=w.get_parent()
++	var calm:bool=g.profile.get("soothing",true)
++	var ridden:bool=town and g.riding
++	var rig:int=preload("res://code/vigil_book.gd").anatomy(g.profile.mount) if ridden else -1
++	var fresh:bool=not w.initialized or dt<=0.
++	_follow_delay=maxf(0.,_follow_delay-dt)
++	var moving:=not fresh and _last_position.is_finite() and (position-_last_position).slide(Vector3.UP).length_squared()>.000001
++	_last_position=position
++	var route:bool=g.walk_target!=null or (g.arena.state=="battle" and g.arena._walk!=null)
++	# In calm mode an idle player can look around without the camera
++	# taking the view back. Manual orbit and movement share the real yaw.
++	if calm or moving:_idle_return=false
++	if _returning and not _dragging:
++		var gap:=wrapf(_return_yaw-yaw,-PI,PI)
++		var ease:=1.-exp(-8.*dt)
++		if calm:
++			# Ramp into a bounded turn along the shortest arc. Scale both
++			# angles together, even across a hitch or the yaw seam.
++			var step:=minf(dt,.05)
++			_return_time+=step
++			var limit:=3.6*step*smoothstep(0.,.16,_return_time-step*.5)
++			var span:=Vector2(gap,_return_pitch-pitch).length()
++			ease=minf(1.-exp(-7.*step),limit/maxf(.0001,span))
++		yaw=wrapf(yaw+gap*ease,-PI,PI)
++		pitch=lerpf(pitch,_return_pitch,ease)
++		if absf(gap)<.001 and absf(pitch-_return_pitch)<.001:
++			yaw=_return_yaw
++			pitch=_return_pitch
++			_returning=false
++	elif not _pressed and _follow_delay<=0. and is_instance_valid(g.player):
++		if route:
++			var gap:=wrapf(_bearing(g.player.basis.z)-yaw,-PI,PI)
++			var step:=minf(dt,.05) if calm else dt
++			var limit:=(1.65 if calm else 2.45)*step
++			yaw=wrapf(yaw+clampf(gap*(1.-exp(-(3.2 if calm else 4.2)*step)),-limit,limit),-PI,PI)
++		elif town and _idle_return and not moving:
++			_returning=true
++			_return_yaw=_bearing(g.player.basis.z)
++			_return_pitch=.14
++			_idle_return=false
++	var forward:=direction(Vector3.FORWARD)
++	var right:=direction(Vector3.RIGHT)
++	var flying:=smoothstep(.0,7.,position.y) if ridden else .0
++	var lens:Camera3D=w.camera
++	var aspect:=maxf(.5,w.get_viewport().get_visible_rect().size.aspect())
++	var zoom:=clampf(w.distance,MIN_ZOOM,MAX_ZOOM)
++	var desired:=zoom
++	var height:=1.53
++	var shoulder:=.42
++	if ridden:
++		var min_ride:=minimum_ride(g)
++		desired=min_ride*1.36+(zoom-MIN_ZOOM)*4.3 if min_ride>20. else min_ride+zoom-MIN_ZOOM
++		desired*=clampf(sqrt(1.48/aspect),1.,1.24)
++		height=2.21 if rig not in [0,3,4] else 2.45
++		height+=preload("res://code/mount_stature.gd").shoulder(g)*.94
++		shoulder=.48
++	elif not town:
++		shoulder=.54
++		height=1.69
++	# At the nearest zoom the player can study a face from the front.
++	# At normal zoom include the feet, with enough sky for the horizon.
++	var target:=position+Vector3.UP*height+right*shoulder
++	if not town:target+=offset.limit_length(.73)*.42
++	# Ease the automatic elevation away when a player orbits or the boss
++	# falls. Leave the saved zoom, orbit and movement bearing unchanged.
++	var lift:=0.
++	if not town:
++		var rise:float=w.boss_rise(3.43)
++		if rise>0.:
++			var close:=1.-smoothstep(2.4,10.,zoom)
++			var front:Vector3=(g.enemies[0].node.position-position).slide(Vector3.UP).normalized()
++			var facing:=smoothstep(.42,.95,forward.dot(front))
++			lift=rise*(.018+.065*close)*facing*(1.-smoothstep(.04,.51,absf(pitch-.23)))
++			desired+=rise*.71*close*close
++	var blend:=1. if fresh else 1.-exp(-16.*dt)
++	_boss_lift=lerpf(_boss_lift,lift,blend)
++	var angle:=pitch+.105*flying*(1.-smoothstep(.72,1.01,pitch))-_boss_lift
++	# The drake's tail and raised reef lip cross the low rear sightline.
++	# Ease the boom up only at the bottom of the orbit. Keep the saved pitch.
++	if ridden and rig in [0,19]:
++		var heading:Vector3=g.player.basis.z.normalized()
++		var rear:=smoothstep(.94,.972,forward.dot(heading))
++		# Ease over the curled side of the tail before the sail comes into view.
++		if rig==0 and forward.cross(heading).y>0.:
++			rear=smoothstep(.9272,.9375,forward.dot(heading))
++		_rear_ease=lerpf(_rear_ease,rear,blend)
++		var dip:=maxf(.0,-angle)
++		angle+=_rear_ease*dip*dip/(dip+.135)
++	else:
++		_rear_ease=.0
++	if not town and g.toll:
++		# See over the second wing without changing the saved orbit.
++		# Taper off in both directions as the player drags away.
++		var echelon:=1.-smoothstep(.0,.54,absf(pitch-.23))
++		angle+=.285*echelon
++		desired+=2.25*echelon*smoothstep(MIN_ZOOM,4.7,zoom)
++	if ridden and desired>23.:angle=maxf(.19,.34+angle*.78)
++	var axis:=-forward*cos(angle)+Vector3.UP*sin(angle)
++	var fov:=59. if ridden else 56. if town else 60.
++	# Ease changes to the lens without delaying player tracking or
++	# collision retraction. Keep rapid clearance for giant mounts.
++	var lens_blend:=1.-exp(-9.*dt) if calm and not fresh and absf(desired-_range)<10. else blend
++	lens.fov=lerpf(lens.fov,fov,lens_blend)
++	lens.near=.075
++	_range=lerpf(_range,desired,lens_blend)
++	_point=_point.lerp(target,1. if fresh else 1.-exp(-23.*dt))
++	var eye:=_point+axis*_range
++	eye.y=maxf(.32,eye.y)
++	var subject:=position+Vector3.UP*(1.68 if not ridden else (3.03 if rig==4 else 2.98))
++	if ridden:subject.y+=preload("res://code/mount_stature.gd").shoulder(g)
++	lens.global_position=clearance.adjust(_point,eye,0. if fresh else dt,subject,ridden)
++	var arm:=lens.global_position-subject
++	var tilt:float=clearance.framing
++	var back:=(eye-_point).normalized().slerp(arm.normalized(),tilt)
++	lens.look_at(lens.global_position-back,Vector3.UP)
++	w.sky_light.global_position=position+Vector3(-1.3,2.4,.8)
++	w.initialized=true
+diff --git a/Full/game/code/winter_menu.gd b/Full/game/code/winter_menu.gd
+index 837713f..43a6d05 100644
+--- a/Full/game/code/winter_menu.gd
++++ b/Full/game/code/winter_menu.gd
+@@ -15,7 +15,7 @@ const TEXT=preload("res://art/sourcesans3.ttf")
+ const ROUTES:=["play","finder","arena","classes","sail","settings","quit","conclave"]
+ const ORDER:=[0,1,2,3,7,4,5,6]
+ const LABELS:=["Enter the World","Dungeons & Raids","Arena","Classes","Sail the Outer Isles","Options","Quit Game","Specializations"]
+-const LORE:=["University, coast and Twin Lights","Dungeons, raids and towers","Fight offline against rival wizards","Choose your school and healer specialty","Walk to the Nightjar at Lysmer Quay","Graphics, sound, controls and zoom","Close Oriveldra","40 specializations    ·    Ctrl + T in town"]
++const LORE:=["University, coast and Twin Lights","Dungeons, raids and towers","Fight offline against rival wizards","Choose your school and healer specialty","Walk to the Nightjar at Lysmer Quay","Camera, graphics, sound and controls","Close Oriveldra","40 specializations    ·    Ctrl + T in town"]
+ const LETTER:=Color("#e9e9e0")
+ const FROST:=Color("#ffe3a2")
+ var items:Array[Button]=[]
+diff --git a/Full/game/code/world.gd b/Full/game/code/world.gd
+index da47963..37f92f9 100644
+--- a/Full/game/code/world.gd
++++ b/Full/game/code/world.gd
+@@ -10,7 +10,7 @@ const MIN_ZOOM:=11.
+ const COMBAT_MIN_ZOOM:=12.8
+ const MAX_ZOOM:=25.
+ var distance:=20.:
+-	set(value):distance=clampf(value,MIN_ZOOM,MAX_ZOOM)
++	set(value):distance=clampf(value,view.MIN_ZOOM,view.MAX_ZOOM) if mmo else clampf(value,MIN_ZOOM,MAX_ZOOM)
+ var initialized=false
+ var rt_effect
+ var rt_supported=false
+@@ -149,6 +149,9 @@ func instance(asset:String):
+ 	return figure
+ 
+ func place(asset:String, actor_models:=PackedStringArray()):
++	_framed_area=null
++	_framed_roots.clear()
++	view.clearance.setup(null)
+ 	if is_instance_valid(stage):stage.free()
+ 	# Reuse the harbor, six wizard looks and five common combat rigs between
+ 	# queues. Each visit still creates new nodes. Drop mounts and unique maps.
+@@ -358,11 +361,20 @@ func _top_follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO
+ 	initialized=true;sky_light.global_position=position3+Vector3(-1.3,2.4,.8)
+ 
+ 
+-# Old saves and scripts can still query this flag, but cannot select another view.
+-const mmo:=false
++var _framed_area:Node3D
++var _framed_roots:Array=[]
++var mmo:=false
+ var _in_combat:=false
+-var _travel_zoom:=20.
+-var _combat_zoom:=20.
++var _travel_zoom:=[20.,4.65]
++var _combat_zoom:=[20.,4.7]
++
++func _remember_zoom()->void:
++	if _in_combat:_combat_zoom[int(mmo)]=distance
++	else:_travel_zoom[int(mmo)]=distance
++
++func _recall_zoom()->void:
++	distance=_combat_zoom[int(mmo)] if _in_combat else _travel_zoom[int(mmo)]
++	initialized=false
+ 
+ func place_arpg(focus:Vector3,reach:float)->void:
+ 	var axis:=HIGH_VIEW.normalized()
+@@ -373,27 +385,41 @@ func zoom_by(delta:float,town:bool)->void:
+ 
+ func zone_camera(town:bool)->void:
+ 	if _in_combat==(not town):return
+-	if _in_combat:_combat_zoom=distance
+-	else:_travel_zoom=distance
++	_remember_zoom()
+ 	_in_combat=not town
+-	distance=_combat_zoom if _in_combat else _travel_zoom
+-	initialized=false
++	_recall_zoom()
+ 
+-func perspective(_legacy_mode:bool)->void:
+-	camera.near=.20
+-	camera.fov=32.
++func perspective(over_shoulder:bool)->void:
++	view.release()
++	_remember_zoom()
++	mmo=over_shoulder
++	_recall_zoom()
++	camera.near=.075 if mmo else .2
++	camera.fov=56. if mmo else 32.
++	# Only scan scenery when switching to the shoulder camera.
++	view.clearance.setup(_framed_area if mmo and is_instance_valid(_framed_area) else null,_framed_roots)
+ 
+ func ride_clearance()->float:
+-	return _top_clearance()
++	if not mmo:return _top_clearance()
++	return view.minimum_ride(get_parent())
+ 
+-func face_view(_heading:Vector3)->void:
+-	view.release()
++func face_view(heading:Vector3)->void:
++	view.face(heading,not get_parent().town)
+ 	initialized=false
+ 
+-func frame_stage(_area:Node3D)->void:
++func frame_stage(area:Node3D)->void:
++	# Orbit against the same geometry after a late toggle. Arena spires and
++	# roaming actors added after this point handle their own visibility.
++	_framed_area=area
++	_framed_roots=area.get_children() if is_instance_valid(area) else []
++	if mmo:view.clearance.setup(area)
+ 	initialized=false
+ 
+ func view_direction(direction:Vector3)->Vector3:
++	if mmo:return view.direction(direction)
++	return arpg_direction(direction)
++
++func arpg_direction(direction:Vector3)->Vector3:
+ 	var back:=HIGH_VIEW.slide(Vector3.UP).normalized()
+ 	return Vector3.UP.cross(back)*direction.x+back*direction.z+Vector3.UP*direction.y
+ 
+@@ -414,6 +440,9 @@ func follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO):
+ 		var giant:bool=get_parent().riding and preload("res://code/mount_stature.gd").size_at(get_parent())>4.
+ 		environment_node.environment.fog_density=.0038 if giant else .0074
+ 		environment_node.environment.volumetric_fog_density=.005 if giant else .010
++	if mmo:
++		view.follow(self,position3,dt,town,focus_offset)
++		return
+ 	if not town:
+ 		var local:=position3
+ 		if get_parent().voyage.active:local.x-=get_parent().voyage.center()
+diff --git a/Full/game/export_presets.cfg b/Full/game/export_presets.cfg
+index a453d29..d2c9847 100644
+--- a/Full/game/export_presets.cfg
++++ b/Full/game/export_presets.cfg
+@@ -17,6 +17,6 @@ binary_format/architecture="x86_64"
+ application/modify_resources=false
+ application/product_name="Oriveldra Online — Full"
+ application/file_description="Oriveldra Online — Full"
+-application/file_version="10.0.14.0"
+-application/product_version="10.0.14.0"
++application/file_version="10.0.15.0"
++application/product_version="10.0.15.0"
+ 
+diff --git a/Full/game/project.godot b/Full/game/project.godot
+index 913b93c..c82dc87 100644
+--- a/Full/game/project.godot
++++ b/Full/game/project.godot
+@@ -2,7 +2,7 @@
+ config_version=5
+ 
+ [application]
+-config/version="10.0.14"
++config/version="10.0.15"
+ config/name="Oriveldra Online — Full"
+ run/max_fps=60
+ ; Separate offline save for this edition.
+diff --git a/Lite/game/code/arena_match.gd b/Lite/game/code/arena_match.gd
+index d271e54..2e035f0 100644
+--- a/Lite/game/code/arena_match.gd
++++ b/Lite/game/code/arena_match.gd
+@@ -206,11 +206,13 @@ func cycle_court(step:int)->void:
+ func _lobby_camera()->void:
+ 	var point:Vector3=game.player.position
+ 	var camera:Camera3D=game.world.camera
++	# The character portrait in the lobby keeps its own fixed framing.
++	camera.fov=32.
+ 	var aspect:=camera.get_viewport().get_visible_rect().size.aspect()
+ 	var depth:=11. if game.profile.nacrewing else 7.8
+ 	var offset:=depth*tan(deg_to_rad(camera.fov*.5))*minf(aspect,1.78)*.185
+ 	var focus:=point+Vector3.UP*(.83 if game.profile.nacrewing else 1.1)
+-	focus-=game.world.view_direction(Vector3.RIGHT)*offset
++	focus-=game.world.arpg_direction(Vector3.RIGHT)*offset
+ 	game.world.place_arpg(focus,depth)
+ 	game.world.sky_light.global_position=point+Vector3(.4,2.6,1.4)
+ 	view.queue_redraw()
+@@ -460,6 +462,10 @@ func _camera(dt:=0.):
+ 				if opponent>=0:
+ 					game.world.face_view(units[opponent].node.position-units[choice].node.position)
+ 			subject=units[choice].node
++	if game.world.mmo:
++		_iso_focus=subject.position
++		game.world.follow(subject.position,dt,false)
++		return
+ 	var aim:=subject.position+Vector3(.1,.75,-.18)
+ 	if target>=0 and target<units.size() and units[target].hp>0.:
+ 		var lead:Vector3=units[target].node.position-subject.position
+@@ -533,6 +539,11 @@ func _pause():
+ 		_resume=state
+ 		state="paused"
+ 
++func _reset_zoom()->void:
++	if game.world.mmo:game.world.distance=4.7
++	else:_zoom=21.3
++	_camera()
++
+ func zoom_pad(amount:float)->void:
+ 	_zoom=clampf(_zoom+amount,15.,24.)
+ 
+@@ -557,9 +568,8 @@ func pad_button(key:int)->void:
+ 			return
+ 		"paused":
+ 			if key in [JOY_BUTTON_START,JOY_BUTTON_A]:_pause()
+-			elif key==JOY_BUTTON_Y:
+-				_zoom=21.3
+-				_camera()
++			elif key==JOY_BUTTON_Y:_reset_zoom()
++			elif key==JOY_BUTTON_X:game.set_camera_view(not game.world.mmo)
+ 			elif key==JOY_BUTTON_B:leave()
+ 			elif key==JOY_BUTTON_BACK:open()
+ 			return
+@@ -581,7 +591,8 @@ func pad_button(key:int)->void:
+ 		JOY_BUTTON_LEFT_STICK:
+ 			game.ten.switch_bank(game)
+ 		JOY_BUTTON_RIGHT_STICK:
+-			_zoom=21.3
++			if game.world.mmo:game.world.view.recenter_pad(game)
++			else:_zoom=21.3
+ 		JOY_BUTTON_X:
+ 			if dash_cd>0.:game.leap.press(dash_cd)
+ 			else:_dash(true)
+@@ -676,9 +687,11 @@ func handle(event:InputEvent) -> bool:
+ 	if state in ["result","paused"]:
+ 		if click=="close" or (down and key==KEY_ESCAPE and state=="result"):leave()
+ 		elif click=="lobby" or (down and key==KEY_K):open()
++		elif state=="paused" and click=="camera":
++			game.set_camera_view(not game.world.mmo)
++			view.queue_redraw()
+ 		elif state=="paused" and click=="zoom":
+-			_zoom=21.3
+-			_camera()
++			_reset_zoom()
+ 			view.queue_redraw()
+ 		elif state=="paused" and (click=="resume" or down and key==KEY_ESCAPE):_pause()
+ 		elif state=="result" and (click=="again" or down and key==KEY_R):start()
+@@ -716,6 +729,7 @@ func handle(event:InputEvent) -> bool:
+ 			# Body hits stay out of view.pick(). Shoulder view delivers a tap
+ 			# here only after release, and consumes an orbit without a tap.
+ 			if units[0].school==Schools.HEALER and _toggle_mend(_pick_body(event.position,true)):return true
++			if game.world.mmo:return true
+ 			auto=false
+ 			var point=game.world.ground_point(event.position)
+ 			if point!=null:_walk=_floor(point)
+@@ -848,8 +862,8 @@ func _dash(from_pad:=false):
+ 	var pos:Vector3=hero.node.position
+ 	var dir:=_direction().normalized()
+ 	if dir==Vector3.ZERO:
+-		var point=game.world.ground_point(_pointer) if not from_pad and _pointer.is_finite() else null
+-		dir=pos.direction_to(point) if point!=null and pos.distance_to(point)>.1 else hero.node.basis.z
++		var point=game.world.ground_point(_pointer) if not game.world.mmo and not from_pad and _pointer.is_finite() else null
++		dir=pos.direction_to(point) if point!=null and pos.distance_to(point)>.1 else (game.world.view_direction(Vector3.FORWARD) if game.world.mmo else hero.node.basis.z)
+ 	pos=_dash_end(pos,dir)
+ 	game.magic.arc(hero.node.position+Vector3.UP,pos+Vector3.UP,Color("#a3d8e6"),.032)
+ 	game.sound("step",true)
+diff --git a/Lite/game/code/arena_view.gd b/Lite/game/code/arena_view.gd
+index 04b1ba4..5787400 100644
+--- a/Lite/game/code/arena_view.gd
++++ b/Lite/game/code/arena_view.gd
+@@ -101,7 +101,8 @@ func _layout() -> void:
+ 			_boxes.resume = Rect2(547,353,346,45)
+ 			_boxes.lobby = Rect2(547,406,346,45)
+ 			_boxes.zoom = Rect2(547,459,346,45)
+-			_boxes.close = Rect2(547,512,346,45)
++			_boxes.camera = Rect2(547,512,346,45)
++			_boxes.close = Rect2(547,565,346,45)
+ 		"result":
+ 			_boxes.again = Rect2(359,627,211,45)
+ 			_boxes.lobby = Rect2(617,627,196,45)
+@@ -1062,7 +1063,7 @@ func _sheet(box: Rect2) -> void:
+ 
+ func _pause() -> void:
+ 	var pad:bool=arena.game.harbor_pad.using_pad
+-	_sheet(Rect2(500,225,440,384))
++	_sheet(Rect2(500,225,440,437))
+ 	if arena.size_mode==3:
+ 		_fade(Rect2(430,88,580,124),Color("#0c1c28ee"),Color("#0b1817f5"),true)
+ 		_text(446,116,548,"3v3   ·   Follow the burst",19,GOLD,MID,true)
+@@ -1079,6 +1080,7 @@ func _pause() -> void:
+ 	_action("resume","A" if pad else "Esc","Resume",true)
+ 	_action("lobby","Back" if pad else arena.game.key_label(KEY_K),"Arena lobby")
+ 	_action("zoom","Y" if pad else "","Reset zoom")
++	_action("camera","X" if pad else "","Camera    "+("MMO" if arena.game.world.mmo else "ARPG"))
+ 	_action("close","B" if pad else "","Return to Wizard University")
+ 
+ func _result() -> void:
+diff --git a/Lite/game/code/camera_clearance.gd b/Lite/game/code/camera_clearance.gd
+index b92dca5..8e1e4ae 100644
+--- a/Lite/game/code/camera_clearance.gd
++++ b/Lite/game/code/camera_clearance.gd
+@@ -49,7 +49,7 @@ var _memory:=0.
+ var _previous:=Vector3.ZERO
+ var _previous_axis:=Vector3.ZERO
+ 
+-func setup(stage:Node3D) -> void:
++func setup(stage:Node3D,roots:Variant=null) -> void:
+     framing=.0
+     _arm=-1.
+     _hold=0.
+@@ -62,9 +62,9 @@ func setup(stage:Node3D) -> void:
+     var parent:=Transform3D.IDENTITY
+     if stage.is_inside_tree() and stage.get_parent_node_3d()!=null:
+         parent=stage.get_parent_node_3d().global_transform
+-    _collect(stage,parent)
++    _collect(stage,parent,roots)
+ 
+-func _collect(node:Node,xf:Transform3D) -> void:
++func _collect(node:Node,xf:Transform3D,roots:Variant=null) -> void:
+     if node is Node3D:
+         if not node.visible:return
+         xf=node.transform if node.top_level else xf*node.transform
+@@ -79,7 +79,8 @@ func _collect(node:Node,xf:Transform3D) -> void:
+                 var batch:MultiMesh=node.multimesh
+                 if batch!=null and batch.mesh!=null and batch.transform_format==MultiMesh.TRANSFORM_3D:
+                     _batch(node,batch,xf,leaves)
+-    for child in node.get_children():_collect(child,xf)
++    for child in (roots if roots!=null else node.get_children()):
++        if is_instance_valid(child):_collect(child,xf)
+ 
+ func _batch(node:MultiMeshInstance3D,batch:MultiMesh,xf:Transform3D,leaves:bool) -> void:
+     # Read a batch once when entering the area. A missing renderer buffer
+diff --git a/Lite/game/code/harbor_pad.gd b/Lite/game/code/harbor_pad.gd
+index 3cd7ff0..41a45c2 100644
+--- a/Lite/game/code/harbor_pad.gd
++++ b/Lite/game/code/harbor_pad.gd
+@@ -244,7 +244,8 @@ func handle(g,event:InputEvent)->bool:
+ 			g.leap.hub.press(g.leap)
+ 		JOY_BUTTON_Y:g.toggle_mount()
+ 		JOY_BUTTON_RIGHT_STICK:
+-			g.world.distance=20.
++			if g.world.mmo:g.world.view.recenter_pad(g)
++			else:g.world.distance=20.
+ 		JOY_BUTTON_START:
+ 			suspend()
+ 			g.winter_gate()
+@@ -276,7 +277,8 @@ func _battle_button(g,button:int)->void:
+ 				g.request_mend(-1)
+ 			else:g.toggle_focus_order()
+ 		JOY_BUTTON_RIGHT_STICK:
+-			g.world.distance=20.
++			if g.world.mmo:g.world.view.recenter_pad(g)
++			else:g.world.distance=20.
+ 		JOY_BUTTON_BACK:
+ 			_revive_owner=g
+ 			g.set_revive_held(true)
+@@ -319,6 +321,7 @@ func steer(g,dt:float)->Vector2:
+ 	if not look.is_zero_approx():
+ 		# Gentle centre for fine aim, maximum turn rate at full deflection.
+ 		look*=.36+.64*look.length_squared()
+-		if g.arena.state=="battle":g.arena.zoom_pad(look.y*11.*dt)
++		if g.world.mmo:g.world.view.orbit_pad(look,dt)
++		elif g.arena.state=="battle":g.arena.zoom_pad(look.y*11.*dt)
+ 		else:g.world.zoom_by(look.y*11.*dt,g.town)
+ 	return movement()
+diff --git a/Lite/game/code/pause_menu.gd b/Lite/game/code/pause_menu.gd
+index 0f954c3..bc7d8b3 100644
+--- a/Lite/game/code/pause_menu.gd
++++ b/Lite/game/code/pause_menu.gd
+@@ -15,6 +15,9 @@ var game
+ var actions: Array[Button] = []
+ var music_button:Button
+ var pad_button:Button
++var camera_button:Button
++var orbit_keys:Label
++var orbit_hint:Label
+ var quick_keys:Dictionary = {}
+ var travel_keys:Label
+ var _keys:GridContainer
+@@ -47,8 +50,10 @@ func setup(owner_hud) -> void:
+ 	commands.add_theme_constant_override("separation",7)
+ 	row.add_child(commands)
+ 	action(commands,"ResumeGame","Resume",hud.close,"Esc",true)
++	action(commands,"CameraView","Camera",_toggle_camera)
++	camera_button=actions.back()
+ 	action(commands,"ResetZoom","Reset zoom",_reset_zoom)
+-	actions.back().tooltip_text="Restore the standard overhead distance. Scroll to adjust zoom."
++	actions.back().tooltip_text="Restore the default zoom for this view."
+ 	action(commands,"EditCombatLayout","Edit HUD Layout",hud.open.bind("layout"),"F10")
+ 	action(commands,"GraphicsSettings","Graphics",hud.open.bind("settings"))
+ 	if game.get("music")!=null:
+@@ -87,6 +92,7 @@ func setup(owner_hud) -> void:
+ 	tonic.visibility_changed.connect(_link_actions)
+ 	tonic.reset.visibility_changed.connect(_link_actions)
+ 	_link_actions()
++	_camera_label()
+ 	actions[0].grab_focus()
+ 	_refresh_style()
+ 
+@@ -105,12 +111,28 @@ func _link_actions() -> void:
+ 
+ func _sync_movement_keys() -> void:
+ 	if travel_keys:
+-		travel_keys.text="%s%s%s%s / LMB"%[game.key_label(KEY_W),game.key_label(KEY_A),game.key_label(KEY_S),game.key_label(KEY_D)]
++		travel_keys.text="%s%s%s%s"%[game.key_label(KEY_W),game.key_label(KEY_A),game.key_label(KEY_S),game.key_label(KEY_D)]+("" if game.world.mmo else " / LMB")
+ 	for code in quick_keys:
+ 		quick_keys[code].text=game.key_label(code)
+ 
++func _camera_label()->void:
++	var shoulder:bool=game.world.mmo
++	camera_button.text="Camera    "+("MMO" if shoulder else "ARPG")
++	camera_button.tooltip_text="Switch to the overhead ARPG view" if shoulder else "Switch to the third-person MMO view"
++	camera_button.accessibility_description=camera_button.tooltip_text
++	orbit_keys.visible=shoulder
++	orbit_hint.visible=shoulder
++	_sync_movement_keys()
++	if pad_button:_zone_text()
++
++func _toggle_camera()->void:
++	game.set_camera_view(not game.world.mmo)
++	_camera_label()
++	_control_style=-1
++	_refresh_style()
++
+ func _reset_zoom()->void:
+-	game.world.distance=20.
++	game.world.distance=(4.65 if game.town else 4.7) if game.world.mmo else 20.
+ 	game.world.follow(game.player.position,0.,game.town)
+ 	hud.toast("Zoom reset",1.2)
+ 
+@@ -230,7 +252,7 @@ func _navigation_chart(c:Control)->void:
+ 
+ func _zone_text()->void:
+ 	pad_button.text="Stick dead zone    %d%%"%game.profile.stick_zone
+-	pad_button.tooltip_text="Increase to prevent stick drift. Both sticks use this setting.\nLeft stick    Move      Right stick    Zoom      R3    Reset zoom\nSouth    Interact      West    Dash or jump      North    Mount      Start    Pause\nD-pad up / Select    Commands      L1 / R1    Journal tabs"
++	pad_button.tooltip_text="Increase to prevent stick drift. Both sticks use this setting.\nLeft stick    Move      Right stick    %s      R3    %s\nSouth    Interact      West    Dash or jump      North    Mount      Start    Pause\nD-pad up / Select    Commands      L1 / R1    Journal tabs"%(["Orbit","Recenter"] if game.world.mmo else ["Zoom","Reset zoom"])
+ 	if game.free_flight:pad_button.tooltip_text+="\nFree Flight    This session only"
+ 	pad_button.accessibility_name=pad_button.text
+ 	pad_button.accessibility_description=pad_button.tooltip_text
+@@ -263,7 +285,7 @@ func _toggle_music():
+ # Each command has a distinct motif. Draw inside the reserved left gutter only.
+ func _command_mark(c:Button)->void:
+ 	var p:=Vector2(21.,roundf(c.size.y*.5))
+-	var symbols:={"ResumeGame":1,"ResetZoom":6,"EditCombatLayout":4,"StickZone":8,"MusicLevel":8,"GraphicsSettings":6,"ReturnToLysmer":5,"QuitToDesktop":7}
++	var symbols:={"ResumeGame":1,"CameraView":2,"ResetZoom":6,"EditCombatLayout":4,"StickZone":8,"MusicLevel":8,"GraphicsSettings":6,"ReturnToLysmer":5,"QuitToDesktop":7}
+ 	var tint:=Color.WHITE if c.is_hovered() or c.has_focus() else Color(.86,.91,.96)
+ 	preload("res://code/highwater_seals.gd").stamp(c,symbols.get(str(c.name),0),p,35.,tint)
+ 
+@@ -395,6 +417,10 @@ func wizard_bindings(parent: VBoxContainer) -> void:
+ 		meaning.size_flags_horizontal = SIZE_EXPAND_FILL
+ 		grid.add_child(meaning)
+ 
++	orbit_keys=hud.label("Drag / Home",15,false,SILVER)
++	orbit_hint=hud.label("Orbit / Recenter",16,false,PEWTER)
++	grid.add_child(orbit_keys)
++	grid.add_child(orbit_hint)
+ 	_sync_movement_keys()
+ 
+ # Keep the focus owners in place. Changing device only changes the reference
+@@ -461,7 +487,7 @@ func _refresh_style():
+ 		if on:_casts[i].text=pad.menu_keys()[i] if i<3 else names[i]
+ 	if not on:return
+ 	var labels:Array=pad.menu_keys()
+-	var look:="Zoom"
++	var look:="Orbit" if game.world.mmo else "Zoom"
+ 	var entries:Array=["Left stick","Steer" if game.riding else "Move","Right stick",look]
+ 	if game.town:
+ 		if game.riding:
+@@ -473,7 +499,7 @@ func _refresh_style():
+ 	else:
+ 		entries.append_array(["D-pad L/R","Cycle enemy","D-pad U/D","Heal target" if game.profile.school==6 else "Focus / Mend",
+ 			"Hold "+labels[0],"Repeat spell",labels[3],"Dash / jump",names[6],"Crimson Tonic","Hold Select","Revive ally"])
+-	entries.append_array(["R3","Reset zoom",labels[4],"Resume"])
++	entries.append_array(["R3","Recenter" if game.world.mmo else "Reset zoom",labels[4],"Resume"])
+ 	for i in entries.size():_rows[i].text=entries[i]
+ 	_confirm_note()
+ 
+diff --git a/Lite/game/code/realm.gd b/Lite/game/code/realm.gd
+index f0d04c8..78ef1c1 100644
+--- a/Lite/game/code/realm.gd
++++ b/Lite/game/code/realm.gd
+@@ -269,8 +269,7 @@ func _ready():
+ 	conclave.setup(self)
+ 	add_child(world)
+ 	world.setup()
+-	profile.camera_view="arpg"
+-	world.perspective(false)
++	world.perspective(profile.camera_view=="mmo")
+ 	# Keep a player's explicit quality choice. On a first launch, start at
+ 	# maximum quality only on a device with sufficient headroom.
+ 	var fresh:bool=not FileAccess.file_exists(save_path)
+@@ -397,7 +396,10 @@ func load_profile():
+ 	var file=ConfigFile.new()
+ 	if file.load(save_path)==OK:
+ 		for k in profile.keys():
+-			if k=="camera_view":continue
++			if k=="camera_view":
++				var saved_view:Variant=file.get_value("wizard",k,"arpg")
++				profile.camera_view="mmo" if saved_view is String and saved_view=="mmo" else "arpg"
++				continue
+ 			if file.has_section_key("wizard",k):profile[k]=file.get_value("wizard",k)
+ 		var ladder:Variant=file.get_value("wizard","arena_ladder",{})
+ 		var archived:Variant=file.get_value("wizard","previous_passages",{})
+@@ -518,10 +520,29 @@ func load_profile():
+ 				if profile.tide_records.has(str(id)) and entry is int and entry>0:grand_tides[str(id)]={"best_ms":entry}
+ 		grand_records=PassageRecord.sanitize(grand_data.get("records",{}),direct_routes,profile.clears,grand_tides)
+ 		if is_instance_valid(graphics.game):graphics.apply()
+-func set_camera_view(_legacy_mode:bool)->void:
+-	# Compatibility for legacy callers. Preserve actor, movement and zoom.
+-	profile.camera_view="arpg"
+-	world.perspective(false)
++func set_camera_view(over_shoulder:bool)->void:
++	if not is_instance_valid(player) or over_shoulder==world.mmo:return
++	var former:String=profile.camera_view
++	profile.camera_view="mmo" if over_shoulder else "arpg"
++	if save()!=OK:
++		profile.camera_view=former
++		if arena.state!="":arena._say("Could not save camera settings")
++		else:hud.toast("Could not save the camera view. Try again.")
++		return
++	if over_shoulder:
++		walk_target=null
++		step_mark.clear()
++		arena._walk=null
++	world.perspective(over_shoulder)
++	if town:gates.reframe_hall(self)
++	world.face_view(player.basis.z)
++	# Reframe the existing actor. Preserve motion, altitude, target and location.
++	if arena.state!="":
++		arena._camera(0.)
++	elif not town and not run_finished and hp<=0. and crew.observed>=0 and crew.observed<companions.size():
++		world.follow(companions[crew.observed].node.position,0.,false)
++	else:
++		world.follow(player.position,0.,town)
+ 
+ func save()->Error:
+ 	if _changing_form:return OK
+@@ -967,7 +988,7 @@ func city():
+ 	if free_flight:
+ 		hud.flight_tip(true)
+ 	else:
+-		var travel:="Left-click to move"
++		var travel:="Drag to orbit   ·   Home to recenter" if world.mmo else "Left-click to move"
+ 		hud.welcome(travel+"   ·   %s walk to ship   ·   Press %s to open Instances   ·   %s portals"%[key_label(KEY_Z),key_label(KEY_I),key_label(KEY_P)])
+ 
+ func visit_college(lake:=false) -> void:
+@@ -1443,6 +1464,7 @@ func movement_hit(screen:Vector2):
+ 	return Plane(Vector3.UP,player.position.y).intersects_ray(lens.project_ray_origin(screen),lens.project_ray_normal(screen))
+ 
+ func _input(event):
++	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_I,KEY_T,KEY_F6,KEY_F9,KEY_F12,KEY_M,KEY_B,KEY_P]:world.view.release()
+ 	if is_node_ready() and not frontier.map.visible and conclave.handle(event):
+ 		get_viewport().set_input_as_handled()
+ 		return
+@@ -1478,8 +1500,10 @@ func _input(event):
+ 		if event is InputEventKey and not event.echo and event.physical_keycode==KEY_ESCAPE:gates.cancel(self)
+ 		get_viewport().set_input_as_handled()
+ 		return
+-	# The GUI gets first refusal on a dive press. Continue tracking a claimed gesture over UI.
+-	if world.view.flight_event(event) and world.view.handle(self,event):
++	# Keep ordinary world presses behind the GUI. Once an orbit or dive starts,
++	# its release must still reach the camera even above a control.
++	var gui_first:bool=arena.state=="" and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]
++	if not gui_first and (world.mmo or world.view.flight_event(event)) and world.view.handle(self,event):
+ 		get_viewport().set_input_as_handled()
+ 		return
+ 	if flight_key(event):
+@@ -1588,7 +1612,7 @@ func _unhandled_input(event):
+ 	if is_instance_valid(frost_gate):return
+ 	if sailing.active:return
+ 	if nacre_choice.active or soul_index.active or tower_book.active:return
+-	if arena.state=="" and event is InputEventMouseButton and event.pressed and world.view.flight_press(self,event):
++	if arena.state=="" and event is InputEventMouseButton and event.pressed and ((world.mmo and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]) or world.view.flight_press(self,event)):
+ 		if world.view.handle(self,event):
+ 			get_viewport().set_input_as_handled()
+ 			return
+@@ -1693,12 +1717,14 @@ func _world_action(event):
+ 						request_mend(patient)
+ 						get_viewport().set_input_as_handled()
+ 						return
+-			auto_attack=false
++			if world.mmo and not town:return
++			if not world.mmo:auto_attack=false
+ 			var hit=movement_hit(event.position)
+ 			if hit!=null:
+ 				if town and sailing.ship_hit(self,hit):
+ 					get_viewport().set_input_as_handled()
+ 					return
++				if world.mmo:return
+ 				walk_target=travel_target(hit)
+ 				if town and riding:walk_target.y=player.position.y
+ 				step_mark.indicate(walk_target, player.position)
+diff --git a/Lite/game/code/shoulder_view.gd b/Lite/game/code/shoulder_view.gd
+index 07598ed..8609689 100644
+--- a/Lite/game/code/shoulder_view.gd
++++ b/Lite/game/code/shoulder_view.gd
+@@ -1,37 +1,79 @@
+ extends RefCounted
+ 
+-# A mounted double press can turn into a dive. The pointer never controls
+-# the lens. A tap without a drag still inspects or orders movement.
+-var _held_event:InputEventMouseButton
++# A single bearing drives the camera, movement, dash and point selection.
++# Manual orbit takes priority over route following and idle recentering.
++const DRAG_PIXELS:=5.
++const SENSITIVITY:=.0042
++const MIN_ZOOM:=2.4
++const MAX_ZOOM:=10.
++var yaw:=.0
++var pitch:=.14
++var _point:=Vector3.ZERO
++var _range:=4.65
++var _boss_lift:=0.
++var _rear_ease:=0.
++var _follow_delay:=0.
++var _pressed:=false
++var _dragging:=false
+ var _cursor:=Vector2.ZERO
+ var _delta:=Vector2.ZERO
+-var _diving:=false
+ var _captured:=false
+ var _old_mode:=Input.MOUSE_MODE_VISIBLE
+-var _hold_time:=0.
++var _held_event:InputEventMouseButton
++var _flight_press:=false
++var _diving:=false
+ var _pull_peak:=0.
++var _hold_time:=0.
++var _returning:=false
++var _return_yaw:=0.
++var _return_pitch:=.14
++var _return_time:=0.
++var _idle_return:=false
++var _last_position:=Vector3.INF
++var clearance:=preload("res://code/camera_clearance.gd").new()
++
++func direction(local:Vector3)->Vector3:
++	return local.rotated(Vector3.UP,-yaw)
++
++func _bearing(heading:Vector3)->float:
++	return atan2(heading.x,-heading.z)
+ 
+-func release()->void:
++func face(heading:Vector3,combat:=false)->void:
++	release()
++	if heading.x*heading.x+heading.z*heading.z>.0001:yaw=_bearing(heading)
++	pitch=.23 if combat else .14
++	_follow_delay=0.
++
++func release(reset_motion:=true)->void:
++	if reset_motion:
++		_returning=false
++		_idle_return=false
++		_follow_delay=0.
+ 	if _captured:
+ 		_captured=false
+ 		Input.mouse_mode=_old_mode
+ 		if _old_mode==Input.MOUSE_MODE_VISIBLE:Input.warp_mouse(_cursor)
+-	_held_event=null
++	_pressed=false
++	_dragging=false
++	_flight_press=false
+ 	_diving=false
+-	_delta=Vector2.ZERO
+-	_hold_time=0.
+ 	_pull_peak=0.
++	_hold_time=0.
++	_delta=Vector2.ZERO
++	_held_event=null
+ 
++# Both views wait for an unhandled world press. Once claimed, even a
++# release over a button must reach us before the GUI consumes it.
+ func flight_press(g,event:InputEventMouseButton)->bool:
+ 	return event.double_click and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT] \
+ 		and g.town and g.riding and g.hud.page=="" and g.arena.state=="" and not g.arena.choosing \
+ 		and g.gates.pending<0 and not g.mount_motion.landing and is_instance_valid(g.player) and g.player.position.y>0.
+ 
+ func flight_event(event:InputEvent)->bool:
+-	return _held_event!=null and (event is InputEventMouseMotion or (event is InputEventMouseButton and event.button_index==_held_event.button_index))
++	return _flight_press and (event is InputEventMouseMotion or (event is InputEventMouseButton and event.button_index==_held_event.button_index))
+ 
+ func cancel_dive()->void:
+-	release()
++	if _flight_press:release(false)
+ 
+ func dive_strength(dt:float)->float:
+ 	if not _diving:return 0.
+@@ -39,34 +81,257 @@ func dive_strength(dt:float)->float:
+ 	var pull:=clampf((_delta.y-8.)/142.,0.,1.)
+ 	return (.25+.75*pull)*(.64+.36*smoothstep(0.,.78,_hold_time))
+ 
++func _capture_pointer()->void:
++	# Browsers can refuse pointer lock outside a click. Keep drag usable without it.
++	if not OS.has_feature("web") and DisplayServer.get_name()!="headless" and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
++		_old_mode=Input.mouse_mode
++		_captured=true
++		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
++
++func _recenter(g)->void:
++	_returning=true
++	_return_time=0.
++	_return_yaw=_bearing(g.player.basis.z)
++	_return_pitch=.14 if g.town else .23
++	_idle_return=false
++	_follow_delay=0.
++
++func recenter_pad(g)->void:
++	if not _pressed:_recenter(g)
++
++func orbit_pad(stick:Vector2,dt:float)->void:
++	if _pressed:return
++	_returning=false
++	_idle_return=false
++	_follow_delay=2.2
++	yaw=wrapf(yaw+stick.x*2.85*dt,-PI,PI)
++	pitch=clampf(pitch+stick.y*1.72*dt,-.38,1.01)
++
++func _active(g)->bool:
++	if not is_instance_valid(g.player) or g.ending_session:return false
++	if g.arena.choosing:return false
++	if g.arena.state!="":return g.arena.state=="battle"
++	return g.hud.page=="" and (g.town or not g.run_finished)
++
+ func handle(g,event:InputEvent)->bool:
+-	if event is InputEventMouseButton and event.pressed:
+-		if not flight_press(g,event):return false
+-		release()
+-		_cursor=event.position
+-		_held_event=event.duplicate()
+-		return true
+-	if not flight_event(event):return false
+-	if event is InputEventMouseMotion:
++	if not _active(g):
++		if _pressed:release()
++		return false
++	if event is InputEventKey:
++		if event.pressed and not event.echo and event.physical_keycode==KEY_HOME and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
++			release()
++			_recenter(g)
++			return true
++		if _pressed and event.pressed and event.physical_keycode in [KEY_ESCAPE,KEY_J,KEY_P,KEY_B,KEY_I,KEY_C,KEY_T]:
++			release()
++		return false
++	if event is InputEventMouseMotion and _pressed:
+ 		_delta+=event.relative
+-		if not _diving:
+-			if _delta.length()<9.:return true
+-			if _delta.y<8. or _delta.y<absf(_delta.x)*.8:
+-				release()
++		if _flight_press:
++			if not _diving:
++				if _delta.length()<9.:return true
++				if _delta.y>=8. and _delta.y>=absf(_delta.x)*.8:
++					_diving=true
++					if g.get("harbor_pad")!=null:g.harbor_pad.hold_flight()
++					_dragging=true
++					_returning=false
++					_idle_return=false
++					# The first ARPG tap may have issued a move order.
++					if not g.world.mmo:
++						g.walk_target=null
++						g.step_mark.clear()
++					_capture_pointer()
++				elif g.world.mmo:
++					# A sideways or upward double-drag still orbits.
++					_flight_press=false
++				else:
++					cancel_dive()
++					return true
++			if _diving:
++				_pull_peak=maxf(_pull_peak,_delta.y)
++				if _delta.y<5. or _pull_peak-_delta.y>=12.:cancel_dive()
+ 				return true
+-			_diving=true
+-			if g.get("harbor_pad")!=null:g.harbor_pad.hold_flight()
+-			g.walk_target=null
+-			g.step_mark.clear()
+-			if DisplayServer.get_name()!="headless" and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+-				_old_mode=Input.mouse_mode
+-				_captured=true
+-				Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+-		_pull_peak=maxf(_pull_peak,_delta.y)
+-		if _delta.y<5. or _pull_peak-_delta.y>=12.:release()
++		if not _dragging:
++			if _delta.length()<DRAG_PIXELS:return true
++			_dragging=true
++			_returning=false
++			_idle_return=g.town
++			_capture_pointer()
++		yaw=wrapf(yaw+_delta.x*SENSITIVITY,-PI,PI)
++		pitch=clampf(pitch+_delta.y*SENSITIVITY,-.38,1.01)
++		_delta=Vector2.ZERO
++		_follow_delay=2.2
++		return true
++	if not event is InputEventMouseButton:return false
++	if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
++		var steps:=maxf(.1,absf(event.factor))
++		var amount:=(-.115 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .115)*steps
++		g.world.distance=clampf(g.world.distance*exp(amount),MIN_ZOOM,MAX_ZOOM)
++		return true
++	if event.button_index not in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:return false
++	if g.rally.mode=="preview" and not _pressed:return false
++	if event.pressed:
++		if _pressed:return true
++		# Let the GUI consume combat buttons before an orbit can claim the tap.
++		# A stale hover after a camera warp must not block a world click.
++		if g.arena.state=="battle" and g.arena.view and not g.arena.view.pick(event.position).is_empty():return false
++		if event.button_index==MOUSE_BUTTON_RIGHT and not g.town and g.arena.state=="":
++			var control:Control=g.get_viewport().gui_get_hovered_control()
++			while control:
++				if control.mouse_filter==Control.MOUSE_FILTER_STOP and control.is_visible_in_tree():
++					var local:Vector2=control.get_global_transform_with_canvas().affine_inverse()*event.position
++					if Rect2(Vector2.ZERO,control.size).has_point(local):return false
++				control=control.get_parent_control()
++		_pressed=true
++		_flight_press=flight_press(g,event)
++		_cursor=event.position
++		_delta=Vector2.ZERO
++		_held_event=event.duplicate()
++		# Remember the ally beneath the press. Committing on a tap keeps
++		# orbit drags inert even when the party runs across the pointer.
++		if not g.town and g.arena.state=="" and event.button_index==MOUSE_BUTTON_LEFT and g.profile.school==6:
++			_held_event.set_meta(&"patient",g.pick_patient(event.position))
++		if g.world.mmo and event.double_click and event.button_index==MOUSE_BUTTON_RIGHT and not _flight_press:_recenter(g)
+ 		return true
+-	var tap:bool=not _diving and not event.canceled
++	if not _pressed:return false
++	if _held_event.button_index!=event.button_index:return true
++	var recenter:bool=g.world.mmo and _held_event.double_click and _held_event.button_index==MOUSE_BUTTON_RIGHT
++	if recenter and _flight_press and not _dragging and not event.canceled:_recenter(g)
++	var tap:bool=not _dragging and not recenter and not event.canceled
+ 	var click:=_held_event
+-	release()
+-	if tap:g._world_action(click)
++	release(false)
++	if _idle_return:_follow_delay=2.2
++	# A short press retains inspection, combat targeting and arena attacks.
++	if tap and click:
++		if g.arena.state=="battle":g.arena.handle(click)
++		else:g._world_action(click)
+ 	return true
++
++func minimum_ride(g)->float:
++	var id:int=preload("res://code/vigil_book.gd").anatomy(g.profile.mount)
++	var wide:=1.0 if id in [0,2,3,12,13,14,15,16,17,18,28,29] else .0
++	var scale_at:=preload("res://code/mount_stature.gd").size_at(g)
++	var arm:=4.65+wide*.75+(.82 if id==16 else .0)
++	# In the travel form we don't get the wide exterior camera multiplier.
++	if scale_at<=2. and id in preload("res://code/mount_stature.gd").DRAGONS:
++		arm=maxf(arm,7.23 if id==0 else 6.42)
++	return arm*scale_at
++
++func follow(w,position:Vector3,dt:float,town:bool,offset:Vector3)->void:
++	var g=w.get_parent()
++	var calm:bool=g.profile.get("soothing",true)
++	var ridden:bool=town and g.riding
++	var rig:int=preload("res://code/vigil_book.gd").anatomy(g.profile.mount) if ridden else -1
++	var fresh:bool=not w.initialized or dt<=0.
++	_follow_delay=maxf(0.,_follow_delay-dt)
++	var moving:=not fresh and _last_position.is_finite() and (position-_last_position).slide(Vector3.UP).length_squared()>.000001
++	_last_position=position
++	var route:bool=g.walk_target!=null or (g.arena.state=="battle" and g.arena._walk!=null)
++	# In calm mode an idle player can look around without the camera
++	# taking the view back. Manual orbit and movement share the real yaw.
++	if calm or moving:_idle_return=false
++	if _returning and not _dragging:
++		var gap:=wrapf(_return_yaw-yaw,-PI,PI)
++		var ease:=1.-exp(-8.*dt)
++		if calm:
++			# Ramp into a bounded turn along the shortest arc. Scale both
++			# angles together, even across a hitch or the yaw seam.
++			var step:=minf(dt,.05)
++			_return_time+=step
++			var limit:=3.6*step*smoothstep(0.,.16,_return_time-step*.5)
++			var span:=Vector2(gap,_return_pitch-pitch).length()
++			ease=minf(1.-exp(-7.*step),limit/maxf(.0001,span))
++		yaw=wrapf(yaw+gap*ease,-PI,PI)
++		pitch=lerpf(pitch,_return_pitch,ease)
++		if absf(gap)<.001 and absf(pitch-_return_pitch)<.001:
++			yaw=_return_yaw
++			pitch=_return_pitch
++			_returning=false
++	elif not _pressed and _follow_delay<=0. and is_instance_valid(g.player):
++		if route:
++			var gap:=wrapf(_bearing(g.player.basis.z)-yaw,-PI,PI)
++			var step:=minf(dt,.05) if calm else dt
++			var limit:=(1.65 if calm else 2.45)*step
++			yaw=wrapf(yaw+clampf(gap*(1.-exp(-(3.2 if calm else 4.2)*step)),-limit,limit),-PI,PI)
++		elif town and _idle_return and not moving:
++			_returning=true
++			_return_yaw=_bearing(g.player.basis.z)
++			_return_pitch=.14
++			_idle_return=false
++	var forward:=direction(Vector3.FORWARD)
++	var right:=direction(Vector3.RIGHT)
++	var flying:=smoothstep(.0,7.,position.y) if ridden else .0
++	var lens:Camera3D=w.camera
++	var aspect:=maxf(.5,w.get_viewport().get_visible_rect().size.aspect())
++	var zoom:=clampf(w.distance,MIN_ZOOM,MAX_ZOOM)
++	var desired:=zoom
++	var height:=1.53
++	var shoulder:=.42
++	if ridden:
++		var min_ride:=minimum_ride(g)
++		desired=min_ride*1.36+(zoom-MIN_ZOOM)*4.3 if min_ride>20. else min_ride+zoom-MIN_ZOOM
++		desired*=clampf(sqrt(1.48/aspect),1.,1.24)
++		height=2.21 if rig not in [0,3,4] else 2.45
++		height+=preload("res://code/mount_stature.gd").shoulder(g)*.94
++		shoulder=.48
++	elif not town:
++		shoulder=.54
++		height=1.69
++	# At the nearest zoom the player can study a face from the front.
++	# At normal zoom include the feet, with enough sky for the horizon.
++	var target:=position+Vector3.UP*height+right*shoulder
++	if not town:target+=offset.limit_length(.73)*.42
++	# Ease the automatic elevation away when a player orbits or the boss
++	# falls. Leave the saved zoom, orbit and movement bearing unchanged.
++	var lift:=0.
++	if not town:
++		var rise:float=w.boss_rise(3.43)
++		if rise>0.:
++			var close:=1.-smoothstep(2.4,10.,zoom)
++			var front:Vector3=(g.enemies[0].node.position-position).slide(Vector3.UP).normalized()
++			var facing:=smoothstep(.42,.95,forward.dot(front))
++			lift=rise*(.018+.065*close)*facing*(1.-smoothstep(.04,.51,absf(pitch-.23)))
++			desired+=rise*.71*close*close
++	var blend:=1. if fresh else 1.-exp(-16.*dt)
++	_boss_lift=lerpf(_boss_lift,lift,blend)
++	var angle:=pitch+.105*flying*(1.-smoothstep(.72,1.01,pitch))-_boss_lift
++	# The drake's tail and raised reef lip cross the low rear sightline.
++	# Ease the boom up only at the bottom of the orbit. Keep the saved pitch.
++	if ridden and rig in [0,19]:
++		var heading:Vector3=g.player.basis.z.normalized()
++		var rear:=smoothstep(.94,.972,forward.dot(heading))
++		# Ease over the curled side of the tail before the sail comes into view.
++		if rig==0 and forward.cross(heading).y>0.:
++			rear=smoothstep(.9272,.9375,forward.dot(heading))
++		_rear_ease=lerpf(_rear_ease,rear,blend)
++		var dip:=maxf(.0,-angle)
++		angle+=_rear_ease*dip*dip/(dip+.135)
++	else:
++		_rear_ease=.0
++	if not town and g.toll:
++		# See over the second wing without changing the saved orbit.
++		# Taper off in both directions as the player drags away.
++		var echelon:=1.-smoothstep(.0,.54,absf(pitch-.23))
++		angle+=.285*echelon
++		desired+=2.25*echelon*smoothstep(MIN_ZOOM,4.7,zoom)
++	if ridden and desired>23.:angle=maxf(.19,.34+angle*.78)
++	var axis:=-forward*cos(angle)+Vector3.UP*sin(angle)
++	var fov:=59. if ridden else 56. if town else 60.
++	# Ease changes to the lens without delaying player tracking or
++	# collision retraction. Keep rapid clearance for giant mounts.
++	var lens_blend:=1.-exp(-9.*dt) if calm and not fresh and absf(desired-_range)<10. else blend
++	lens.fov=lerpf(lens.fov,fov,lens_blend)
++	lens.near=.075
++	_range=lerpf(_range,desired,lens_blend)
++	_point=_point.lerp(target,1. if fresh else 1.-exp(-23.*dt))
++	var eye:=_point+axis*_range
++	eye.y=maxf(.32,eye.y)
++	var subject:=position+Vector3.UP*(1.68 if not ridden else (3.03 if rig==4 else 2.98))
++	if ridden:subject.y+=preload("res://code/mount_stature.gd").shoulder(g)
++	lens.global_position=clearance.adjust(_point,eye,0. if fresh else dt,subject,ridden)
++	var arm:=lens.global_position-subject
++	var tilt:float=clearance.framing
++	var back:=(eye-_point).normalized().slerp(arm.normalized(),tilt)
++	lens.look_at(lens.global_position-back,Vector3.UP)
++	w.sky_light.global_position=position+Vector3(-1.3,2.4,.8)
++	w.initialized=true
+diff --git a/Lite/game/code/winter_menu.gd b/Lite/game/code/winter_menu.gd
+index 837713f..43a6d05 100644
+--- a/Lite/game/code/winter_menu.gd
++++ b/Lite/game/code/winter_menu.gd
+@@ -15,7 +15,7 @@ const TEXT=preload("res://art/sourcesans3.ttf")
+ const ROUTES:=["play","finder","arena","classes","sail","settings","quit","conclave"]
+ const ORDER:=[0,1,2,3,7,4,5,6]
+ const LABELS:=["Enter the World","Dungeons & Raids","Arena","Classes","Sail the Outer Isles","Options","Quit Game","Specializations"]
+-const LORE:=["University, coast and Twin Lights","Dungeons, raids and towers","Fight offline against rival wizards","Choose your school and healer specialty","Walk to the Nightjar at Lysmer Quay","Graphics, sound, controls and zoom","Close Oriveldra","40 specializations    ·    Ctrl + T in town"]
++const LORE:=["University, coast and Twin Lights","Dungeons, raids and towers","Fight offline against rival wizards","Choose your school and healer specialty","Walk to the Nightjar at Lysmer Quay","Camera, graphics, sound and controls","Close Oriveldra","40 specializations    ·    Ctrl + T in town"]
+ const LETTER:=Color("#e9e9e0")
+ const FROST:=Color("#ffe3a2")
+ var items:Array[Button]=[]
+diff --git a/Lite/game/code/world.gd b/Lite/game/code/world.gd
+index da47963..37f92f9 100644
+--- a/Lite/game/code/world.gd
++++ b/Lite/game/code/world.gd
+@@ -10,7 +10,7 @@ const MIN_ZOOM:=11.
+ const COMBAT_MIN_ZOOM:=12.8
+ const MAX_ZOOM:=25.
+ var distance:=20.:
+-	set(value):distance=clampf(value,MIN_ZOOM,MAX_ZOOM)
++	set(value):distance=clampf(value,view.MIN_ZOOM,view.MAX_ZOOM) if mmo else clampf(value,MIN_ZOOM,MAX_ZOOM)
+ var initialized=false
+ var rt_effect
+ var rt_supported=false
+@@ -149,6 +149,9 @@ func instance(asset:String):
+ 	return figure
+ 
+ func place(asset:String, actor_models:=PackedStringArray()):
++	_framed_area=null
++	_framed_roots.clear()
++	view.clearance.setup(null)
+ 	if is_instance_valid(stage):stage.free()
+ 	# Reuse the harbor, six wizard looks and five common combat rigs between
+ 	# queues. Each visit still creates new nodes. Drop mounts and unique maps.
+@@ -358,11 +361,20 @@ func _top_follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO
+ 	initialized=true;sky_light.global_position=position3+Vector3(-1.3,2.4,.8)
+ 
+ 
+-# Old saves and scripts can still query this flag, but cannot select another view.
+-const mmo:=false
++var _framed_area:Node3D
++var _framed_roots:Array=[]
++var mmo:=false
+ var _in_combat:=false
+-var _travel_zoom:=20.
+-var _combat_zoom:=20.
++var _travel_zoom:=[20.,4.65]
++var _combat_zoom:=[20.,4.7]
++
++func _remember_zoom()->void:
++	if _in_combat:_combat_zoom[int(mmo)]=distance
++	else:_travel_zoom[int(mmo)]=distance
++
++func _recall_zoom()->void:
++	distance=_combat_zoom[int(mmo)] if _in_combat else _travel_zoom[int(mmo)]
++	initialized=false
+ 
+ func place_arpg(focus:Vector3,reach:float)->void:
+ 	var axis:=HIGH_VIEW.normalized()
+@@ -373,27 +385,41 @@ func zoom_by(delta:float,town:bool)->void:
+ 
+ func zone_camera(town:bool)->void:
+ 	if _in_combat==(not town):return
+-	if _in_combat:_combat_zoom=distance
+-	else:_travel_zoom=distance
++	_remember_zoom()
+ 	_in_combat=not town
+-	distance=_combat_zoom if _in_combat else _travel_zoom
+-	initialized=false
++	_recall_zoom()
+ 
+-func perspective(_legacy_mode:bool)->void:
+-	camera.near=.20
+-	camera.fov=32.
++func perspective(over_shoulder:bool)->void:
++	view.release()
++	_remember_zoom()
++	mmo=over_shoulder
++	_recall_zoom()
++	camera.near=.075 if mmo else .2
++	camera.fov=56. if mmo else 32.
++	# Only scan scenery when switching to the shoulder camera.
++	view.clearance.setup(_framed_area if mmo and is_instance_valid(_framed_area) else null,_framed_roots)
+ 
+ func ride_clearance()->float:
+-	return _top_clearance()
++	if not mmo:return _top_clearance()
++	return view.minimum_ride(get_parent())
+ 
+-func face_view(_heading:Vector3)->void:
+-	view.release()
++func face_view(heading:Vector3)->void:
++	view.face(heading,not get_parent().town)
+ 	initialized=false
+ 
+-func frame_stage(_area:Node3D)->void:
++func frame_stage(area:Node3D)->void:
++	# Orbit against the same geometry after a late toggle. Arena spires and
++	# roaming actors added after this point handle their own visibility.
++	_framed_area=area
++	_framed_roots=area.get_children() if is_instance_valid(area) else []
++	if mmo:view.clearance.setup(area)
+ 	initialized=false
+ 
+ func view_direction(direction:Vector3)->Vector3:
++	if mmo:return view.direction(direction)
++	return arpg_direction(direction)
++
++func arpg_direction(direction:Vector3)->Vector3:
+ 	var back:=HIGH_VIEW.slide(Vector3.UP).normalized()
+ 	return Vector3.UP.cross(back)*direction.x+back*direction.z+Vector3.UP*direction.y
+ 
+@@ -414,6 +440,9 @@ func follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO):
+ 		var giant:bool=get_parent().riding and preload("res://code/mount_stature.gd").size_at(get_parent())>4.
+ 		environment_node.environment.fog_density=.0038 if giant else .0074
+ 		environment_node.environment.volumetric_fog_density=.005 if giant else .010
++	if mmo:
++		view.follow(self,position3,dt,town,focus_offset)
++		return
+ 	if not town:
+ 		var local:=position3
+ 		if get_parent().voyage.active:local.x-=get_parent().voyage.center()
+diff --git a/Lite/game/export_presets.cfg b/Lite/game/export_presets.cfg
+index 4da9f08..3a30c42 100644
+--- a/Lite/game/export_presets.cfg
++++ b/Lite/game/export_presets.cfg
+@@ -17,6 +17,6 @@ binary_format/architecture="x86_64"
+ application/modify_resources=false
+ application/product_name="Oriveldra Online — Lite"
+ application/file_description="Oriveldra Online — Lite"
+-application/file_version="10.0.14.0"
+-application/product_version="10.0.14.0"
++application/file_version="10.0.15.0"
++application/product_version="10.0.15.0"
+ 
+diff --git a/Lite/game/project.godot b/Lite/game/project.godot
+index b9800d6..ac41391 100644
+--- a/Lite/game/project.godot
++++ b/Lite/game/project.godot
+@@ -4,7 +4,7 @@ config_version=5
+ [application]
+ config/gloam_lite=true
+ run/max_fps=30
+-config/version="10.0.14"
++config/version="10.0.15"
+ config/name="Oriveldra Online — Lite"
+ ; Separate offline save for this edition.
+ config/use_custom_user_dir=true
+diff --git a/Web/game/code/arena_match.gd b/Web/game/code/arena_match.gd
+index d271e54..2e035f0 100644
+--- a/Web/game/code/arena_match.gd
++++ b/Web/game/code/arena_match.gd
+@@ -206,11 +206,13 @@ func cycle_court(step:int)->void:
+ func _lobby_camera()->void:
+ 	var point:Vector3=game.player.position
+ 	var camera:Camera3D=game.world.camera
++	# The character portrait in the lobby keeps its own fixed framing.
++	camera.fov=32.
+ 	var aspect:=camera.get_viewport().get_visible_rect().size.aspect()
+ 	var depth:=11. if game.profile.nacrewing else 7.8
+ 	var offset:=depth*tan(deg_to_rad(camera.fov*.5))*minf(aspect,1.78)*.185
+ 	var focus:=point+Vector3.UP*(.83 if game.profile.nacrewing else 1.1)
+-	focus-=game.world.view_direction(Vector3.RIGHT)*offset
++	focus-=game.world.arpg_direction(Vector3.RIGHT)*offset
+ 	game.world.place_arpg(focus,depth)
+ 	game.world.sky_light.global_position=point+Vector3(.4,2.6,1.4)
+ 	view.queue_redraw()
+@@ -460,6 +462,10 @@ func _camera(dt:=0.):
+ 				if opponent>=0:
+ 					game.world.face_view(units[opponent].node.position-units[choice].node.position)
+ 			subject=units[choice].node
++	if game.world.mmo:
++		_iso_focus=subject.position
++		game.world.follow(subject.position,dt,false)
++		return
+ 	var aim:=subject.position+Vector3(.1,.75,-.18)
+ 	if target>=0 and target<units.size() and units[target].hp>0.:
+ 		var lead:Vector3=units[target].node.position-subject.position
+@@ -533,6 +539,11 @@ func _pause():
+ 		_resume=state
+ 		state="paused"
+ 
++func _reset_zoom()->void:
++	if game.world.mmo:game.world.distance=4.7
++	else:_zoom=21.3
++	_camera()
++
+ func zoom_pad(amount:float)->void:
+ 	_zoom=clampf(_zoom+amount,15.,24.)
+ 
+@@ -557,9 +568,8 @@ func pad_button(key:int)->void:
+ 			return
+ 		"paused":
+ 			if key in [JOY_BUTTON_START,JOY_BUTTON_A]:_pause()
+-			elif key==JOY_BUTTON_Y:
+-				_zoom=21.3
+-				_camera()
++			elif key==JOY_BUTTON_Y:_reset_zoom()
++			elif key==JOY_BUTTON_X:game.set_camera_view(not game.world.mmo)
+ 			elif key==JOY_BUTTON_B:leave()
+ 			elif key==JOY_BUTTON_BACK:open()
+ 			return
+@@ -581,7 +591,8 @@ func pad_button(key:int)->void:
+ 		JOY_BUTTON_LEFT_STICK:
+ 			game.ten.switch_bank(game)
+ 		JOY_BUTTON_RIGHT_STICK:
+-			_zoom=21.3
++			if game.world.mmo:game.world.view.recenter_pad(game)
++			else:_zoom=21.3
+ 		JOY_BUTTON_X:
+ 			if dash_cd>0.:game.leap.press(dash_cd)
+ 			else:_dash(true)
+@@ -676,9 +687,11 @@ func handle(event:InputEvent) -> bool:
+ 	if state in ["result","paused"]:
+ 		if click=="close" or (down and key==KEY_ESCAPE and state=="result"):leave()
+ 		elif click=="lobby" or (down and key==KEY_K):open()
++		elif state=="paused" and click=="camera":
++			game.set_camera_view(not game.world.mmo)
++			view.queue_redraw()
+ 		elif state=="paused" and click=="zoom":
+-			_zoom=21.3
+-			_camera()
++			_reset_zoom()
+ 			view.queue_redraw()
+ 		elif state=="paused" and (click=="resume" or down and key==KEY_ESCAPE):_pause()
+ 		elif state=="result" and (click=="again" or down and key==KEY_R):start()
+@@ -716,6 +729,7 @@ func handle(event:InputEvent) -> bool:
+ 			# Body hits stay out of view.pick(). Shoulder view delivers a tap
+ 			# here only after release, and consumes an orbit without a tap.
+ 			if units[0].school==Schools.HEALER and _toggle_mend(_pick_body(event.position,true)):return true
++			if game.world.mmo:return true
+ 			auto=false
+ 			var point=game.world.ground_point(event.position)
+ 			if point!=null:_walk=_floor(point)
+@@ -848,8 +862,8 @@ func _dash(from_pad:=false):
+ 	var pos:Vector3=hero.node.position
+ 	var dir:=_direction().normalized()
+ 	if dir==Vector3.ZERO:
+-		var point=game.world.ground_point(_pointer) if not from_pad and _pointer.is_finite() else null
+-		dir=pos.direction_to(point) if point!=null and pos.distance_to(point)>.1 else hero.node.basis.z
++		var point=game.world.ground_point(_pointer) if not game.world.mmo and not from_pad and _pointer.is_finite() else null
++		dir=pos.direction_to(point) if point!=null and pos.distance_to(point)>.1 else (game.world.view_direction(Vector3.FORWARD) if game.world.mmo else hero.node.basis.z)
+ 	pos=_dash_end(pos,dir)
+ 	game.magic.arc(hero.node.position+Vector3.UP,pos+Vector3.UP,Color("#a3d8e6"),.032)
+ 	game.sound("step",true)
+diff --git a/Web/game/code/arena_view.gd b/Web/game/code/arena_view.gd
+index db58bc7..dd6391c 100644
+--- a/Web/game/code/arena_view.gd
++++ b/Web/game/code/arena_view.gd
+@@ -101,7 +101,8 @@ func _layout() -> void:
+ 			_boxes.resume = Rect2(547,353,346,45)
+ 			_boxes.lobby = Rect2(547,406,346,45)
+ 			_boxes.zoom = Rect2(547,459,346,45)
+-			_boxes.close = Rect2(547,512,346,45)
++			_boxes.camera = Rect2(547,512,346,45)
++			_boxes.close = Rect2(547,565,346,45)
+ 		"result":
+ 			_boxes.again = Rect2(359,627,211,45)
+ 			_boxes.lobby = Rect2(617,627,196,45)
+@@ -1062,7 +1063,7 @@ func _sheet(box: Rect2) -> void:
+ 
+ func _pause() -> void:
+ 	var pad:bool=arena.game.harbor_pad.using_pad
+-	_sheet(Rect2(500,225,440,384))
++	_sheet(Rect2(500,225,440,437))
+ 	if arena.size_mode==3:
+ 		_fade(Rect2(430,88,580,124),Color("#0c1c28ee"),Color("#0b1817f5"),true)
+ 		_text(446,116,548,"3v3   ·   Follow the burst",19,GOLD,MID,true)
+@@ -1079,6 +1080,7 @@ func _pause() -> void:
+ 	_action("resume","A" if pad else "Esc","Resume",true)
+ 	_action("lobby","Back" if pad else arena.game.key_label(KEY_K),"Arena lobby")
+ 	_action("zoom","Y" if pad else "","Reset zoom")
++	_action("camera","X" if pad else "","Camera    "+("MMO" if arena.game.world.mmo else "ARPG"))
+ 	_action("close","B" if pad else "","Return to Wizard University")
+ 
+ func _result() -> void:
+diff --git a/Web/game/code/camera_clearance.gd b/Web/game/code/camera_clearance.gd
+index b92dca5..8e1e4ae 100644
+--- a/Web/game/code/camera_clearance.gd
++++ b/Web/game/code/camera_clearance.gd
+@@ -49,7 +49,7 @@ var _memory:=0.
+ var _previous:=Vector3.ZERO
+ var _previous_axis:=Vector3.ZERO
+ 
+-func setup(stage:Node3D) -> void:
++func setup(stage:Node3D,roots:Variant=null) -> void:
+     framing=.0
+     _arm=-1.
+     _hold=0.
+@@ -62,9 +62,9 @@ func setup(stage:Node3D) -> void:
+     var parent:=Transform3D.IDENTITY
+     if stage.is_inside_tree() and stage.get_parent_node_3d()!=null:
+         parent=stage.get_parent_node_3d().global_transform
+-    _collect(stage,parent)
++    _collect(stage,parent,roots)
+ 
+-func _collect(node:Node,xf:Transform3D) -> void:
++func _collect(node:Node,xf:Transform3D,roots:Variant=null) -> void:
+     if node is Node3D:
+         if not node.visible:return
+         xf=node.transform if node.top_level else xf*node.transform
+@@ -79,7 +79,8 @@ func _collect(node:Node,xf:Transform3D) -> void:
+                 var batch:MultiMesh=node.multimesh
+                 if batch!=null and batch.mesh!=null and batch.transform_format==MultiMesh.TRANSFORM_3D:
+                     _batch(node,batch,xf,leaves)
+-    for child in node.get_children():_collect(child,xf)
++    for child in (roots if roots!=null else node.get_children()):
++        if is_instance_valid(child):_collect(child,xf)
+ 
+ func _batch(node:MultiMeshInstance3D,batch:MultiMesh,xf:Transform3D,leaves:bool) -> void:
+     # Read a batch once when entering the area. A missing renderer buffer
+diff --git a/Web/game/code/harbor_pad.gd b/Web/game/code/harbor_pad.gd
+index 3cd7ff0..41a45c2 100644
+--- a/Web/game/code/harbor_pad.gd
++++ b/Web/game/code/harbor_pad.gd
+@@ -244,7 +244,8 @@ func handle(g,event:InputEvent)->bool:
+ 			g.leap.hub.press(g.leap)
+ 		JOY_BUTTON_Y:g.toggle_mount()
+ 		JOY_BUTTON_RIGHT_STICK:
+-			g.world.distance=20.
++			if g.world.mmo:g.world.view.recenter_pad(g)
++			else:g.world.distance=20.
+ 		JOY_BUTTON_START:
+ 			suspend()
+ 			g.winter_gate()
+@@ -276,7 +277,8 @@ func _battle_button(g,button:int)->void:
+ 				g.request_mend(-1)
+ 			else:g.toggle_focus_order()
+ 		JOY_BUTTON_RIGHT_STICK:
+-			g.world.distance=20.
++			if g.world.mmo:g.world.view.recenter_pad(g)
++			else:g.world.distance=20.
+ 		JOY_BUTTON_BACK:
+ 			_revive_owner=g
+ 			g.set_revive_held(true)
+@@ -319,6 +321,7 @@ func steer(g,dt:float)->Vector2:
+ 	if not look.is_zero_approx():
+ 		# Gentle centre for fine aim, maximum turn rate at full deflection.
+ 		look*=.36+.64*look.length_squared()
+-		if g.arena.state=="battle":g.arena.zoom_pad(look.y*11.*dt)
++		if g.world.mmo:g.world.view.orbit_pad(look,dt)
++		elif g.arena.state=="battle":g.arena.zoom_pad(look.y*11.*dt)
+ 		else:g.world.zoom_by(look.y*11.*dt,g.town)
+ 	return movement()
+diff --git a/Web/game/code/pause_menu.gd b/Web/game/code/pause_menu.gd
+index 0f954c3..bc7d8b3 100644
+--- a/Web/game/code/pause_menu.gd
++++ b/Web/game/code/pause_menu.gd
+@@ -15,6 +15,9 @@ var game
+ var actions: Array[Button] = []
+ var music_button:Button
+ var pad_button:Button
++var camera_button:Button
++var orbit_keys:Label
++var orbit_hint:Label
+ var quick_keys:Dictionary = {}
+ var travel_keys:Label
+ var _keys:GridContainer
+@@ -47,8 +50,10 @@ func setup(owner_hud) -> void:
+ 	commands.add_theme_constant_override("separation",7)
+ 	row.add_child(commands)
+ 	action(commands,"ResumeGame","Resume",hud.close,"Esc",true)
++	action(commands,"CameraView","Camera",_toggle_camera)
++	camera_button=actions.back()
+ 	action(commands,"ResetZoom","Reset zoom",_reset_zoom)
+-	actions.back().tooltip_text="Restore the standard overhead distance. Scroll to adjust zoom."
++	actions.back().tooltip_text="Restore the default zoom for this view."
+ 	action(commands,"EditCombatLayout","Edit HUD Layout",hud.open.bind("layout"),"F10")
+ 	action(commands,"GraphicsSettings","Graphics",hud.open.bind("settings"))
+ 	if game.get("music")!=null:
+@@ -87,6 +92,7 @@ func setup(owner_hud) -> void:
+ 	tonic.visibility_changed.connect(_link_actions)
+ 	tonic.reset.visibility_changed.connect(_link_actions)
+ 	_link_actions()
++	_camera_label()
+ 	actions[0].grab_focus()
+ 	_refresh_style()
+ 
+@@ -105,12 +111,28 @@ func _link_actions() -> void:
+ 
+ func _sync_movement_keys() -> void:
+ 	if travel_keys:
+-		travel_keys.text="%s%s%s%s / LMB"%[game.key_label(KEY_W),game.key_label(KEY_A),game.key_label(KEY_S),game.key_label(KEY_D)]
++		travel_keys.text="%s%s%s%s"%[game.key_label(KEY_W),game.key_label(KEY_A),game.key_label(KEY_S),game.key_label(KEY_D)]+("" if game.world.mmo else " / LMB")
+ 	for code in quick_keys:
+ 		quick_keys[code].text=game.key_label(code)
+ 
++func _camera_label()->void:
++	var shoulder:bool=game.world.mmo
++	camera_button.text="Camera    "+("MMO" if shoulder else "ARPG")
++	camera_button.tooltip_text="Switch to the overhead ARPG view" if shoulder else "Switch to the third-person MMO view"
++	camera_button.accessibility_description=camera_button.tooltip_text
++	orbit_keys.visible=shoulder
++	orbit_hint.visible=shoulder
++	_sync_movement_keys()
++	if pad_button:_zone_text()
++
++func _toggle_camera()->void:
++	game.set_camera_view(not game.world.mmo)
++	_camera_label()
++	_control_style=-1
++	_refresh_style()
++
+ func _reset_zoom()->void:
+-	game.world.distance=20.
++	game.world.distance=(4.65 if game.town else 4.7) if game.world.mmo else 20.
+ 	game.world.follow(game.player.position,0.,game.town)
+ 	hud.toast("Zoom reset",1.2)
+ 
+@@ -230,7 +252,7 @@ func _navigation_chart(c:Control)->void:
+ 
+ func _zone_text()->void:
+ 	pad_button.text="Stick dead zone    %d%%"%game.profile.stick_zone
+-	pad_button.tooltip_text="Increase to prevent stick drift. Both sticks use this setting.\nLeft stick    Move      Right stick    Zoom      R3    Reset zoom\nSouth    Interact      West    Dash or jump      North    Mount      Start    Pause\nD-pad up / Select    Commands      L1 / R1    Journal tabs"
++	pad_button.tooltip_text="Increase to prevent stick drift. Both sticks use this setting.\nLeft stick    Move      Right stick    %s      R3    %s\nSouth    Interact      West    Dash or jump      North    Mount      Start    Pause\nD-pad up / Select    Commands      L1 / R1    Journal tabs"%(["Orbit","Recenter"] if game.world.mmo else ["Zoom","Reset zoom"])
+ 	if game.free_flight:pad_button.tooltip_text+="\nFree Flight    This session only"
+ 	pad_button.accessibility_name=pad_button.text
+ 	pad_button.accessibility_description=pad_button.tooltip_text
+@@ -263,7 +285,7 @@ func _toggle_music():
+ # Each command has a distinct motif. Draw inside the reserved left gutter only.
+ func _command_mark(c:Button)->void:
+ 	var p:=Vector2(21.,roundf(c.size.y*.5))
+-	var symbols:={"ResumeGame":1,"ResetZoom":6,"EditCombatLayout":4,"StickZone":8,"MusicLevel":8,"GraphicsSettings":6,"ReturnToLysmer":5,"QuitToDesktop":7}
++	var symbols:={"ResumeGame":1,"CameraView":2,"ResetZoom":6,"EditCombatLayout":4,"StickZone":8,"MusicLevel":8,"GraphicsSettings":6,"ReturnToLysmer":5,"QuitToDesktop":7}
+ 	var tint:=Color.WHITE if c.is_hovered() or c.has_focus() else Color(.86,.91,.96)
+ 	preload("res://code/highwater_seals.gd").stamp(c,symbols.get(str(c.name),0),p,35.,tint)
+ 
+@@ -395,6 +417,10 @@ func wizard_bindings(parent: VBoxContainer) -> void:
+ 		meaning.size_flags_horizontal = SIZE_EXPAND_FILL
+ 		grid.add_child(meaning)
+ 
++	orbit_keys=hud.label("Drag / Home",15,false,SILVER)
++	orbit_hint=hud.label("Orbit / Recenter",16,false,PEWTER)
++	grid.add_child(orbit_keys)
++	grid.add_child(orbit_hint)
+ 	_sync_movement_keys()
+ 
+ # Keep the focus owners in place. Changing device only changes the reference
+@@ -461,7 +487,7 @@ func _refresh_style():
+ 		if on:_casts[i].text=pad.menu_keys()[i] if i<3 else names[i]
+ 	if not on:return
+ 	var labels:Array=pad.menu_keys()
+-	var look:="Zoom"
++	var look:="Orbit" if game.world.mmo else "Zoom"
+ 	var entries:Array=["Left stick","Steer" if game.riding else "Move","Right stick",look]
+ 	if game.town:
+ 		if game.riding:
+@@ -473,7 +499,7 @@ func _refresh_style():
+ 	else:
+ 		entries.append_array(["D-pad L/R","Cycle enemy","D-pad U/D","Heal target" if game.profile.school==6 else "Focus / Mend",
+ 			"Hold "+labels[0],"Repeat spell",labels[3],"Dash / jump",names[6],"Crimson Tonic","Hold Select","Revive ally"])
+-	entries.append_array(["R3","Reset zoom",labels[4],"Resume"])
++	entries.append_array(["R3","Recenter" if game.world.mmo else "Reset zoom",labels[4],"Resume"])
+ 	for i in entries.size():_rows[i].text=entries[i]
+ 	_confirm_note()
+ 
+diff --git a/Web/game/code/realm.gd b/Web/game/code/realm.gd
+index d9cc22d..3564da7 100644
+--- a/Web/game/code/realm.gd
++++ b/Web/game/code/realm.gd
+@@ -269,8 +269,7 @@ func _ready():
+ 	conclave.setup(self)
+ 	add_child(world)
+ 	world.setup()
+-	profile.camera_view="arpg"
+-	world.perspective(false)
++	world.perspective(profile.camera_view=="mmo")
+ 	# Keep a player's explicit quality choice. On a first launch, start at
+ 	# maximum quality only on a device with sufficient headroom.
+ 	var fresh:bool=not FileAccess.file_exists(save_path)
+@@ -402,7 +401,10 @@ func load_profile():
+ 	var file=ConfigFile.new()
+ 	if file.load(save_path)==OK:
+ 		for k in profile.keys():
+-			if k=="camera_view":continue
++			if k=="camera_view":
++				var saved_view:Variant=file.get_value("wizard",k,"arpg")
++				profile.camera_view="mmo" if saved_view is String and saved_view=="mmo" else "arpg"
++				continue
+ 			if file.has_section_key("wizard",k):profile[k]=file.get_value("wizard",k)
+ 		var ladder:Variant=file.get_value("wizard","arena_ladder",{})
+ 		var archived:Variant=file.get_value("wizard","previous_passages",{})
+@@ -523,10 +525,29 @@ func load_profile():
+ 				if profile.tide_records.has(str(id)) and entry is int and entry>0:grand_tides[str(id)]={"best_ms":entry}
+ 		grand_records=PassageRecord.sanitize(grand_data.get("records",{}),direct_routes,profile.clears,grand_tides)
+ 		if is_instance_valid(graphics.game):graphics.apply()
+-func set_camera_view(_legacy_mode:bool)->void:
+-	# Compatibility for legacy callers. Preserve actor, movement and zoom.
+-	profile.camera_view="arpg"
+-	world.perspective(false)
++func set_camera_view(over_shoulder:bool)->void:
++	if not is_instance_valid(player) or over_shoulder==world.mmo:return
++	var former:String=profile.camera_view
++	profile.camera_view="mmo" if over_shoulder else "arpg"
++	if save()!=OK:
++		profile.camera_view=former
++		if arena.state!="":arena._say("Could not save camera settings")
++		else:hud.toast("Could not save the camera view. Try again.")
++		return
++	if over_shoulder:
++		walk_target=null
++		step_mark.clear()
++		arena._walk=null
++	world.perspective(over_shoulder)
++	if town:gates.reframe_hall(self)
++	world.face_view(player.basis.z)
++	# Reframe the existing actor. Preserve motion, altitude, target and location.
++	if arena.state!="":
++		arena._camera(0.)
++	elif not town and not run_finished and hp<=0. and crew.observed>=0 and crew.observed<companions.size():
++		world.follow(companions[crew.observed].node.position,0.,false)
++	else:
++		world.follow(player.position,0.,town)
+ 
+ func save()->Error:
+ 	if _changing_form:return OK
+@@ -972,7 +993,7 @@ func city():
+ 	if free_flight:
+ 		hud.flight_tip(true)
+ 	else:
+-		var travel:="Left-click to move"
++		var travel:="Drag to orbit   ·   Home to recenter" if world.mmo else "Left-click to move"
+ 		hud.welcome(travel+"   ·   %s walk to ship   ·   Press %s to open Instances   ·   %s portals"%[key_label(KEY_Z),key_label(KEY_I),key_label(KEY_P)])
+ 
+ func visit_college(lake:=false) -> void:
+@@ -1448,6 +1469,7 @@ func movement_hit(screen:Vector2):
+ 	return Plane(Vector3.UP,player.position.y).intersects_ray(lens.project_ray_origin(screen),lens.project_ray_normal(screen))
+ 
+ func _input(event):
++	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE,KEY_I,KEY_T,KEY_F6,KEY_F9,KEY_F12,KEY_M,KEY_B,KEY_P]:world.view.release()
+ 	if is_node_ready() and not frontier.map.visible and conclave.handle(event):
+ 		get_viewport().set_input_as_handled()
+ 		return
+@@ -1483,8 +1505,10 @@ func _input(event):
+ 		if event is InputEventKey and not event.echo and event.physical_keycode==KEY_ESCAPE:gates.cancel(self)
+ 		get_viewport().set_input_as_handled()
+ 		return
+-	# The GUI gets first refusal on a dive press. Continue tracking a claimed gesture over UI.
+-	if world.view.flight_event(event) and world.view.handle(self,event):
++	# Keep ordinary world presses behind the GUI. Once an orbit or dive starts,
++	# its release must still reach the camera even above a control.
++	var gui_first:bool=arena.state=="" and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]
++	if not gui_first and (world.mmo or world.view.flight_event(event)) and world.view.handle(self,event):
+ 		get_viewport().set_input_as_handled()
+ 		return
+ 	if flight_key(event):
+@@ -1593,7 +1617,7 @@ func _unhandled_input(event):
+ 	if is_instance_valid(frost_gate):return
+ 	if sailing.active:return
+ 	if nacre_choice.active or soul_index.active or tower_book.active:return
+-	if arena.state=="" and event is InputEventMouseButton and event.pressed and world.view.flight_press(self,event):
++	if arena.state=="" and event is InputEventMouseButton and event.pressed and ((world.mmo and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]) or world.view.flight_press(self,event)):
+ 		if world.view.handle(self,event):
+ 			get_viewport().set_input_as_handled()
+ 			return
+@@ -1698,12 +1722,14 @@ func _world_action(event):
+ 						request_mend(patient)
+ 						get_viewport().set_input_as_handled()
+ 						return
+-			auto_attack=false
++			if world.mmo and not town:return
++			if not world.mmo:auto_attack=false
+ 			var hit=movement_hit(event.position)
+ 			if hit!=null:
+ 				if town and sailing.ship_hit(self,hit):
+ 					get_viewport().set_input_as_handled()
+ 					return
++				if world.mmo:return
+ 				walk_target=travel_target(hit)
+ 				if town and riding:walk_target.y=player.position.y
+ 				step_mark.indicate(walk_target, player.position)
+diff --git a/Web/game/code/shoulder_view.gd b/Web/game/code/shoulder_view.gd
+index 07598ed..8609689 100644
+--- a/Web/game/code/shoulder_view.gd
++++ b/Web/game/code/shoulder_view.gd
+@@ -1,37 +1,79 @@
+ extends RefCounted
+ 
+-# A mounted double press can turn into a dive. The pointer never controls
+-# the lens. A tap without a drag still inspects or orders movement.
+-var _held_event:InputEventMouseButton
++# A single bearing drives the camera, movement, dash and point selection.
++# Manual orbit takes priority over route following and idle recentering.
++const DRAG_PIXELS:=5.
++const SENSITIVITY:=.0042
++const MIN_ZOOM:=2.4
++const MAX_ZOOM:=10.
++var yaw:=.0
++var pitch:=.14
++var _point:=Vector3.ZERO
++var _range:=4.65
++var _boss_lift:=0.
++var _rear_ease:=0.
++var _follow_delay:=0.
++var _pressed:=false
++var _dragging:=false
+ var _cursor:=Vector2.ZERO
+ var _delta:=Vector2.ZERO
+-var _diving:=false
+ var _captured:=false
+ var _old_mode:=Input.MOUSE_MODE_VISIBLE
+-var _hold_time:=0.
++var _held_event:InputEventMouseButton
++var _flight_press:=false
++var _diving:=false
+ var _pull_peak:=0.
++var _hold_time:=0.
++var _returning:=false
++var _return_yaw:=0.
++var _return_pitch:=.14
++var _return_time:=0.
++var _idle_return:=false
++var _last_position:=Vector3.INF
++var clearance:=preload("res://code/camera_clearance.gd").new()
++
++func direction(local:Vector3)->Vector3:
++	return local.rotated(Vector3.UP,-yaw)
++
++func _bearing(heading:Vector3)->float:
++	return atan2(heading.x,-heading.z)
+ 
+-func release()->void:
++func face(heading:Vector3,combat:=false)->void:
++	release()
++	if heading.x*heading.x+heading.z*heading.z>.0001:yaw=_bearing(heading)
++	pitch=.23 if combat else .14
++	_follow_delay=0.
++
++func release(reset_motion:=true)->void:
++	if reset_motion:
++		_returning=false
++		_idle_return=false
++		_follow_delay=0.
+ 	if _captured:
+ 		_captured=false
+ 		Input.mouse_mode=_old_mode
+ 		if _old_mode==Input.MOUSE_MODE_VISIBLE:Input.warp_mouse(_cursor)
+-	_held_event=null
++	_pressed=false
++	_dragging=false
++	_flight_press=false
+ 	_diving=false
+-	_delta=Vector2.ZERO
+-	_hold_time=0.
+ 	_pull_peak=0.
++	_hold_time=0.
++	_delta=Vector2.ZERO
++	_held_event=null
+ 
++# Both views wait for an unhandled world press. Once claimed, even a
++# release over a button must reach us before the GUI consumes it.
+ func flight_press(g,event:InputEventMouseButton)->bool:
+ 	return event.double_click and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT] \
+ 		and g.town and g.riding and g.hud.page=="" and g.arena.state=="" and not g.arena.choosing \
+ 		and g.gates.pending<0 and not g.mount_motion.landing and is_instance_valid(g.player) and g.player.position.y>0.
+ 
+ func flight_event(event:InputEvent)->bool:
+-	return _held_event!=null and (event is InputEventMouseMotion or (event is InputEventMouseButton and event.button_index==_held_event.button_index))
++	return _flight_press and (event is InputEventMouseMotion or (event is InputEventMouseButton and event.button_index==_held_event.button_index))
+ 
+ func cancel_dive()->void:
+-	release()
++	if _flight_press:release(false)
+ 
+ func dive_strength(dt:float)->float:
+ 	if not _diving:return 0.
+@@ -39,34 +81,257 @@ func dive_strength(dt:float)->float:
+ 	var pull:=clampf((_delta.y-8.)/142.,0.,1.)
+ 	return (.25+.75*pull)*(.64+.36*smoothstep(0.,.78,_hold_time))
+ 
++func _capture_pointer()->void:
++	# Browsers can refuse pointer lock outside a click. Keep drag usable without it.
++	if not OS.has_feature("web") and DisplayServer.get_name()!="headless" and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
++		_old_mode=Input.mouse_mode
++		_captured=true
++		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
++
++func _recenter(g)->void:
++	_returning=true
++	_return_time=0.
++	_return_yaw=_bearing(g.player.basis.z)
++	_return_pitch=.14 if g.town else .23
++	_idle_return=false
++	_follow_delay=0.
++
++func recenter_pad(g)->void:
++	if not _pressed:_recenter(g)
++
++func orbit_pad(stick:Vector2,dt:float)->void:
++	if _pressed:return
++	_returning=false
++	_idle_return=false
++	_follow_delay=2.2
++	yaw=wrapf(yaw+stick.x*2.85*dt,-PI,PI)
++	pitch=clampf(pitch+stick.y*1.72*dt,-.38,1.01)
++
++func _active(g)->bool:
++	if not is_instance_valid(g.player) or g.ending_session:return false
++	if g.arena.choosing:return false
++	if g.arena.state!="":return g.arena.state=="battle"
++	return g.hud.page=="" and (g.town or not g.run_finished)
++
+ func handle(g,event:InputEvent)->bool:
+-	if event is InputEventMouseButton and event.pressed:
+-		if not flight_press(g,event):return false
+-		release()
+-		_cursor=event.position
+-		_held_event=event.duplicate()
+-		return true
+-	if not flight_event(event):return false
+-	if event is InputEventMouseMotion:
++	if not _active(g):
++		if _pressed:release()
++		return false
++	if event is InputEventKey:
++		if event.pressed and not event.echo and event.physical_keycode==KEY_HOME and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
++			release()
++			_recenter(g)
++			return true
++		if _pressed and event.pressed and event.physical_keycode in [KEY_ESCAPE,KEY_J,KEY_P,KEY_B,KEY_I,KEY_C,KEY_T]:
++			release()
++		return false
++	if event is InputEventMouseMotion and _pressed:
+ 		_delta+=event.relative
+-		if not _diving:
+-			if _delta.length()<9.:return true
+-			if _delta.y<8. or _delta.y<absf(_delta.x)*.8:
+-				release()
++		if _flight_press:
++			if not _diving:
++				if _delta.length()<9.:return true
++				if _delta.y>=8. and _delta.y>=absf(_delta.x)*.8:
++					_diving=true
++					if g.get("harbor_pad")!=null:g.harbor_pad.hold_flight()
++					_dragging=true
++					_returning=false
++					_idle_return=false
++					# The first ARPG tap may have issued a move order.
++					if not g.world.mmo:
++						g.walk_target=null
++						g.step_mark.clear()
++					_capture_pointer()
++				elif g.world.mmo:
++					# A sideways or upward double-drag still orbits.
++					_flight_press=false
++				else:
++					cancel_dive()
++					return true
++			if _diving:
++				_pull_peak=maxf(_pull_peak,_delta.y)
++				if _delta.y<5. or _pull_peak-_delta.y>=12.:cancel_dive()
+ 				return true
+-			_diving=true
+-			if g.get("harbor_pad")!=null:g.harbor_pad.hold_flight()
+-			g.walk_target=null
+-			g.step_mark.clear()
+-			if DisplayServer.get_name()!="headless" and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+-				_old_mode=Input.mouse_mode
+-				_captured=true
+-				Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+-		_pull_peak=maxf(_pull_peak,_delta.y)
+-		if _delta.y<5. or _pull_peak-_delta.y>=12.:release()
++		if not _dragging:
++			if _delta.length()<DRAG_PIXELS:return true
++			_dragging=true
++			_returning=false
++			_idle_return=g.town
++			_capture_pointer()
++		yaw=wrapf(yaw+_delta.x*SENSITIVITY,-PI,PI)
++		pitch=clampf(pitch+_delta.y*SENSITIVITY,-.38,1.01)
++		_delta=Vector2.ZERO
++		_follow_delay=2.2
++		return true
++	if not event is InputEventMouseButton:return false
++	if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
++		var steps:=maxf(.1,absf(event.factor))
++		var amount:=(-.115 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .115)*steps
++		g.world.distance=clampf(g.world.distance*exp(amount),MIN_ZOOM,MAX_ZOOM)
++		return true
++	if event.button_index not in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:return false
++	if g.rally.mode=="preview" and not _pressed:return false
++	if event.pressed:
++		if _pressed:return true
++		# Let the GUI consume combat buttons before an orbit can claim the tap.
++		# A stale hover after a camera warp must not block a world click.
++		if g.arena.state=="battle" and g.arena.view and not g.arena.view.pick(event.position).is_empty():return false
++		if event.button_index==MOUSE_BUTTON_RIGHT and not g.town and g.arena.state=="":
++			var control:Control=g.get_viewport().gui_get_hovered_control()
++			while control:
++				if control.mouse_filter==Control.MOUSE_FILTER_STOP and control.is_visible_in_tree():
++					var local:Vector2=control.get_global_transform_with_canvas().affine_inverse()*event.position
++					if Rect2(Vector2.ZERO,control.size).has_point(local):return false
++				control=control.get_parent_control()
++		_pressed=true
++		_flight_press=flight_press(g,event)
++		_cursor=event.position
++		_delta=Vector2.ZERO
++		_held_event=event.duplicate()
++		# Remember the ally beneath the press. Committing on a tap keeps
++		# orbit drags inert even when the party runs across the pointer.
++		if not g.town and g.arena.state=="" and event.button_index==MOUSE_BUTTON_LEFT and g.profile.school==6:
++			_held_event.set_meta(&"patient",g.pick_patient(event.position))
++		if g.world.mmo and event.double_click and event.button_index==MOUSE_BUTTON_RIGHT and not _flight_press:_recenter(g)
+ 		return true
+-	var tap:bool=not _diving and not event.canceled
++	if not _pressed:return false
++	if _held_event.button_index!=event.button_index:return true
++	var recenter:bool=g.world.mmo and _held_event.double_click and _held_event.button_index==MOUSE_BUTTON_RIGHT
++	if recenter and _flight_press and not _dragging and not event.canceled:_recenter(g)
++	var tap:bool=not _dragging and not recenter and not event.canceled
+ 	var click:=_held_event
+-	release()
+-	if tap:g._world_action(click)
++	release(false)
++	if _idle_return:_follow_delay=2.2
++	# A short press retains inspection, combat targeting and arena attacks.
++	if tap and click:
++		if g.arena.state=="battle":g.arena.handle(click)
++		else:g._world_action(click)
+ 	return true
++
++func minimum_ride(g)->float:
++	var id:int=preload("res://code/vigil_book.gd").anatomy(g.profile.mount)
++	var wide:=1.0 if id in [0,2,3,12,13,14,15,16,17,18,28,29] else .0
++	var scale_at:=preload("res://code/mount_stature.gd").size_at(g)
++	var arm:=4.65+wide*.75+(.82 if id==16 else .0)
++	# In the travel form we don't get the wide exterior camera multiplier.
++	if scale_at<=2. and id in preload("res://code/mount_stature.gd").DRAGONS:
++		arm=maxf(arm,7.23 if id==0 else 6.42)
++	return arm*scale_at
++
++func follow(w,position:Vector3,dt:float,town:bool,offset:Vector3)->void:
++	var g=w.get_parent()
++	var calm:bool=g.profile.get("soothing",true)
++	var ridden:bool=town and g.riding
++	var rig:int=preload("res://code/vigil_book.gd").anatomy(g.profile.mount) if ridden else -1
++	var fresh:bool=not w.initialized or dt<=0.
++	_follow_delay=maxf(0.,_follow_delay-dt)
++	var moving:=not fresh and _last_position.is_finite() and (position-_last_position).slide(Vector3.UP).length_squared()>.000001
++	_last_position=position
++	var route:bool=g.walk_target!=null or (g.arena.state=="battle" and g.arena._walk!=null)
++	# In calm mode an idle player can look around without the camera
++	# taking the view back. Manual orbit and movement share the real yaw.
++	if calm or moving:_idle_return=false
++	if _returning and not _dragging:
++		var gap:=wrapf(_return_yaw-yaw,-PI,PI)
++		var ease:=1.-exp(-8.*dt)
++		if calm:
++			# Ramp into a bounded turn along the shortest arc. Scale both
++			# angles together, even across a hitch or the yaw seam.
++			var step:=minf(dt,.05)
++			_return_time+=step
++			var limit:=3.6*step*smoothstep(0.,.16,_return_time-step*.5)
++			var span:=Vector2(gap,_return_pitch-pitch).length()
++			ease=minf(1.-exp(-7.*step),limit/maxf(.0001,span))
++		yaw=wrapf(yaw+gap*ease,-PI,PI)
++		pitch=lerpf(pitch,_return_pitch,ease)
++		if absf(gap)<.001 and absf(pitch-_return_pitch)<.001:
++			yaw=_return_yaw
++			pitch=_return_pitch
++			_returning=false
++	elif not _pressed and _follow_delay<=0. and is_instance_valid(g.player):
++		if route:
++			var gap:=wrapf(_bearing(g.player.basis.z)-yaw,-PI,PI)
++			var step:=minf(dt,.05) if calm else dt
++			var limit:=(1.65 if calm else 2.45)*step
++			yaw=wrapf(yaw+clampf(gap*(1.-exp(-(3.2 if calm else 4.2)*step)),-limit,limit),-PI,PI)
++		elif town and _idle_return and not moving:
++			_returning=true
++			_return_yaw=_bearing(g.player.basis.z)
++			_return_pitch=.14
++			_idle_return=false
++	var forward:=direction(Vector3.FORWARD)
++	var right:=direction(Vector3.RIGHT)
++	var flying:=smoothstep(.0,7.,position.y) if ridden else .0
++	var lens:Camera3D=w.camera
++	var aspect:=maxf(.5,w.get_viewport().get_visible_rect().size.aspect())
++	var zoom:=clampf(w.distance,MIN_ZOOM,MAX_ZOOM)
++	var desired:=zoom
++	var height:=1.53
++	var shoulder:=.42
++	if ridden:
++		var min_ride:=minimum_ride(g)
++		desired=min_ride*1.36+(zoom-MIN_ZOOM)*4.3 if min_ride>20. else min_ride+zoom-MIN_ZOOM
++		desired*=clampf(sqrt(1.48/aspect),1.,1.24)
++		height=2.21 if rig not in [0,3,4] else 2.45
++		height+=preload("res://code/mount_stature.gd").shoulder(g)*.94
++		shoulder=.48
++	elif not town:
++		shoulder=.54
++		height=1.69
++	# At the nearest zoom the player can study a face from the front.
++	# At normal zoom include the feet, with enough sky for the horizon.
++	var target:=position+Vector3.UP*height+right*shoulder
++	if not town:target+=offset.limit_length(.73)*.42
++	# Ease the automatic elevation away when a player orbits or the boss
++	# falls. Leave the saved zoom, orbit and movement bearing unchanged.
++	var lift:=0.
++	if not town:
++		var rise:float=w.boss_rise(3.43)
++		if rise>0.:
++			var close:=1.-smoothstep(2.4,10.,zoom)
++			var front:Vector3=(g.enemies[0].node.position-position).slide(Vector3.UP).normalized()
++			var facing:=smoothstep(.42,.95,forward.dot(front))
++			lift=rise*(.018+.065*close)*facing*(1.-smoothstep(.04,.51,absf(pitch-.23)))
++			desired+=rise*.71*close*close
++	var blend:=1. if fresh else 1.-exp(-16.*dt)
++	_boss_lift=lerpf(_boss_lift,lift,blend)
++	var angle:=pitch+.105*flying*(1.-smoothstep(.72,1.01,pitch))-_boss_lift
++	# The drake's tail and raised reef lip cross the low rear sightline.
++	# Ease the boom up only at the bottom of the orbit. Keep the saved pitch.
++	if ridden and rig in [0,19]:
++		var heading:Vector3=g.player.basis.z.normalized()
++		var rear:=smoothstep(.94,.972,forward.dot(heading))
++		# Ease over the curled side of the tail before the sail comes into view.
++		if rig==0 and forward.cross(heading).y>0.:
++			rear=smoothstep(.9272,.9375,forward.dot(heading))
++		_rear_ease=lerpf(_rear_ease,rear,blend)
++		var dip:=maxf(.0,-angle)
++		angle+=_rear_ease*dip*dip/(dip+.135)
++	else:
++		_rear_ease=.0
++	if not town and g.toll:
++		# See over the second wing without changing the saved orbit.
++		# Taper off in both directions as the player drags away.
++		var echelon:=1.-smoothstep(.0,.54,absf(pitch-.23))
++		angle+=.285*echelon
++		desired+=2.25*echelon*smoothstep(MIN_ZOOM,4.7,zoom)
++	if ridden and desired>23.:angle=maxf(.19,.34+angle*.78)
++	var axis:=-forward*cos(angle)+Vector3.UP*sin(angle)
++	var fov:=59. if ridden else 56. if town else 60.
++	# Ease changes to the lens without delaying player tracking or
++	# collision retraction. Keep rapid clearance for giant mounts.
++	var lens_blend:=1.-exp(-9.*dt) if calm and not fresh and absf(desired-_range)<10. else blend
++	lens.fov=lerpf(lens.fov,fov,lens_blend)
++	lens.near=.075
++	_range=lerpf(_range,desired,lens_blend)
++	_point=_point.lerp(target,1. if fresh else 1.-exp(-23.*dt))
++	var eye:=_point+axis*_range
++	eye.y=maxf(.32,eye.y)
++	var subject:=position+Vector3.UP*(1.68 if not ridden else (3.03 if rig==4 else 2.98))
++	if ridden:subject.y+=preload("res://code/mount_stature.gd").shoulder(g)
++	lens.global_position=clearance.adjust(_point,eye,0. if fresh else dt,subject,ridden)
++	var arm:=lens.global_position-subject
++	var tilt:float=clearance.framing
++	var back:=(eye-_point).normalized().slerp(arm.normalized(),tilt)
++	lens.look_at(lens.global_position-back,Vector3.UP)
++	w.sky_light.global_position=position+Vector3(-1.3,2.4,.8)
++	w.initialized=true
+diff --git a/Web/game/code/winter_menu.gd b/Web/game/code/winter_menu.gd
+index d08da86..162c299 100644
+--- a/Web/game/code/winter_menu.gd
++++ b/Web/game/code/winter_menu.gd
+@@ -15,7 +15,7 @@ const TEXT=preload("res://art/sourcesans3.ttf")
+ const ROUTES:=["play","finder","arena","classes","sail","settings","quit","conclave"]
+ const ORDER:=[0,1,2,3,7,4,5,6]
+ const LABELS:=["Enter the World","Dungeons & Raids","Arena","Classes","Sail the Outer Isles","Options","Quit Game","Specializations"]
+-const LORE:=["University, coast and Twin Lights","Dungeons, raids and towers","Fight offline against rival wizards","Choose your school and healer specialty","Walk to the Nightjar at Lysmer Quay","Graphics, sound, controls and zoom","Close Oriveldra","40 specializations    ·    Shift + T in town"]
++const LORE:=["University, coast and Twin Lights","Dungeons, raids and towers","Fight offline against rival wizards","Choose your school and healer specialty","Walk to the Nightjar at Lysmer Quay","Camera, graphics, sound and controls","Close Oriveldra","40 specializations    ·    Shift + T in town"]
+ const LETTER:=Color("#e9e9e0")
+ const FROST:=Color("#ffe3a2")
+ var items:Array[Button]=[]
+diff --git a/Web/game/code/world.gd b/Web/game/code/world.gd
+index da47963..37f92f9 100644
+--- a/Web/game/code/world.gd
++++ b/Web/game/code/world.gd
+@@ -10,7 +10,7 @@ const MIN_ZOOM:=11.
+ const COMBAT_MIN_ZOOM:=12.8
+ const MAX_ZOOM:=25.
+ var distance:=20.:
+-	set(value):distance=clampf(value,MIN_ZOOM,MAX_ZOOM)
++	set(value):distance=clampf(value,view.MIN_ZOOM,view.MAX_ZOOM) if mmo else clampf(value,MIN_ZOOM,MAX_ZOOM)
+ var initialized=false
+ var rt_effect
+ var rt_supported=false
+@@ -149,6 +149,9 @@ func instance(asset:String):
+ 	return figure
+ 
+ func place(asset:String, actor_models:=PackedStringArray()):
++	_framed_area=null
++	_framed_roots.clear()
++	view.clearance.setup(null)
+ 	if is_instance_valid(stage):stage.free()
+ 	# Reuse the harbor, six wizard looks and five common combat rigs between
+ 	# queues. Each visit still creates new nodes. Drop mounts and unique maps.
+@@ -358,11 +361,20 @@ func _top_follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO
+ 	initialized=true;sky_light.global_position=position3+Vector3(-1.3,2.4,.8)
+ 
+ 
+-# Old saves and scripts can still query this flag, but cannot select another view.
+-const mmo:=false
++var _framed_area:Node3D
++var _framed_roots:Array=[]
++var mmo:=false
+ var _in_combat:=false
+-var _travel_zoom:=20.
+-var _combat_zoom:=20.
++var _travel_zoom:=[20.,4.65]
++var _combat_zoom:=[20.,4.7]
++
++func _remember_zoom()->void:
++	if _in_combat:_combat_zoom[int(mmo)]=distance
++	else:_travel_zoom[int(mmo)]=distance
++
++func _recall_zoom()->void:
++	distance=_combat_zoom[int(mmo)] if _in_combat else _travel_zoom[int(mmo)]
++	initialized=false
+ 
+ func place_arpg(focus:Vector3,reach:float)->void:
+ 	var axis:=HIGH_VIEW.normalized()
+@@ -373,27 +385,41 @@ func zoom_by(delta:float,town:bool)->void:
+ 
+ func zone_camera(town:bool)->void:
+ 	if _in_combat==(not town):return
+-	if _in_combat:_combat_zoom=distance
+-	else:_travel_zoom=distance
++	_remember_zoom()
+ 	_in_combat=not town
+-	distance=_combat_zoom if _in_combat else _travel_zoom
+-	initialized=false
++	_recall_zoom()
+ 
+-func perspective(_legacy_mode:bool)->void:
+-	camera.near=.20
+-	camera.fov=32.
++func perspective(over_shoulder:bool)->void:
++	view.release()
++	_remember_zoom()
++	mmo=over_shoulder
++	_recall_zoom()
++	camera.near=.075 if mmo else .2
++	camera.fov=56. if mmo else 32.
++	# Only scan scenery when switching to the shoulder camera.
++	view.clearance.setup(_framed_area if mmo and is_instance_valid(_framed_area) else null,_framed_roots)
+ 
+ func ride_clearance()->float:
+-	return _top_clearance()
++	if not mmo:return _top_clearance()
++	return view.minimum_ride(get_parent())
+ 
+-func face_view(_heading:Vector3)->void:
+-	view.release()
++func face_view(heading:Vector3)->void:
++	view.face(heading,not get_parent().town)
+ 	initialized=false
+ 
+-func frame_stage(_area:Node3D)->void:
++func frame_stage(area:Node3D)->void:
++	# Orbit against the same geometry after a late toggle. Arena spires and
++	# roaming actors added after this point handle their own visibility.
++	_framed_area=area
++	_framed_roots=area.get_children() if is_instance_valid(area) else []
++	if mmo:view.clearance.setup(area)
+ 	initialized=false
+ 
+ func view_direction(direction:Vector3)->Vector3:
++	if mmo:return view.direction(direction)
++	return arpg_direction(direction)
++
++func arpg_direction(direction:Vector3)->Vector3:
+ 	var back:=HIGH_VIEW.slide(Vector3.UP).normalized()
+ 	return Vector3.UP.cross(back)*direction.x+back*direction.z+Vector3.UP*direction.y
+ 
+@@ -414,6 +440,9 @@ func follow(position3:Vector3,dt:float,town:bool,focus_offset:=Vector3.ZERO):
+ 		var giant:bool=get_parent().riding and preload("res://code/mount_stature.gd").size_at(get_parent())>4.
+ 		environment_node.environment.fog_density=.0038 if giant else .0074
+ 		environment_node.environment.volumetric_fog_density=.005 if giant else .010
++	if mmo:
++		view.follow(self,position3,dt,town,focus_offset)
++		return
+ 	if not town:
+ 		var local:=position3
+ 		if get_parent().voyage.active:local.x-=get_parent().voyage.center()
+diff --git a/Web/game/project.godot b/Web/game/project.godot
+index 2c9a99a..5946078 100644
+--- a/Web/game/project.godot
++++ b/Web/game/project.godot
+@@ -4,7 +4,7 @@ config_version=5
+ [application]
+ config/gloam_lite=true
+ run/max_fps=30
+-config/version="10.0.14"
++config/version="10.0.15"
+ config/name="Oriveldra Online - Web Lite"
+ ; Separate offline save for this edition.
+ config/use_custom_user_dir=true
