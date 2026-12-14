@@ -80,8 +80,8 @@ static func prepare(index: int) -> ArrayMesh:
 	stone.code = """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
-uniform sampler2D pores : repeat_enable, filter_linear_mipmap;
-uniform sampler2D slate : repeat_enable, filter_linear_mipmap;
+uniform sampler2D pores : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D slate : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float pearl = 0.0;
 varying vec2 bed;
 void vertex() { bed = VERTEX.xz; }

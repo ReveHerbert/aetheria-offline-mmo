@@ -1,5 +1,15 @@
 # World of Wizard Gang · Project notes
 
+## December 15, 2026 — Bronze and salt at Lysmer
+
+The paired dragons in the harbor seal have a worn bronze outline. Water darkens the lower paving stones. Salt catches the light along the drying edges, and each slab has its own pattern of cracks. [Lysmer in Ultra at 1920 × 1080](Previews/Native-Lysmer-Ultra.png)
+
+The folds in a Wizard’s cape now keep their color when they narrow to less than a pixel. The cloth shader limits the light on a fold before converting its color. This removes the white disks that could obscure a sleeve or the back of a cloak with 4× MSAA. The staff crystals and lamps retain their glow.
+
+Open **Esc → Graphics** to select Ultra or toggle ambient occlusion. [The live Vulkan panel](Previews/Native-PC-Ultra.png) shows the active renderer, the buffering request and the Reflex status. Automatic selects Ultra on a Vulkan RTX 4080 with 24 GB of system memory when at least 4 GiB remains available. Low memory favors Balanced.
+
+The exported Windows client passed 19 preset selection cases and the settings, save and keyboard checks at 1280 × 720 and 1920 × 1080 in Vulkan and OpenGL on a GeForce GTX 1650. The Vulkan Ultra captures went from five and six dark pixels inside blown-out highlights to zero at both resolutions. The driver completed a paced present and reported NVIDIA Reflex On + Boost in Vulkan. OpenGL left it off. The test harness stopped an initial 1080p Vulkan run after the screenshots to keep memory available for Windows. A second run with a warm cache completed. The Vulkan loader also reported missing third-party overlay manifests. Hardware ray tracing, RTX 4080 performance and latency remain unmeasured.
+
 ## 12 December 2026 — The Pearl Ossuary in Stone
 
 The silver lettering above Lysmer now reads *World of Wizard Gang*. A small dragon rests on the curve of a churchwarden pipe beneath the title. The Windows client still reads the original Wizard profile directory. [The harbor at launch](Previews/Native-World-of-Wizard-Gang.png)

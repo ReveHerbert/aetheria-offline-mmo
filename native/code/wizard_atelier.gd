@@ -206,6 +206,7 @@ func build_studio() -> void:
 	view.transparent_bg=true
 	view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	view.msaa_3d=Viewport.MSAA_4X
+	view.anisotropic_filtering_level=Viewport.ANISOTROPY_16X
 	view.size=Vector2i(640,480)
 	add_child(view)
 	_preview.texture=view.get_texture()
@@ -219,7 +220,7 @@ func build_studio() -> void:
 	env.ambient_light_energy=.43
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode=Environment.TONE_MAPPER_ACES
-	env.ssao_enabled=true
+	env.ssao_enabled=_game.graphics.forward_plus and _game.profile.ambient_occlusion
 	env.ssao_radius=.14
 	env.ssao_intensity=1.
 	var room:=WorldEnvironment.new()
@@ -263,6 +264,7 @@ func plinth(radius:float,height:float,y:float,tint:Color,metal:float) -> void:
 	var mat:=StandardMaterial3D.new()
 	mat.albedo_color=tint
 	mat.albedo_texture=preload("res://art/slate.webp")
+	mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.roughness=.83
 	mat.metallic=metal
 	stage.material_override=mat

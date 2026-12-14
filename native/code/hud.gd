@@ -233,6 +233,8 @@ func open(which:String):
 			return
 		"equipment","stable":character_menu(content,which)
 		"settings":
+			modal.offset_top=-312.
+			modal.offset_bottom=312.
 			var graphics_menu = load("res://code/graphics_menu.gd").new()
 			content.add_child(graphics_menu)
 			graphics_menu.setup(self)

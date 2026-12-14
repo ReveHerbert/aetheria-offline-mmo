@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
-uniform sampler2D slate : repeat_enable,filter_linear_mipmap;
+uniform sampler2D slate : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 world_pos;
 void vertex(){
  world_pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;

@@ -1,4 +1,5 @@
 extends Node3D
+signal raytracing_changed
 var environment_node:WorldEnvironment
 var stage
 var water
@@ -8,6 +9,7 @@ var distance=20.0
 var initialized=false
 var rt_effect
 var rt_supported=false
+var rt_error := ""
 var cached_scenes={}
 var stage_asset=""
 var moon:DirectionalLight3D
@@ -40,12 +42,17 @@ func setup() -> void:
 	harbor_surface = mat
 	water.mesh=plane;water.material_override=mat;water.position.y=-1.42;add_child(water)
 	var device=RenderingServer.get_rendering_device()
-	rt_supported=device!=null and device.has_feature(RenderingDevice.SUPPORTS_RAYTRACING_PIPELINE)
+	rt_supported = device != null and RenderingServer.get_current_rendering_method() == "forward_plus" \
+			and RenderingServer.get_current_rendering_driver_name() == "vulkan" \
+			and device.has_feature(RenderingDevice.SUPPORTS_RAYTRACING_PIPELINE)
 	var revival = FieldRevival.new()
 	add_child(revival)
 	revival.setup(get_parent())
 
 func raytracing_active() -> bool:
+	return raytracing_requested() and rt_effect.get_render_status() == "active"
+
+func raytracing_requested() -> bool:
 	if not rt_supported or not is_instance_valid(rt_effect) or not rt_effect.enabled:
 		return false
 	var compositor = environment_node.compositor
@@ -53,14 +60,38 @@ func raytracing_active() -> bool:
 
 func set_raytracing(on:bool) -> bool:
 	if not rt_supported:return false
-	if on and not rt_effect:
-		rt_effect=load("res://addons/True_Ray_Tracing/RayTracing.gd").new()
-		rt_effect.render_in_editor=false;rt_effect.samples_per_frame=1;rt_effect.max_reflection_bounces=2
-		rt_effect.max_multimesh_instances=4096;rt_effect.effect_callback_type=CompositorEffect.EFFECT_CALLBACK_TYPE_PRE_TRANSPARENT
-		var compositor=Compositor.new();compositor.compositor_effects=[rt_effect];environment_node.compositor=compositor
-	elif not on and rt_effect:
-		environment_node.compositor=null;rt_effect=null
+	if on == raytracing_requested(): return true
+	rt_error = ""
+	if on:
+		var script := preload("res://addons/True_Ray_Tracing/RayTracing.gd")
+		rt_effect = script.new()
+		rt_effect.render_in_editor = false
+		rt_effect.debug_mode = script.DebugMode.HYBRID_REFLECTIONS
+		rt_effect.global_illumination = false
+		rt_effect.samples_per_frame = 1
+		rt_effect.max_reflection_bounces = 1
+		rt_effect.temporal_accumulation = false
+		rt_effect.denoiser_enabled = false
+		rt_effect.max_multimesh_instances = 4096
+		rt_effect.render_status_changed.connect(_trace_status.bind(rt_effect.get_instance_id()))
+		var compositor := Compositor.new()
+		compositor.compositor_effects = [rt_effect]
+		environment_node.compositor = compositor
+	else:
+		environment_node.compositor = null
+		rt_effect = null
+	raytracing_changed.emit()
 	return true
+
+func _trace_status(status: String, emitter: int) -> void:
+	# A render-thread callback may arrive after toggling off or restarting.
+	if not is_instance_valid(rt_effect) or emitter != rt_effect.get_instance_id(): return
+	if status == "failed":
+		rt_error = rt_effect.get_render_error()
+		environment_node.compositor = null
+		rt_effect = null
+		push_warning("Ray-traced reflections unavailable: " + rt_error)
+	raytracing_changed.emit()
 
 func instance(asset:String):
 	if not cached_scenes.has(asset):
@@ -81,6 +112,7 @@ func place(asset:String, actor_models:=PackedStringArray()):
 	water.material_override = harbor_surface
 	stage_asset=asset
 	stage=load("res://code/wyrm_landing.gd").new() if asset=="wyrm_landing" else instance(asset)
+	if stage_asset == "lysmer": preload("res://code/harbor_paving.gd").dress(stage)
 	add_child(stage);initialized=false
 	for batch in stage.find_children("*","MultiMeshInstance3D",true,false):
 		var geometry:MultiMesh=batch.multimesh
@@ -95,7 +127,7 @@ func place(asset:String, actor_models:=PackedStringArray()):
 	var env=environment_node.environment
 	env.fog_density=.0028 if asset=="lysmer" else .0045
 	env.ambient_light_energy=.42 if crypt else .46 if vault else .61
-	env.volumetric_fog_enabled=(crypt or vault) and get_parent().graphics.active=="high"
+	get_parent().graphics.refresh_effects()
 	if crypt or vault:
 		env.volumetric_fog_density=.009 if vault else .012
 		env.volumetric_fog_albedo=Color("#96aebb")

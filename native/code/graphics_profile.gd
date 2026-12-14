@@ -1,14 +1,17 @@
 extends RefCounted
 
-const MODES := ["auto", "balanced", "high"]
+const MODES := ["auto", "balanced", "high", "ultra"]
 const MIB := 1048576
 const AUTO_HEADROOM := 2048 * MIB
+const SWAPCHAIN_SETTING := "rendering/rendering_device/vsync/swapchain_image_count"
 var game
 var automatic := "high"
 var active := ""
 var shadow_size := 4096
+var local_shadow_size := 4096
+var forward_plus := false
 
-static func choose_automatic(memory: Dictionary) -> String:
+static func choose_automatic(memory: Dictionary, adapter := "", vulkan := false) -> String:
 	# Some Windows VMs report the total commit limit as "available". Include
 	# physical capacity and free RAM before choosing the more costly effects.
 	var physical := int(memory.get("physical", -1))
@@ -16,12 +19,22 @@ static func choose_automatic(memory: Dictionary) -> String:
 	var available := int(memory.get("available", -1))
 	if physical > 0 and physical <= 8192 * MIB: return "balanced"
 	if free >= 0 and free < 1536 * MIB: return "balanced"
-	return "balanced" if available >= 0 and available < AUTO_HEADROOM else "high"
+	if available >= 0 and available < AUTO_HEADROOM: return "balanced"
+	# Allow some RAM to be reserved by Windows or the VM. Never infer a
+	# 4080 from the amount of system RAM or from a generic NVIDIA device.
+	if vulkan and "rtx 4080" in adapter.to_lower() and physical >= 22 * 1024 * MIB:
+		if free >= 4096 * MIB and (available < 0 or available >= 4096 * MIB):
+			return "ultra"
+	return "high"
 
 func setup(realm) -> void:
 	game = realm
-	automatic = choose_automatic(OS.get_memory_info())
+	forward_plus = RenderingServer.get_rendering_device() != null and RenderingServer.get_current_rendering_method() == "forward_plus"
+	automatic = choose_automatic(OS.get_memory_info(), RenderingServer.get_video_adapter_name(),
+			forward_plus and RenderingServer.get_current_rendering_driver_name() == "vulkan")
 	if game.profile.get("graphics_mode", "auto") not in MODES: game.profile.graphics_mode = "auto"
+	if not game.world.raytracing_changed.is_connected(refresh_effects):
+		game.world.raytracing_changed.connect(refresh_effects)
 	apply()
 
 func select(mode: String) -> void:
@@ -32,17 +45,55 @@ func select(mode: String) -> void:
 
 func apply() -> void:
 	var chosen: String = automatic if game.profile.graphics_mode == "auto" else game.profile.graphics_mode
-	if chosen == active: return
+	if chosen == active:
+		refresh_effects()
+		return
 	active = chosen
-	var high := active == "high"
-	shadow_size = 4096 if high else 2048
-	game.get_viewport().positional_shadow_atlas_size = shadow_size
+	var high := active != "balanced"
+	var ultra := active == "ultra"
+	shadow_size = 8192 if ultra else (4096 if high else 2048)
+	local_shadow_size = 4096 if high else 2048
+	var view: Viewport = game.get_viewport()
+	view.anisotropic_filtering_level = Viewport.ANISOTROPY_16X
+	view.positional_shadow_atlas_size = local_shadow_size
+	view.texture_mipmap_bias = -.35 if ultra else (-.15 if high else 0.)
+	view.msaa_3d = Viewport.MSAA_4X if ultra else (Viewport.MSAA_2X if high else Viewport.MSAA_DISABLED)
+	if forward_plus:
+		view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if not high else Viewport.SCREEN_SPACE_AA_DISABLED
 	var depth_16 := bool(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/16_bits", true))
 	RenderingServer.directional_shadow_atlas_set_size(shadow_size, depth_16)
-	var environment: Environment = game.world.environment_node.environment
-	environment.ssr_enabled = high
-	environment.ssao_enabled = high
-	environment.volumetric_fog_enabled = high and game.world.stage_asset in ["bellcrypt", "glassvault"]
+	var softness := RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM
+	if high: softness = RenderingServer.SHADOW_QUALITY_SOFT_ULTRA if ultra else RenderingServer.SHADOW_QUALITY_SOFT_HIGH
+	RenderingServer.directional_soft_shadow_filter_set_quality(softness)
+	RenderingServer.positional_soft_shadow_filter_set_quality(softness)
 	var moon: DirectionalLight3D = game.world.moon
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if high else DirectionalLight3D.SHADOW_ORTHOGONAL
 	moon.directional_shadow_max_distance = 58. if high else 40.
+	moon.directional_shadow_blend_splits = high
+	moon.light_angular_distance = .42 if high else 0.
+	if forward_plus:
+		var quality := RenderingServer.ENV_SSAO_QUALITY_MEDIUM
+		if high: quality = RenderingServer.ENV_SSAO_QUALITY_ULTRA if ultra else RenderingServer.ENV_SSAO_QUALITY_HIGH
+		RenderingServer.environment_set_ssao_quality(quality, not high, .68 if ultra else .5, 2, 45., 65.)
+	refresh_effects()
+
+func refresh_effects() -> void:
+	var environment: Environment = game.world.environment_node.environment
+	var detailed := forward_plus and active != "balanced"
+	environment.ssr_enabled = detailed and not game.world.raytracing_active()
+	environment.ssr_max_steps = 96 if active == "ultra" else 48
+	environment.ssao_enabled = forward_plus and game.profile.ambient_occlusion
+	environment.volumetric_fog_enabled = detailed and game.world.stage_asset in ["bellcrypt", "glassvault"]
+
+func toggle_occlusion() -> void:
+	if not forward_plus: return
+	game.profile.ambient_occlusion = not game.profile.ambient_occlusion
+	refresh_effects()
+	game.save()
+
+func triple_buffer_requested() -> bool:
+	return RenderingServer.get_current_rendering_driver_name() == "vulkan" and int(ProjectSettings.get_setting(SWAPCHAIN_SETTING)) == 3
+
+func boost_active() -> bool:
+	# Only a successful driver handshake and presentation can set this flag.
+	return bool(ProjectSettings.get_meta(&"wwg_reflex_boost_active", false))

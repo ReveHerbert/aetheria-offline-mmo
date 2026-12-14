@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, depth_draw_never, diffuse_burley, specular_schlick_ggx;
 
-uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool is_warning = false;
 uniform float gap_x = 0.0;
 uniform float gap_half = 1.65;

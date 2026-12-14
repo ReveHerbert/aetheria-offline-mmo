@@ -70,15 +70,22 @@ In the Wizard Atelier, choose an appearance and drag the figure to rotate it.
 Portrait inspects the face. Full figure shows the robes. Cast previews a spell motion.
 Your chosen name and appearance save to the local Wizard profile.
 Esc pauses. F11 switches fullscreen. Graphics shows the GPU and resolution.
-Automatic chooses a render quality at startup. Balanced uses 2048-pixel
-shadows and sky reflections. High uses 4096-pixel shadows, screen-space
-reflections and ambient occlusion. Your choice takes effect immediately
-and saves with the Wizard. Both profiles render at native resolution.
+Automatic picks a preset at startup. Choose Balanced if memory runs low.
+All presets use native resolution and 16x anisotropic filtering.
+Balanced uses 2048-pixel shadows. High uses 4096-pixel shadows and 2x MSAA.
+Ultra uses 8192-pixel directional shadows, 4096-pixel local shadows and 4x MSAA.
+In Vulkan, High and Ultra add screen-space reflections. Toggle ambient
+occlusion separately to adjust the shading in creases and around feet.
+Your graphics choices take effect immediately and save with your Wizard.
+The Vulkan client requests V-Sync and three swapchain images. The driver
+determines the final image count. NVIDIA Reflex shows On + Boost only
+after the driver successfully presents a frame with latency control.
 Combat HUD size in Graphics adjusts the action bar, party and boss displays.
 F10 opens the combat layout editor in Lysmer or pauses an active encounter.
 Drag frames or select one with Tab. Arrow keys move it one pixel in the layout.
 Shift plus an arrow moves it ten. Enter applies the layout. Esc discards edits.
-Hardware ray tracing is available when the Vulkan driver reports support.
+Experimental ray-traced reflections require a compatible Vulkan GPU and driver.
+If tracing cannot start, the game restores the reflections for your preset.
 
 Native profiles save under the current Windows user's Godot app data.
 

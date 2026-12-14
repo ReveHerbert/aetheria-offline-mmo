@@ -4,6 +4,12 @@ World of Wizard Gang is an offline Windows action RPG. You begin in Lysmer as a 
 
 ## Winterglass preview for Windows
 
+### Bronze and salt at Lysmer
+
+![The Wizard and the bronze dragon seal in Ultra](Previews/Native-Lysmer-Ultra.png)
+
+Look for the thin salt lines on the wet stone and the bronze inlay around the dragons. Open **Esc → Graphics** to try [Ultra](Previews/Native-PC-Ultra.png).
+
 ### The Pearl Ossuary in Stone
 
 ![The harbor of Lysmer](Previews/Native-World-of-Wizard-Gang.png)
@@ -224,9 +230,17 @@ Your first High Tide victory awards the **Tideglass Prism**. Press **I** in Lysm
 
 ## Graphics
 
-Open **Esc → Graphics** to see your GPU, window resolution and active render quality. **Automatic** chooses a profile at startup using system memory. **Balanced** uses a 2048-pixel directional shadow map and sky reflections. **High** uses 4096-pixel shadows, screen-space reflections and ambient occlusion. Both render the 3D world and interface at the window's native resolution. Changing quality takes effect immediately and saves with your Wizard. [Graphics panel](Previews/Native-Graphics-Settings.png)
+Open **Esc → Graphics** to see your GPU, window resolution and [active settings](Previews/Native-PC-Ultra.png). All presets use native resolution and 16× anisotropic filtering. The game saves changes with your Wizard.
 
-The renderer uses Vulkan Forward+. Hardware ray tracing has a separate switch on supported devices. Ray tracing and RTX 4080 performance still require verification on compatible hardware.
+| Preset | Directional shadows | Edge smoothing | Vulkan reflections |
+| --- | --- | --- | --- |
+| Balanced | 2048 px | FXAA in Forward+ | Sky |
+| High | 4096 px | 2× MSAA | Screen space |
+| Ultra | 8192 px | 4× MSAA | Screen space |
+
+**Automatic** checks the GPU and available memory at startup. It can select Ultra on an RTX 4080 running Vulkan with 24 GB of system RAM. Use Balanced if memory runs low. In Forward+, you can switch ambient occlusion independently. Experimental hardware reflections require a compatible Vulkan GPU and driver.
+
+The Windows client requests three swapchain images with V-Sync. The driver selects the final count. **NVIDIA Reflex On + Boost** appears after the driver completes a paced present. See [the engine patch and build instructions](engine/reflex/README.md) to reproduce this feature. Stock Godot templates leave Boost unavailable.
 
 **Combat HUD size** in the same menu changes the size of the party frames, spell bar, resource globes and boss warnings. Choose Compact, Standard or Large. The game saves this setting with your Wizard.
 

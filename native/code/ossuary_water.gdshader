@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
-uniform sampler2D current_grain : repeat_enable, filter_linear_mipmap;
+uniform sampler2D current_grain : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec2 coast;
 
 void vertex() {

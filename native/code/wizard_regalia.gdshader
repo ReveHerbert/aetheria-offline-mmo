@@ -48,7 +48,8 @@ void fragment() {
 		vec2 warp_weft = cos(fract(threads) * 6.28318) * filtered;
 		// Project the cloth from three axes so the repeat keeps its width
 		// around the shoulders, the raised collar and the back of the cape.
-		vec3 weight = pow(abs(normalize(local_normal)),vec3(6.));
+		vec3 axis = local_normal / max(length(local_normal), .0001);
+		vec3 weight = pow(abs(axis),vec3(6.));
 		weight /= max(dot(weight,vec3(1.)),.001);
 		vec3 p = local_point * 1.15;
 		vec3 thread = texture(brocade,vec2(p.z,-p.y)+.5).rgb * weight.x;
@@ -56,7 +57,7 @@ void fragment() {
 		thread += texture(brocade,vec2(p.x,-p.y)+.5).rgb * weight.z;
 		// These vertex dyes are baked in linear color. Evaluate them and the
 		// photographed cloth in one space before limiting the brightest silk.
-		vec3 dye = pow(max(COLOR.rgb,vec3(0.)),vec3(1./2.2));
+		vec3 dye = pow(clamp(COLOR.rgb,vec3(0.),vec3(1.)),vec3(1./2.2));
 		vec3 yarn = OUTPUT_IS_SRGB ? thread : pow(max(thread,vec3(0.)),vec3(1./2.2));
 		float glint = smoothstep(.26,.60,dot(yarn,vec3(.25,.55,.2)));
 		vec3 cloth = mix(yarn,dye,.38);
@@ -73,8 +74,11 @@ void fragment() {
 				* min(1.,.020/footprint_y);
 		cloth *= mix(vec3(1.),vec3(.57,.62,.67),facing);
 		cloth = mix(cloth,vec3(.415,.364,.282),braid*.73);
-		cloth *= drape * (.94 + grain*.17 + .028*(warp_weft.x+warp_weft.y));
-		ALBEDO = OUTPUT_IS_SRGB ? cloth : pow(cloth,vec3(2.0));
+		// At a subpixel fold, MSAA can shade outside the triangle. Keep
+		// the interpolated light within the range of the original pleats.
+		cloth *= clamp(drape, .40, 1.10) * (.94 + grain*.17 + .028*(warp_weft.x+warp_weft.y));
+		cloth = clamp(cloth, vec3(0.), vec3(1.));
+		ALBEDO = OUTPUT_IS_SRGB ? cloth : cloth * cloth;
 		ROUGHNESS = .94 - .16*glint - .20*braid;
 		SPECULAR = .17 + .085*glint + .10*braid;
 	} else if (surface_kind == 2) {

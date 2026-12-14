@@ -89,7 +89,7 @@ var selected_enemy: Dictionary = {}:
 		if not enemy.is_empty():focus_order.dismiss_selection_hint(self,enemy)
 var pick_shapes:Dictionary={}
 var routes=[]
-var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"tide_records":{},"passage_records":{},"rt":false,"graphics_mode":"auto","hud_scale":1,"hud_layout":{}}
+var profile={"hero_name":"Aster","look":0,"mount":0,"focus":0,"clears":{},"tide_records":{},"passage_records":{},"rt":null,"ambient_occlusion":true,"graphics_mode":"auto","hud_scale":1,"hud_layout":{}}
 var town=true
 var site=0
 var chamber=0
@@ -170,7 +170,9 @@ func _ready():
 		var ambience=AudioStreamPlayer.new();var shore=load("res://art/lysmer_tide.wav")
 		shore.loop_mode=AudioStreamWAV.LOOP_FORWARD;shore.loop_end=int(shore.get_length()*shore.mix_rate)
 		ambience.stream=shore;ambience.volume_db=-6;add_child(ambience);ambience.play()
-	if profile.rt and world.rt_supported:world.set_raytracing(true)
+	# Unset follows the 4080 recommendation. A saved off switch always wins.
+	var enable_rt: bool = profile.rt if profile.rt is bool else graphics.automatic == "ultra"
+	if enable_rt and world.rt_supported:world.set_raytracing(true)
 	if QA and "--crusher-qa" in OS.get_cmdline_user_args():
 		join(6)
 		set_physics_process(false)
@@ -180,9 +182,14 @@ func _ready():
 func load_profile():
 	var file=ConfigFile.new()
 	if file.load(save_path)==OK:
-		for k in profile.keys():profile[k]=file.get_value("wizard",k,profile[k])
+		for k in profile.keys():
+			if file.has_section_key("wizard",k):profile[k]=file.get_value("wizard",k)
 		var saved_graphics: Variant = file.get_value("wizard","graphics_mode","auto")
 		profile.graphics_mode = saved_graphics if saved_graphics in graphics.MODES else "auto"
+		var saved_ao: Variant = file.get_value("wizard","ambient_occlusion",true)
+		profile.ambient_occlusion = saved_ao if saved_ao is bool else true
+		var saved_rt: Variant = file.get_value("wizard","rt") if file.has_section_key("wizard","rt") else null
+		profile.rt = saved_rt if saved_rt is bool else null
 		profile.hud_layout=Hud.CombatHud.sanitize_layout(file.get_value("wizard","hud_layout",{}))
 		if is_instance_valid(hud.fight_hud) and not is_instance_valid(hud.layout_editor):
 			hud.fight_hud.set_layout(profile.hud_layout)
@@ -263,8 +270,8 @@ func equip(which,id):
 		elif which=="stable":profile.mount=id;riding=true;rebuild_player()
 	save()
 func toggle_rt():
-	if world.set_raytracing(not world.raytracing_active()):
-		profile.rt=world.raytracing_active();save()
+	if world.set_raytracing(not world.raytracing_requested()):
+		profile.rt=world.raytracing_requested();save()
 func toggle_mount():
 	if town:riding=not riding;rebuild_player()
 

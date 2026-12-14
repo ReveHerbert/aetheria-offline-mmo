@@ -18,8 +18,8 @@ static func sculpt() -> ArrayMesh:
 	finish.code = """
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
-uniform sampler2D patina : repeat_enable, filter_linear_mipmap;
-uniform sampler2D slate : repeat_enable, filter_linear_mipmap;
+uniform sampler2D patina : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D slate : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 shell_pos;
 void vertex() { shell_pos = VERTEX; }
 void fragment(){

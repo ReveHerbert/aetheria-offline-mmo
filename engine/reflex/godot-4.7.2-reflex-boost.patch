@@ -1,0 +1,416 @@
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+--- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
+@@ -35,6 +35,10 @@
+ #include "core/os/os.h"
+ #include "core/templates/fixed_vector.h"
+ #include "drivers/vulkan/vulkan_hooks.h"
++
++#ifdef WINDOWS_ENABLED
++#include "wwg_reflex.inc"
++#endif
+ 
+ #include <thirdparty/misc/smolv.h>
+ 
+@@ -664,6 +668,10 @@
+ 	}
+ #endif
+ 
++#ifdef WINDOWS_ENABLED
++	wwg_reflex_supported = WWGReflex::supported(physical_device, context_driver->functions_get(), device_extensions.ptr(), device_extension_count);
++#endif
++
+ 	// Enable all extensions that are supported and requested.
+ 	for (uint32_t i = 0; i < device_extension_count; i++) {
+ 		CharString extension_name(device_extensions[i].extensionName);
+@@ -1483,6 +1491,23 @@
+ 		}
+ 	}
+ 
++#ifdef WINDOWS_ENABLED
++	const uint32_t base_extension_count = enabled_extension_names.size();
++	VkPhysicalDevicePresentIdFeaturesKHR reflex_present = {};
++	VkPhysicalDeviceTimelineSemaphoreFeatures reflex_timeline = {};
++	if (wwg_reflex_supported) {
++		enabled_extension_names.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
++		enabled_extension_names.push_back(VK_NV_LOW_LATENCY_2_EXTENSION_NAME);
++		reflex_present.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR;
++		reflex_present.presentId = VK_TRUE;
++		reflex_present.pNext = create_info_next;
++		reflex_timeline.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
++		reflex_timeline.timelineSemaphore = VK_TRUE;
++		reflex_timeline.pNext = &reflex_present;
++		create_info_next = &reflex_timeline;
++	}
++#endif
++
+ 	VkDeviceCreateInfo create_info = {};
+ 	create_info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+ 	create_info.pNext = create_info_next;
+@@ -1497,6 +1522,15 @@
+ 		ERR_FAIL_COND_V_MSG(!device_created, ERR_CANT_CREATE, "Couldn't create a Vulkan device through the VulkanHooks singleton.");
+ 	} else {
+ 		VkResult err = vkCreateDevice(physical_device, &create_info, VKC::get_allocation_callbacks(VK_OBJECT_TYPE_DEVICE), &vk_device);
++#ifdef WINDOWS_ENABLED
++		if (wwg_reflex_supported && (err == VK_ERROR_FEATURE_NOT_PRESENT || err == VK_ERROR_EXTENSION_NOT_PRESENT || err == VK_ERROR_INITIALIZATION_FAILED)) {
++			wwg_reflex_supported = false;
++			create_info.pNext = reflex_present.pNext;
++			create_info.enabledExtensionCount = base_extension_count;
++			WARN_PRINT("Retrying Vulkan device creation without Reflex Boost.");
++			err = vkCreateDevice(physical_device, &create_info, VKC::get_allocation_callbacks(VK_OBJECT_TYPE_DEVICE), &vk_device);
++		}
++#endif
+ 		ERR_FAIL_COND_V_MSG(err != VK_SUCCESS, ERR_CANT_CREATE, vformat("Couldn't create Vulkan device (VkResult error %d).", err));
+ 	}
+ 
+@@ -3312,6 +3346,9 @@
+ 		present_info.pResults = results.ptr();
+ 
+ 		device_queue.submit_mutex.lock();
++#ifdef WINDOWS_ENABLED
++		const int reflex_window = WWGReflex::before_present(vk_device, present_info);
++#endif
+ #if defined(SWAPPY_FRAME_PACING_ENABLED)
+ 		if (swappy_frame_pacer_enable) {
+ 			err = SwappyVk_queuePresent(device_queue.queue, &present_info);
+@@ -3323,6 +3360,11 @@
+ #endif
+ 
+ 		device_queue.submit_mutex.unlock();
++#ifdef WINDOWS_ENABLED
++		if (reflex_window >= 0) {
++			WWGReflex::after_present(err, present_info.pResults + reflex_window);
++		}
++#endif
+ 
+ 		// Set the index to an invalid value. If any of the swap chains returned out of date, indicate it should be resized the next time it's acquired.
+ 		bool any_result_is_out_of_date = false;
+@@ -3635,6 +3677,9 @@
+ 			SwappyVk_setWindow(vk_device, swap_chain->vk_swapchain, nullptr);
+ 			SwappyVk_destroySwapchain(vk_device, swap_chain->vk_swapchain);
+ 		}
++#endif
++#ifdef WINDOWS_ENABLED
++		WWGReflex::detach(vk_device, swap_chain->vk_swapchain);
+ #endif
+ 		device_functions.DestroySwapchainKHR(vk_device, swap_chain->vk_swapchain, VKC::get_allocation_callbacks(VK_OBJECT_TYPE_SWAPCHAIN_KHR));
+ 		swap_chain->vk_swapchain = VK_NULL_HANDLE;
+@@ -3842,7 +3887,28 @@
+ 	swap_create_info.compositeAlpha = composite_alpha;
+ 	swap_create_info.presentMode = present_mode;
+ 	swap_create_info.clipped = true;
++#ifdef WINDOWS_ENABLED
++	VkSwapchainLatencyCreateInfoNV reflex_chain = {};
++	const bool use_reflex = wwg_reflex_supported && Thread::is_main_thread() && !WWGReflex::session.chain;
++	if (use_reflex) {
++		reflex_chain.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_LATENCY_CREATE_INFO_NV;
++		reflex_chain.latencyModeEnable = VK_TRUE;
++		reflex_chain.pNext = swap_create_info.pNext;
++		swap_create_info.pNext = &reflex_chain;
++	}
++#endif
+ 	err = device_functions.CreateSwapchainKHR(vk_device, &swap_create_info, VKC::get_allocation_callbacks(VK_OBJECT_TYPE_SWAPCHAIN_KHR), &swap_chain->vk_swapchain);
++#ifdef WINDOWS_ENABLED
++	if (use_reflex) {
++		if (err == VK_SUCCESS) {
++			WWGReflex::attach(vk_device, swap_chain->vk_swapchain, context_driver->functions_get().GetDeviceProcAddr);
++		} else if (err == VK_ERROR_INITIALIZATION_FAILED || err == VK_ERROR_FEATURE_NOT_PRESENT) {
++			swap_create_info.pNext = reflex_chain.pNext;
++			WARN_PRINT("Retrying swapchain creation without Reflex Boost.");
++			err = device_functions.CreateSwapchainKHR(vk_device, &swap_create_info, VKC::get_allocation_callbacks(VK_OBJECT_TYPE_SWAPCHAIN_KHR), &swap_chain->vk_swapchain);
++		}
++	}
++#endif
+ 	ERR_FAIL_COND_V_MSG(err != VK_SUCCESS, ERR_CANT_CREATE, vformat("Couldn't create Vulkan swapchain (VkResult error %d).", err));
+ 
+ #if defined(SWAPPY_FRAME_PACING_ENABLED)
+diff --git a/drivers/vulkan/rendering_device_driver_vulkan.h b/drivers/vulkan/rendering_device_driver_vulkan.h
+--- a/drivers/vulkan/rendering_device_driver_vulkan.h
++++ b/drivers/vulkan/rendering_device_driver_vulkan.h
+@@ -147,6 +147,9 @@
+ 	VkPhysicalDeviceProperties physical_device_properties = {};
+ 	VkPhysicalDeviceFeatures physical_device_features = {};
+ 	VkPhysicalDeviceFeatures requested_device_features = {};
++#ifdef WINDOWS_ENABLED
++	bool wwg_reflex_supported = false;
++#endif
+ 	HashMap<CharString, bool> requested_device_extensions;
+ 	HashSet<CharString> enabled_device_extension_names;
+ 	TightLocalVector<TightLocalVector<Queue>> queue_families;
+diff --git a/platform/windows/os_windows.cpp b/platform/windows/os_windows.cpp
+--- a/platform/windows/os_windows.cpp
++++ b/platform/windows/os_windows.cpp
+@@ -83,6 +83,7 @@
+ 
+ #if defined(VULKAN_ENABLED)
+ #include "drivers/vulkan/rendering_context_driver_vulkan.h"
++#include "drivers/vulkan/wwg_reflex.h"
+ #endif
+ #if defined(D3D12_ENABLED)
+ #include "drivers/d3d12/rendering_context_driver_d3d12.h"
+@@ -2349,6 +2350,9 @@
+ 	while (true) {
+ 		GodotProfileFrameMark;
+ 		GodotProfileZone("OS_Windows::run");
++#ifdef VULKAN_ENABLED
++		WWGReflex::before_input();
++#endif
+ 		DisplayServer::get_singleton()->process_events(); // get rid of pending events
+ 		if (Main::iteration()) {
+ 			break;
+diff --git a/platform/windows/display_server_windows.cpp b/platform/windows/display_server_windows.cpp
+--- a/platform/windows/display_server_windows.cpp
++++ b/platform/windows/display_server_windows.cpp
+@@ -62,6 +62,7 @@
+ 
+ #if defined(VULKAN_ENABLED)
+ #include "rendering_context_driver_vulkan_windows.h"
++#include "drivers/vulkan/wwg_reflex.h"
+ #endif
+ #if defined(D3D12_ENABLED)
+ #include "drivers/d3d12/rendering_context_driver_d3d12.h"
+@@ -6431,6 +6432,9 @@
+ 
+ 			switch (uMsg) {
+ 				case WM_LBUTTONDOWN: {
++#ifdef VULKAN_ENABLED
++					WWGReflex::left_click();
++#endif
+ 					mb->set_pressed(true);
+ 					mb->set_button_index(MouseButton::LEFT);
+ 				} break;
+diff --git a/main/main.cpp b/main/main.cpp
+--- a/main/main.cpp
++++ b/main/main.cpp
+@@ -29,6 +29,10 @@
+ /**************************************************************************/
+ 
+ #include "main.h"
++
++#if defined(WINDOWS_ENABLED) && defined(VULKAN_ENABLED)
++#include "drivers/vulkan/wwg_reflex.h"
++#endif
+ 
+ #include "core/config/engine.h"
+ #include "core/config/project_settings.h"
+@@ -5073,6 +5077,10 @@
+ 	NavigationServer3D::get_singleton()->process(process_step * time_scale);
+ #endif // NAVIGATION_3D_DISABLED
+ 
++#if defined(WINDOWS_ENABLED) && defined(VULKAN_ENABLED)
++	WWGReflex::begin_render();
++#endif
++
+ 	GodotProfileZoneGrouped(_profile_zone, "RenderingServer::sync");
+ 	RenderingServer::get_singleton()->sync(); //sync if still drawing from previous frames.
+ 
+diff --git a/drivers/vulkan/wwg_reflex.h b/drivers/vulkan/wwg_reflex.h
+new file mode 100644
+--- /dev/null
++++ b/drivers/vulkan/wwg_reflex.h
+@@ -0,0 +1,8 @@
++// World of Wizard Gang. Included only by the Windows Vulkan build.
++#pragma once
++
++namespace WWGReflex {
++void before_input();
++void left_click();
++void begin_render();
++} // namespace WWGReflex
+diff --git a/drivers/vulkan/wwg_reflex.inc b/drivers/vulkan/wwg_reflex.inc
+new file mode 100644
+--- /dev/null
++++ b/drivers/vulkan/wwg_reflex.inc
+@@ -0,0 +1,192 @@
++// Included once in rendering_device_driver_vulkan.cpp, Windows Vulkan only.
++#include "wwg_reflex.h"
++#include "core/os/thread.h"
++#include <cstring>
++
++namespace WWGReflex {
++
++// Godot's normal Windows game loop has exactly one presentable game window
++// and runs the rendering server on the main thread. Do not mix frames from
++// different devices, render threads, editor viewports or extra swapchains.
++enum class Phase { READY, SIMULATING, RENDERING, PRESENTING };
++
++struct Session {
++	VkDevice device = VK_NULL_HANDLE;
++	VkSwapchainKHR chain = VK_NULL_HANDLE;
++	VkSemaphore timeline = VK_NULL_HANDLE;
++	PFN_vkSetLatencySleepModeNV set_mode = nullptr;
++	PFN_vkLatencySleepNV sleep = nullptr;
++	PFN_vkSetLatencyMarkerNV mark = nullptr;
++	PFN_vkWaitSemaphores wait = nullptr;
++	uint64_t frame = 0;
++	Phase phase = Phase::READY;
++	bool reported = false;
++};
++
++static Session session;
++
++static bool supported(VkPhysicalDevice p_gpu, const RenderingContextDriverVulkan::Functions &p_dispatch,
++		const VkExtensionProperties *p_extensions, uint32_t p_count) {
++	if (!Thread::is_main_thread() || OS::get_singleton()->is_separate_thread_rendering_enabled() ||
++			Engine::get_singleton()->is_editor_hint() || VulkanHooks::get_singleton() ||
++			!p_dispatch.GetPhysicalDeviceFeatures2 || !p_dispatch.GetDeviceProcAddr ||
++			!bool(ProjectSettings::get_singleton()->get_setting("rendering/driver/nvidia/reflex_boost", false))) {
++		return false;
++	}
++	VkPhysicalDeviceProperties props = {};
++	vkGetPhysicalDeviceProperties(p_gpu, &props);
++	if (props.vendorID != RenderingContextDriver::Vendor::VENDOR_NVIDIA || props.apiVersion < VK_API_VERSION_1_2) {
++		return false;
++	}
++	bool has_latency = false;
++	bool has_present_id = false;
++	for (uint32_t i = 0; i < p_count; ++i) {
++		const char *name = p_extensions[i].extensionName;
++		has_latency |= std::strcmp(name, VK_NV_LOW_LATENCY_2_EXTENSION_NAME) == 0 && p_extensions[i].specVersion >= 2;
++		has_present_id |= std::strcmp(name, VK_KHR_PRESENT_ID_EXTENSION_NAME) == 0;
++	}
++	if (!has_latency || !has_present_id) {
++		return false;
++	}
++	VkPhysicalDevicePresentIdFeaturesKHR present = {};
++	present.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR;
++	VkPhysicalDeviceTimelineSemaphoreFeatures timeline = {};
++	timeline.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
++	timeline.pNext = &present;
++	VkPhysicalDeviceFeatures2 features = {};
++	features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
++	features.pNext = &timeline;
++	p_dispatch.GetPhysicalDeviceFeatures2(p_gpu, &features);
++	return timeline.timelineSemaphore && present.presentId;
++}
++
++static void attach(VkDevice p_device, VkSwapchainKHR p_chain, PFN_vkGetDeviceProcAddr p_proc) {
++	Session candidate;
++	candidate.device = p_device;
++	candidate.chain = p_chain;
++	candidate.set_mode = PFN_vkSetLatencySleepModeNV(p_proc(p_device, "vkSetLatencySleepModeNV"));
++	candidate.sleep = PFN_vkLatencySleepNV(p_proc(p_device, "vkLatencySleepNV"));
++	candidate.mark = PFN_vkSetLatencyMarkerNV(p_proc(p_device, "vkSetLatencyMarkerNV"));
++	candidate.wait = PFN_vkWaitSemaphores(p_proc(p_device, "vkWaitSemaphores"));
++	if (!candidate.set_mode || !candidate.sleep || !candidate.mark || !candidate.wait) {
++		WARN_PRINT("Reflex Boost unavailable. Vulkan entry points are missing.");
++		return;
++	}
++
++	VkSemaphoreTypeCreateInfo type = {};
++	type.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
++	type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
++	VkSemaphoreCreateInfo create = {};
++	create.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
++	create.pNext = &type;
++	const VkAllocationCallbacks *allocator = RenderingContextDriverVulkan::get_allocation_callbacks(VK_OBJECT_TYPE_SEMAPHORE);
++	if (vkCreateSemaphore(p_device, &create, allocator, &candidate.timeline) != VK_SUCCESS) {
++		WARN_PRINT("Reflex Boost unavailable. Could not create a timeline semaphore.");
++		return;
++	}
++	VkLatencySleepModeInfoNV mode = {};
++	mode.sType = VK_STRUCTURE_TYPE_LATENCY_SLEEP_MODE_INFO_NV;
++	mode.lowLatencyMode = VK_TRUE;
++	mode.lowLatencyBoost = VK_TRUE;
++	if (candidate.set_mode(p_device, p_chain, &mode) != VK_SUCCESS) {
++		vkDestroySemaphore(p_device, candidate.timeline, allocator);
++		WARN_PRINT("Reflex Boost unavailable. The driver rejected low latency mode.");
++		return;
++	}
++	session = candidate;
++}
++
++static void detach(VkDevice p_device, VkSwapchainKHR p_chain) {
++	if (!Thread::is_main_thread() || !session.chain || session.device != p_device || session.chain != p_chain) {
++		return;
++	}
++	// Use a real disable struct. Passing nullptr here faulted on driver 576.88.
++	VkLatencySleepModeInfoNV off = {};
++	off.sType = VK_STRUCTURE_TYPE_LATENCY_SLEEP_MODE_INFO_NV;
++	session.set_mode(p_device, p_chain, &off);
++	vkDestroySemaphore(p_device, session.timeline, RenderingContextDriverVulkan::get_allocation_callbacks(VK_OBJECT_TYPE_SEMAPHORE));
++	if (session.reported && ProjectSettings::get_singleton()) {
++		ProjectSettings::get_singleton()->set_meta("wwg_reflex_boost_active", false);
++	}
++	session = Session();
++}
++
++static void marker(VkLatencyMarkerNV p_marker) {
++	VkSetLatencyMarkerInfoNV info = {};
++	info.sType = VK_STRUCTURE_TYPE_SET_LATENCY_MARKER_INFO_NV;
++	info.presentID = session.frame;
++	info.marker = p_marker;
++	session.mark(session.device, session.chain, &info);
++}
++
++void before_input() {
++	// If rendering was skipped, wait until we actually present before sleeping
++	// again. The extension requires one sleep between consecutive presents.
++	if (!session.chain || session.phase != Phase::READY) {
++		return;
++	}
++	VkLatencySleepInfoNV sleep = {};
++	sleep.sType = VK_STRUCTURE_TYPE_LATENCY_SLEEP_INFO_NV;
++	sleep.signalSemaphore = session.timeline;
++	sleep.value = ++session.frame;
++	VkSemaphoreWaitInfo wait = {};
++	wait.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO;
++	wait.semaphoreCount = 1;
++	wait.pSemaphores = &sleep.signalSemaphore;
++	wait.pValues = &sleep.value;
++	if (session.sleep(session.device, session.chain, &sleep) != VK_SUCCESS ||
++			session.wait(session.device, &wait, UINT64_MAX) != VK_SUCCESS) {
++		detach(session.device, session.chain);
++		WARN_PRINT("Reflex Boost disabled after a driver pacing error.");
++		return;
++	}
++	session.phase = Phase::SIMULATING;
++	marker(VK_LATENCY_MARKER_SIMULATION_START_NV);
++	marker(VK_LATENCY_MARKER_INPUT_SAMPLE_NV);
++}
++
++void left_click() {
++	if (Thread::is_main_thread() && session.phase == Phase::SIMULATING) {
++		marker(VK_LATENCY_MARKER_TRIGGER_FLASH_NV);
++	}
++}
++
++void begin_render() {
++	if (session.phase == Phase::SIMULATING) {
++		marker(VK_LATENCY_MARKER_SIMULATION_END_NV);
++		marker(VK_LATENCY_MARKER_RENDERSUBMIT_START_NV);
++		session.phase = Phase::RENDERING;
++	}
++}
++
++static int before_present(VkDevice p_device, const VkPresentInfoKHR &p_info) {
++	if (!Thread::is_main_thread() || session.phase != Phase::RENDERING || p_device != session.device) {
++		return -1;
++	}
++	for (uint32_t i = 0; i < p_info.swapchainCount; ++i) {
++		if (p_info.pSwapchains[i] == session.chain) {
++			marker(VK_LATENCY_MARKER_RENDERSUBMIT_END_NV);
++			marker(VK_LATENCY_MARKER_PRESENT_START_NV);
++			session.phase = Phase::PRESENTING;
++			return int(i);
++		}
++	}
++	return -1;
++}
++
++static void after_present(VkResult p_result, const VkResult *p_window_result) {
++	marker(VK_LATENCY_MARKER_PRESENT_END_NV);
++	session.phase = Phase::READY;
++	if ((p_result != VK_SUCCESS && p_result != VK_SUBOPTIMAL_KHR) ||
++			(*p_window_result != VK_SUCCESS && *p_window_result != VK_SUBOPTIMAL_KHR)) {
++		detach(session.device, session.chain);
++		return;
++	}
++	if (!session.reported) {
++		session.reported = true;
++		ProjectSettings::get_singleton()->set_meta("wwg_reflex_boost_active", true);
++		print_verbose("World of Wizard Gang: NVIDIA Reflex On + Boost completed the first paced present.");
++	}
++}
++
++} // namespace WWGReflex

@@ -78,7 +78,7 @@ static func make_dial() -> ArrayMesh:
 	shader.code = """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
-uniform sampler2D patina : repeat_enable, filter_linear_mipmap;
+uniform sampler2D patina : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec2 engraving;
 void vertex(){ engraving = VERTEX.xz; }
 void fragment(){
@@ -170,7 +170,7 @@ static func make_meteor() -> ArrayMesh:
 	shader.code = """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
-uniform sampler2D grain_map : repeat_enable, filter_linear_mipmap;
+uniform sampler2D grain_map : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 iron_pos;
 void vertex(){ iron_pos = VERTEX; }
 void fragment(){

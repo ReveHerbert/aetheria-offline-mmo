@@ -26,6 +26,58 @@ func resolver() -> void:
 		[{"physical":0},"high"], [{"physical":-1},"high"], [{},"high"]]:
 		trial.check(Quality.choose_automatic(fixture[0])==fixture[1],"Automatic preset for memory sample "+str(fixture[0]))
 		report.resolver_cases+=1
+	var shadow := {"physical":24*1024*mib,"free":12*1024*mib,"available":15*1024*mib}
+	for gpu in ["NVIDIA GeForce RTX 4080","NVIDIA GeForce RTX 4080 SUPER"]:
+		trial.check(Quality.choose_automatic(shadow,gpu,true)=="ultra","4080 with 24 GB selects Ultra under Vulkan")
+		trial.check(Quality.choose_automatic(shadow,gpu,false)=="high","Compatibility keeps the conservative profile")
+		report.resolver_cases+=2
+	trial.check(Quality.choose_automatic(shadow,"NVIDIA GeForce GTX 1650",true)=="high","RAM alone cannot promote a GPU to Ultra")
+	shadow.free=1000*mib
+	trial.check(Quality.choose_automatic(shadow,"NVIDIA GeForce RTX 4080",true)=="balanced","Memory pressure overrides the 4080 recommendation")
+	report.resolver_cases+=2
+
+func desktop() -> void:
+	var view: Viewport = game.get_viewport()
+	var backend := RenderingServer.get_current_rendering_driver_name()
+	trial.check(view.anisotropic_filtering_level==Viewport.ANISOTROPY_16X,"Anisotropic filtering is set to 16x on the 3D viewport")
+	trial.check(ProjectSettings.get_setting(Quality.SWAPCHAIN_SETTING)==3,"Three swapchain images requested at startup")
+	if backend == "vulkan":
+		trial.check(game.graphics.triple_buffer_requested() and DisplayServer.window_get_vsync_mode()==DisplayServer.VSYNC_ENABLED,
+				"Vulkan uses V-Sync with a three-image request")
+	trial.check(menu.boost.text.begins_with("On") == game.graphics.boost_active(),"Boost status follows the native handshake")
+	var surface: ShaderMaterial = game.world.harbor_surface
+	if DisplayServer.get_name()!="headless":
+		var slate: Texture2D = surface.get_shader_parameter("slate")
+		trial.check(slate.get_image().has_mipmaps(),"Harbor water has a mip chain")
+		trial.check(surface.shader.code.contains("filter_linear_mipmap_anisotropic"),"Water uses the anisotropic sampler")
+	var paving: MeshInstance3D = game.world.stage.get_node("Joint0/Joint1/Joint2")
+	var finish := paving.get_surface_override_material(0) as ShaderMaterial
+	trial.check(finish!=null and finish.shader.resource_path=="res://code/harbor_paving.gdshader" and
+			paving.mesh.surface_get_material(0) is BaseMaterial3D,"The harbor deck uses the mineral finish without mutating the shared scene")
+	report["device"]={"backend":backend,"anisotropy":1 << int(view.anisotropic_filtering_level),
+			"vsync":DisplayServer.window_get_vsync_mode(),"triple_buffer_requested":game.graphics.triple_buffer_requested(),
+			"boost_active":game.graphics.boost_active()}
+
+func occlusion_controls() -> void:
+	var env: Environment = game.world.environment_node.environment
+	trial.check(menu.occlusion.disabled==not game.graphics.forward_plus,"Occlusion reflects the renderer")
+	if not game.graphics.forward_plus:
+		trial.check(not env.ssao_enabled,"Compatibility shows occlusion as unavailable")
+		return
+	await click("AmbientOcclusion")
+	trial.check(not env.ssao_enabled and not game.profile.ambient_occlusion,"Occlusion turns off without changing quality")
+	game.profile.ambient_occlusion=true
+	game.load_profile()
+	trial.check(not env.ssao_enabled and not game.profile.ambient_occlusion,"Occlusion preference survives loading the save")
+	await click("AmbientOcclusion")
+	trial.check(env.ssao_enabled and menu.occlusion.text=="On","Occlusion turns back on")
+
+func harbor_frame(label: String) -> void:
+	hud.modal.hide()
+	await input.settle()
+	await trial.snap(label)
+	hud.modal.show()
+	await input.settle()
 
 func click(id: String) -> bool:
 	if not input.click_control(hud.modal,id):return false
@@ -39,11 +91,18 @@ func panel() -> bool:
 
 func assert_mode(selected: String) -> void:
 	var actual: String = game.graphics.automatic if selected=="auto" else selected
-	var atlas := 4096 if actual=="high" else 2048
-	trial.check(game.get_viewport().positional_shadow_atlas_size==atlas,"Room lights use the selected shadow size")
+	var atlas := 8192 if actual=="ultra" else (4096 if actual=="high" else 2048)
+	var view: Viewport = game.get_viewport()
+	var expected_msaa := Viewport.MSAA_4X if actual=="ultra" else (Viewport.MSAA_2X if actual=="high" else Viewport.MSAA_DISABLED)
+	trial.check(view.msaa_3d==expected_msaa,"The active preset applies the intended edge sampling")
+	var fxaa := actual=="balanced" and bool(game.graphics.forward_plus)
+	trial.check((view.screen_space_aa==Viewport.SCREEN_SPACE_AA_FXAA)==fxaa,"Use FXAA only on the Balanced Forward+ preset")
+	trial.check(menu.caption.text.contains("FXAA")==fxaa,"The caption identifies the active screen-space filter")
+	trial.check(view.positional_shadow_atlas_size==mini(4096,atlas),"Room lights use the selected shadow size")
 	var env: Environment = game.world.environment_node.environment
+	var expected_ssr: bool = game.graphics.forward_plus and actual!="balanced" and not game.world.raytracing_active()
 	trial.check(game.profile.graphics_mode==selected and game.graphics.active==actual and game.graphics.shadow_size==atlas
-			and env.ssr_enabled==(actual=="high") and env.ssao_enabled==(actual=="high"),
+			and env.ssr_enabled==expected_ssr and env.ssao_enabled==game.graphics.forward_plus,
 			"Selected %s applies the shadow atlas, reflections and ambient occlusion of %s" % [selected,actual])
 	for i in menu.presets.size():
 		trial.check(menu.presets[i].button_pressed == (game.graphics.MODES[i]==selected),"Exactly one quality preset is selected")
@@ -54,7 +113,7 @@ func assert_mode(selected: String) -> void:
 		backend_size=RenderingServer.call("directional_shadow_atlas_get_size")
 		trial.check(backend_size==atlas,"The backend reports the selected directional shadow size")
 	report.presets.append({"selected":selected,"active":actual,"requested_atlas_px":atlas,"queried_atlas_px":backend_size,
-			"ssr":env.ssr_enabled,"ssao":env.ssao_enabled})
+			"ssr":env.ssr_enabled,"ssao":env.ssao_enabled,"msaa":int(view.msaa_3d),"mip_bias":view.texture_mipmap_bias})
 
 func fit_controls() -> void:
 	var viewport: Rect2 = trial.get_viewport().get_visible_rect().grow(1.)
@@ -80,14 +139,20 @@ func fit_controls() -> void:
 
 func ray_controls() -> void:
 	var supported: bool = game.world.rt_supported
-	var prior: bool = game.world.raytracing_active()
+	var prior: bool = game.world.raytracing_requested()
 	var enable_found := false
 	if supported:
 		if prior:await click("TraceMode")
 		await click("TraceMode")
+		var timeout := Time.get_ticks_msec()+15000
+		while game.world.raytracing_requested() and not game.world.raytracing_active() and Time.get_ticks_msec()<timeout:
+			await trial.get_tree().process_frame
 		enable_found=game.world.raytracing_active() and game.profile.rt and menu.tracing.text=="On"
 		trial.check(enable_found,"Turning ray tracing on enables the active world compositor on supported hardware")
-		await click("TraceMode")
+		if enable_found:
+			trial.check(not game.world.environment_node.environment.ssr_enabled,"Ray tracing replaces screen-space reflections")
+			await harbor_frame("Harbor-Ray-Tracing")
+		if game.world.raytracing_requested():await click("TraceMode")
 		trial.check(not game.world.raytracing_active() and not game.profile.rt and menu.tracing.text=="Off",
 				"Turning ray tracing off removes the compositor")
 		if prior:await click("TraceMode")
@@ -132,11 +197,16 @@ func run() -> Dictionary:
 	await input.settle()
 	trial.check(hud.page=="pause","Esc opens the pause menu")
 	if not await click("GraphicsSettings") or not panel():return report
+	desktop()
 	assert_mode("auto")
 	fit_controls()
 	await trial.snap("Graphics-Settings")
+	await occlusion_controls()
 	if not await click("PresetBalanced"):return report
 	assert_mode("balanced")
+	await harbor_frame("Harbor-Balanced")
+	var balanced := hud.modal.find_child("PresetBalanced",true,false) as Button
+	balanced.grab_focus()
 	input.press_key(KEY_TAB)
 	await input.settle()
 	var high := hud.modal.find_child("PresetHigh",true,false) as Button
@@ -148,6 +218,15 @@ func run() -> Dictionary:
 	assert_mode("high")
 	fit_controls()
 	await trial.snap("Graphics-High")
+	await harbor_frame("Harbor-High")
+	if not await click("PresetUltra"):return report
+	assert_mode("ultra")
+	fit_controls()
+	await trial.snap("Graphics-Ultra")
+	await harbor_frame("Harbor-Ultra")
+	game.profile.graphics_mode="auto"
+	game.load_profile()
+	trial.check(game.profile.graphics_mode=="ultra","Ultra survives a profile reload")
 	await ray_controls()
 	if not await click("PresetAutomatic"):return report
 	assert_mode("auto")
