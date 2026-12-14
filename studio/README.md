@@ -1,4 +1,10 @@
-# Oriveldra Online 10.0.15
+# Oriveldra Online 10.0.16
+
+Apply `oriveldra-10.0.16.patch` at the studio root on top of 10.0.15. All three builds include the MMO camera and the hub score. In instances and arenas, 8 casts a personal ward and 9 stuns nearby enemies. H drinks one personal potion. Elite waves can refill it.
+
+`checks/oriveldra_camera_walk.gd` runs against each exported PCK. Set APPDATA and LOCALAPPDATA to the same new absolute cypress-lens-<unique id> directory. Run Godot 4.7.2 with `--headless --audio-driver Dummy --main-pack <pack> --script <test> -- --lens-proof`. It injects menu inputs with the simulation frozen, captures framing and exercises the three actions with controlled health and positions. For local screenshots use a windowed 1280×720 run without the headless flag when the game is closed.
+
+## Oriveldra Online 10.0.15
 
 Use Esc → Options → Camera in town. In PvE and arena fights, open Pause and select Camera. ARPG is the default. MMO uses the mouse or right stick to orbit and Home, double right-click or R3 to recenter. Ground clicks remain movement commands in ARPG. In MMO they leave the current attack and movement alone. Both views support double-click and drag down to dive. The arena lobby portrait, sailing and standalone tables keep their own cameras.
 

@@ -1,0 +1,962 @@
+diff --git a/Full/game/code/watch_spells.gd b/Full/game/code/watch_spells.gd
+new file mode 100644
+--- /dev/null
++++ b/Full/game/code/watch_spells.gd
+@@ -0,0 +1,150 @@
++extends CanvasLayer
++
++const Schools=preload("res://code/wizard_schools.gd")
++const WARDS=["Briar","Rime","Gale","Astral","Reef","Ember","Halo"]
++const PULSES=["Roots","Winter","Thunder","Eclipse","Surge","Cinder","Dawn"]
++const REACH=8.0
++var g
++var shield:=0.
++var duration:=0.
++var ward_cd:=0.
++var pulse_cd:=0.
++var buttons:Array[Button]=[]
++
++func setup(host):
++	g=host
++	layer=17
++	visible=false
++	for i in 3:
++		var b:=Button.new()
++		b.focus_mode=Control.FOCUS_NONE
++		b.size=Vector2(103,34)
++		b.add_theme_font_size_override("font_size",14)
++		var style:=StyleBoxFlat.new()
++		style.bg_color=Color("#101b20ed")
++		style.border_color=Color("#99895e")
++		style.set_border_width_all(1)
++		style.set_corner_radius_all(3)
++		b.add_theme_stylebox_override("normal",style)
++		b.tooltip_text=["Ward • Absorb 25% of maximum health for 6 s. Recharges in 20 s.","Shockwave • Stun nearby enemies within 8 m. Recharges in 24 s. Bosses recover faster.","Drink your own healing potion."][i]
++		b.pressed.connect(use.bind(i))
++		add_child(b)
++		buttons.append(b)
++
++func reset():
++	shield=0.
++	duration=0.
++	ward_cd=0.
++	pulse_cd=0.
++	g.potions=1
++
++func step(dt:float):
++	duration=maxf(0.,duration-dt)
++	ward_cd=maxf(0.,ward_cd-dt)
++	pulse_cd=maxf(0.,pulse_cd-dt)
++	if duration<=0.:shield=0.
++
++func absorb(hit:float)->float:
++	var taken:=minf(shield,maxf(0.,hit))
++	shield-=taken
++	return hit-taken
++
++func live()->bool:
++	if not is_instance_valid(g) or g.ending_session or g.soul_index.active or g.frontier.map.visible or g.conclave.pending:return false
++	var a=g.arena
++	if a.state!="":return a.state=="battle" and not a.choosing and not a.units.is_empty() and a.units[0].hp>0.
++	return not g.town and g.hp>0. and not g.run_finished and g.hud.page==""
++
++func _input(e):
++	if not live():return
++	if e is InputEventKey and e.pressed and not e.echo and not (e.alt_pressed or e.ctrl_pressed or e.meta_pressed or e.shift_pressed):
++		var k:int=e.physical_keycode if e.physical_keycode else e.keycode
++		var slot:=0 if k in [KEY_8,KEY_KP_8] else 1 if k in [KEY_9,KEY_KP_9] else 2 if k in [KEY_H,KEY_7,KEY_KP_7] else -1
++		if slot>=0:
++			get_viewport().set_input_as_handled()
++			use(slot)
++	elif visible and e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed:
++		for i in 3:
++			if buttons[i].get_global_rect().has_point(e.position):
++				get_viewport().set_input_as_handled()
++				use(i)
++				return
++
++func _process(_dt):
++	visible=live()
++	if not visible:return
++	var corner:=get_viewport().get_visible_rect().size
++	var scale_factor:=minf(1.,corner.x/1440.)
++	var left:=corner.x*.5+212.*scale_factor
++	for i in 3:
++		var b:=buttons[i]
++		b.position=Vector2(left+i*106.*scale_factor,corner.y-44.*scale_factor)
++		b.scale=Vector2.ONE*scale_factor
++		var wait:float=ward_cd if i==0 else pulse_cd if i==1 else 0.
++		var caption:String=["8   Shield","9   Stun","H   Potion"][i]
++		if i==0 and shield>0.:caption="Ward %d · %ds"%[ceili(shield),ceili(duration)]
++		elif wait>0.:caption+="  %d"%ceili(wait)
++		elif i==2 and g.potions<=0:caption="H   Empty"
++		if b.text!=caption:b.text=caption
++		var tint:=Color("#a1abb1") if wait>0. or (i==2 and g.potions<=0) else Color("#a5ecd2") if i==2 else Color("#f6dfab")
++		if shield>0. and i==0:tint=Color("#aee7ff")
++		b.self_modulate=tint
++
++func report(msg:String):
++	if g.arena.state=="battle":g.arena._say(msg)
++	else:g.hud.toast(msg,1.3)
++
++func use(slot:int):
++	if not live():return
++	var a=g.arena
++	var pvp:bool=a.state=="battle"
++	var hero:Dictionary=a.units[0] if pvp else {}
++	if (pvp and a._held(hero)) or (not pvp and g.nacre_spells.restrained({})):return
++	var pos:Vector3=g.player.position
++	var school:int=hero.school if pvp else g.profile.school
++	var color:Color=Schools.COLORS[school]
++	if slot==2:
++		if not pvp:
++			g.cast(7)
++			return
++		if g.potions<=0 or hero.hp>=a.VITALITY:return
++		g.potions-=1
++		hero.hp=minf(a.VITALITY,hero.hp+a.VITALITY*.30)
++		g.magic.ring(pos,.7,Color("#87d3bd"),.4)
++		g.sound("tonic")
++		return
++	if slot==0:
++		if ward_cd>0.:return
++		ward_cd=20.
++		duration=6.
++		shield=.25*float(a.VITALITY if pvp else g.armour)
++		g.magic.ring(pos,1.32,color,.62)
++		g.magic.ring(pos+Vector3.UP*.8,.92,color.lightened(.25),.42)
++		g.sound("chime")
++		report(WARDS[school]+" Ward")
++		return
++	if pulse_cd>0.:return
++	var count:=0
++	for foe in (a.units if pvp else g.enemies):
++		if foe.hp<=0. or (pvp and (foe.team==hero.team or foe.immune>0. or g.nacre_spells.protected_ally(foe))):continue
++		var there:Vector3=foe.node.position
++		if pos.distance_squared_to(there)>REACH*REACH:continue
++		if pvp:
++			if a._blocked(pos,there):continue
++			foe.stun=maxf(foe.stun,1.65)
++		else:foe.frozen=maxf(foe.frozen,.55 if foe.boss else 2.5)
++		if count<10:g.magic.ring(there,.77,color,.67)
++		count+=1
++	if count==0:
++		report("No exposed enemy within 8 m")
++		return
++	pulse_cd=24.
++	g.magic.ring(pos,REACH,color,.52)
++	g.sound("shatter")
++	report(PULSES[school]+" Pulse   ·   "+str(count))
++
++func drink(ally:Dictionary):
++	if ally.hp<=0. or ally.hp>ally.max_hp*.28 or ally.get("spent_potion",false):return
++	ally.spent_potion=true
++	ally.hp=minf(ally.max_hp,ally.hp+ally.max_hp*.30)
++	g.magic.ring(ally.node.position,.7,Color("#87d3bd"),.4)
+diff --git a/Full/game/code/watch_spells.gd.uid b/Full/game/code/watch_spells.gd.uid
+new file mode 100644
+--- /dev/null
++++ b/Full/game/code/watch_spells.gd.uid
+@@ -0,0 +1,1 @@
++uid://mkx4q6jw00c1
+diff --git a/Lite/game/code/watch_spells.gd b/Lite/game/code/watch_spells.gd
+new file mode 100644
+--- /dev/null
++++ b/Lite/game/code/watch_spells.gd
+@@ -0,0 +1,150 @@
++extends CanvasLayer
++
++const Schools=preload("res://code/wizard_schools.gd")
++const WARDS=["Briar","Rime","Gale","Astral","Reef","Ember","Halo"]
++const PULSES=["Roots","Winter","Thunder","Eclipse","Surge","Cinder","Dawn"]
++const REACH=8.0
++var g
++var shield:=0.
++var duration:=0.
++var ward_cd:=0.
++var pulse_cd:=0.
++var buttons:Array[Button]=[]
++
++func setup(host):
++	g=host
++	layer=17
++	visible=false
++	for i in 3:
++		var b:=Button.new()
++		b.focus_mode=Control.FOCUS_NONE
++		b.size=Vector2(103,34)
++		b.add_theme_font_size_override("font_size",14)
++		var style:=StyleBoxFlat.new()
++		style.bg_color=Color("#101b20ed")
++		style.border_color=Color("#99895e")
++		style.set_border_width_all(1)
++		style.set_corner_radius_all(3)
++		b.add_theme_stylebox_override("normal",style)
++		b.tooltip_text=["Ward • Absorb 25% of maximum health for 6 s. Recharges in 20 s.","Shockwave • Stun nearby enemies within 8 m. Recharges in 24 s. Bosses recover faster.","Drink your own healing potion."][i]
++		b.pressed.connect(use.bind(i))
++		add_child(b)
++		buttons.append(b)
++
++func reset():
++	shield=0.
++	duration=0.
++	ward_cd=0.
++	pulse_cd=0.
++	g.potions=1
++
++func step(dt:float):
++	duration=maxf(0.,duration-dt)
++	ward_cd=maxf(0.,ward_cd-dt)
++	pulse_cd=maxf(0.,pulse_cd-dt)
++	if duration<=0.:shield=0.
++
++func absorb(hit:float)->float:
++	var taken:=minf(shield,maxf(0.,hit))
++	shield-=taken
++	return hit-taken
++
++func live()->bool:
++	if not is_instance_valid(g) or g.ending_session or g.soul_index.active or g.frontier.map.visible or g.conclave.pending:return false
++	var a=g.arena
++	if a.state!="":return a.state=="battle" and not a.choosing and not a.units.is_empty() and a.units[0].hp>0.
++	return not g.town and g.hp>0. and not g.run_finished and g.hud.page==""
++
++func _input(e):
++	if not live():return
++	if e is InputEventKey and e.pressed and not e.echo and not (e.alt_pressed or e.ctrl_pressed or e.meta_pressed or e.shift_pressed):
++		var k:int=e.physical_keycode if e.physical_keycode else e.keycode
++		var slot:=0 if k in [KEY_8,KEY_KP_8] else 1 if k in [KEY_9,KEY_KP_9] else 2 if k in [KEY_H,KEY_7,KEY_KP_7] else -1
++		if slot>=0:
++			get_viewport().set_input_as_handled()
++			use(slot)
++	elif visible and e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed:
++		for i in 3:
++			if buttons[i].get_global_rect().has_point(e.position):
++				get_viewport().set_input_as_handled()
++				use(i)
++				return
++
++func _process(_dt):
++	visible=live()
++	if not visible:return
++	var corner:=get_viewport().get_visible_rect().size
++	var scale_factor:=minf(1.,corner.x/1440.)
++	var left:=corner.x*.5+212.*scale_factor
++	for i in 3:
++		var b:=buttons[i]
++		b.position=Vector2(left+i*106.*scale_factor,corner.y-44.*scale_factor)
++		b.scale=Vector2.ONE*scale_factor
++		var wait:float=ward_cd if i==0 else pulse_cd if i==1 else 0.
++		var caption:String=["8   Shield","9   Stun","H   Potion"][i]
++		if i==0 and shield>0.:caption="Ward %d · %ds"%[ceili(shield),ceili(duration)]
++		elif wait>0.:caption+="  %d"%ceili(wait)
++		elif i==2 and g.potions<=0:caption="H   Empty"
++		if b.text!=caption:b.text=caption
++		var tint:=Color("#a1abb1") if wait>0. or (i==2 and g.potions<=0) else Color("#a5ecd2") if i==2 else Color("#f6dfab")
++		if shield>0. and i==0:tint=Color("#aee7ff")
++		b.self_modulate=tint
++
++func report(msg:String):
++	if g.arena.state=="battle":g.arena._say(msg)
++	else:g.hud.toast(msg,1.3)
++
++func use(slot:int):
++	if not live():return
++	var a=g.arena
++	var pvp:bool=a.state=="battle"
++	var hero:Dictionary=a.units[0] if pvp else {}
++	if (pvp and a._held(hero)) or (not pvp and g.nacre_spells.restrained({})):return
++	var pos:Vector3=g.player.position
++	var school:int=hero.school if pvp else g.profile.school
++	var color:Color=Schools.COLORS[school]
++	if slot==2:
++		if not pvp:
++			g.cast(7)
++			return
++		if g.potions<=0 or hero.hp>=a.VITALITY:return
++		g.potions-=1
++		hero.hp=minf(a.VITALITY,hero.hp+a.VITALITY*.30)
++		g.magic.ring(pos,.7,Color("#87d3bd"),.4)
++		g.sound("tonic")
++		return
++	if slot==0:
++		if ward_cd>0.:return
++		ward_cd=20.
++		duration=6.
++		shield=.25*float(a.VITALITY if pvp else g.armour)
++		g.magic.ring(pos,1.32,color,.62)
++		g.magic.ring(pos+Vector3.UP*.8,.92,color.lightened(.25),.42)
++		g.sound("chime")
++		report(WARDS[school]+" Ward")
++		return
++	if pulse_cd>0.:return
++	var count:=0
++	for foe in (a.units if pvp else g.enemies):
++		if foe.hp<=0. or (pvp and (foe.team==hero.team or foe.immune>0. or g.nacre_spells.protected_ally(foe))):continue
++		var there:Vector3=foe.node.position
++		if pos.distance_squared_to(there)>REACH*REACH:continue
++		if pvp:
++			if a._blocked(pos,there):continue
++			foe.stun=maxf(foe.stun,1.65)
++		else:foe.frozen=maxf(foe.frozen,.55 if foe.boss else 2.5)
++		if count<10:g.magic.ring(there,.77,color,.67)
++		count+=1
++	if count==0:
++		report("No exposed enemy within 8 m")
++		return
++	pulse_cd=24.
++	g.magic.ring(pos,REACH,color,.52)
++	g.sound("shatter")
++	report(PULSES[school]+" Pulse   ·   "+str(count))
++
++func drink(ally:Dictionary):
++	if ally.hp<=0. or ally.hp>ally.max_hp*.28 or ally.get("spent_potion",false):return
++	ally.spent_potion=true
++	ally.hp=minf(ally.max_hp,ally.hp+ally.max_hp*.30)
++	g.magic.ring(ally.node.position,.7,Color("#87d3bd"),.4)
+diff --git a/Lite/game/code/watch_spells.gd.uid b/Lite/game/code/watch_spells.gd.uid
+new file mode 100644
+--- /dev/null
++++ b/Lite/game/code/watch_spells.gd.uid
+@@ -0,0 +1,1 @@
++uid://tqjenox123rt
+diff --git a/Web/game/code/watch_spells.gd b/Web/game/code/watch_spells.gd
+new file mode 100644
+--- /dev/null
++++ b/Web/game/code/watch_spells.gd
+@@ -0,0 +1,150 @@
++extends CanvasLayer
++
++const Schools=preload("res://code/wizard_schools.gd")
++const WARDS=["Briar","Rime","Gale","Astral","Reef","Ember","Halo"]
++const PULSES=["Roots","Winter","Thunder","Eclipse","Surge","Cinder","Dawn"]
++const REACH=8.0
++var g
++var shield:=0.
++var duration:=0.
++var ward_cd:=0.
++var pulse_cd:=0.
++var buttons:Array[Button]=[]
++
++func setup(host):
++	g=host
++	layer=17
++	visible=false
++	for i in 3:
++		var b:=Button.new()
++		b.focus_mode=Control.FOCUS_NONE
++		b.size=Vector2(103,34)
++		b.add_theme_font_size_override("font_size",14)
++		var style:=StyleBoxFlat.new()
++		style.bg_color=Color("#101b20ed")
++		style.border_color=Color("#99895e")
++		style.set_border_width_all(1)
++		style.set_corner_radius_all(3)
++		b.add_theme_stylebox_override("normal",style)
++		b.tooltip_text=["Ward • Absorb 25% of maximum health for 6 s. Recharges in 20 s.","Shockwave • Stun nearby enemies within 8 m. Recharges in 24 s. Bosses recover faster.","Drink your own healing potion."][i]
++		b.pressed.connect(use.bind(i))
++		add_child(b)
++		buttons.append(b)
++
++func reset():
++	shield=0.
++	duration=0.
++	ward_cd=0.
++	pulse_cd=0.
++	g.potions=1
++
++func step(dt:float):
++	duration=maxf(0.,duration-dt)
++	ward_cd=maxf(0.,ward_cd-dt)
++	pulse_cd=maxf(0.,pulse_cd-dt)
++	if duration<=0.:shield=0.
++
++func absorb(hit:float)->float:
++	var taken:=minf(shield,maxf(0.,hit))
++	shield-=taken
++	return hit-taken
++
++func live()->bool:
++	if not is_instance_valid(g) or g.ending_session or g.soul_index.active or g.frontier.map.visible or g.conclave.pending:return false
++	var a=g.arena
++	if a.state!="":return a.state=="battle" and not a.choosing and not a.units.is_empty() and a.units[0].hp>0.
++	return not g.town and g.hp>0. and not g.run_finished and g.hud.page==""
++
++func _input(e):
++	if not live():return
++	if e is InputEventKey and e.pressed and not e.echo and not (e.alt_pressed or e.ctrl_pressed or e.meta_pressed or e.shift_pressed):
++		var k:int=e.physical_keycode if e.physical_keycode else e.keycode
++		var slot:=0 if k in [KEY_8,KEY_KP_8] else 1 if k in [KEY_9,KEY_KP_9] else 2 if k in [KEY_H,KEY_7,KEY_KP_7] else -1
++		if slot>=0:
++			get_viewport().set_input_as_handled()
++			use(slot)
++	elif visible and e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed:
++		for i in 3:
++			if buttons[i].get_global_rect().has_point(e.position):
++				get_viewport().set_input_as_handled()
++				use(i)
++				return
++
++func _process(_dt):
++	visible=live()
++	if not visible:return
++	var corner:=get_viewport().get_visible_rect().size
++	var scale_factor:=minf(1.,corner.x/1440.)
++	var left:=corner.x*.5+212.*scale_factor
++	for i in 3:
++		var b:=buttons[i]
++		b.position=Vector2(left+i*106.*scale_factor,corner.y-44.*scale_factor)
++		b.scale=Vector2.ONE*scale_factor
++		var wait:float=ward_cd if i==0 else pulse_cd if i==1 else 0.
++		var caption:String=["8   Shield","9   Stun","H   Potion"][i]
++		if i==0 and shield>0.:caption="Ward %d · %ds"%[ceili(shield),ceili(duration)]
++		elif wait>0.:caption+="  %d"%ceili(wait)
++		elif i==2 and g.potions<=0:caption="H   Empty"
++		if b.text!=caption:b.text=caption
++		var tint:=Color("#a1abb1") if wait>0. or (i==2 and g.potions<=0) else Color("#a5ecd2") if i==2 else Color("#f6dfab")
++		if shield>0. and i==0:tint=Color("#aee7ff")
++		b.self_modulate=tint
++
++func report(msg:String):
++	if g.arena.state=="battle":g.arena._say(msg)
++	else:g.hud.toast(msg,1.3)
++
++func use(slot:int):
++	if not live():return
++	var a=g.arena
++	var pvp:bool=a.state=="battle"
++	var hero:Dictionary=a.units[0] if pvp else {}
++	if (pvp and a._held(hero)) or (not pvp and g.nacre_spells.restrained({})):return
++	var pos:Vector3=g.player.position
++	var school:int=hero.school if pvp else g.profile.school
++	var color:Color=Schools.COLORS[school]
++	if slot==2:
++		if not pvp:
++			g.cast(7)
++			return
++		if g.potions<=0 or hero.hp>=a.VITALITY:return
++		g.potions-=1
++		hero.hp=minf(a.VITALITY,hero.hp+a.VITALITY*.30)
++		g.magic.ring(pos,.7,Color("#87d3bd"),.4)
++		g.sound("tonic")
++		return
++	if slot==0:
++		if ward_cd>0.:return
++		ward_cd=20.
++		duration=6.
++		shield=.25*float(a.VITALITY if pvp else g.armour)
++		g.magic.ring(pos,1.32,color,.62)
++		g.magic.ring(pos+Vector3.UP*.8,.92,color.lightened(.25),.42)
++		g.sound("chime")
++		report(WARDS[school]+" Ward")
++		return
++	if pulse_cd>0.:return
++	var count:=0
++	for foe in (a.units if pvp else g.enemies):
++		if foe.hp<=0. or (pvp and (foe.team==hero.team or foe.immune>0. or g.nacre_spells.protected_ally(foe))):continue
++		var there:Vector3=foe.node.position
++		if pos.distance_squared_to(there)>REACH*REACH:continue
++		if pvp:
++			if a._blocked(pos,there):continue
++			foe.stun=maxf(foe.stun,1.65)
++		else:foe.frozen=maxf(foe.frozen,.55 if foe.boss else 2.5)
++		if count<10:g.magic.ring(there,.77,color,.67)
++		count+=1
++	if count==0:
++		report("No exposed enemy within 8 m")
++		return
++	pulse_cd=24.
++	g.magic.ring(pos,REACH,color,.52)
++	g.sound("shatter")
++	report(PULSES[school]+" Pulse   ·   "+str(count))
++
++func drink(ally:Dictionary):
++	if ally.hp<=0. or ally.hp>ally.max_hp*.28 or ally.get("spent_potion",false):return
++	ally.spent_potion=true
++	ally.hp=minf(ally.max_hp,ally.hp+ally.max_hp*.30)
++	g.magic.ring(ally.node.position,.7,Color("#87d3bd"),.4)
+diff --git a/Web/game/code/watch_spells.gd.uid b/Web/game/code/watch_spells.gd.uid
+new file mode 100644
+--- /dev/null
++++ b/Web/game/code/watch_spells.gd.uid
+@@ -0,0 +1,1 @@
++uid://bmlv2d27gumen
+diff --git a/Full/game/code/arena_match.gd b/Full/game/code/arena_match.gd
+index 2e035f0..ffd6928 100644
+--- a/Full/game/code/arena_match.gd
++++ b/Full/game/code/arena_match.gd
+@@ -317,6 +317,7 @@ func _host_spawn(team:int,seat:int)->Vector3:
+ 
+ func start():
+ 	if state not in ["lobby","result"]:return
++	game.watch_spells.reset()
+ 	_bot_fx_until.clear()
+ 	game.ten.reset()
+ 	game.starfire.reset()
+@@ -1035,6 +1036,7 @@ func _hurt(u:Dictionary,foe:Dictionary,power:float,snapshot:float=-1.):
+ 	if u.get("eons",0.)>game.clock:power*=1.14
+ 	power*=Balance.DAMAGE*1.35*proc
+ 	if u.has("season_item"):power*=1.06 if u.season_item==2 else 1.08 if u.season_item==5 else 1.
++	if is_same(foe,units[0]):power=game.watch_spells.absorb(power)
+ 	var absorbed:=minf(power,foe.shield)
+ 	foe.shield-=absorbed
+ 	var actual:=minf(foe.hp,power-absorbed)
+@@ -1855,6 +1857,7 @@ func _advance(i:int,dt:float):
+ 	var u:=units[i]
+ 	if size_mode==HOST and i>0:_field_visibility(i,u,dt)
+ 	if u.hp<=0.:return
++	if i>0 and not _held(u):game.watch_spells.drink(u)
+ 	if size_mode==3 and i>0:u.fervor.step(dt)
+ 	if i==0 and u.has("chants"):_advance_chants(u,dt)
+ 	if u.has("sapling"):_grove_watch(u,"sapling",dt)
+@@ -1936,6 +1939,7 @@ func tick(dt:float):
+ 	time_left=maxf(0.,time_left-dt)
+ 	_elapsed+=dt
+ 	game.ten.step(dt)
++	game.watch_spells.step(dt)
+ 	if game.profile.nacrewing:game.nacre_spells.tick_pvp(self,dt)
+ 	dash_cd=maxf(0.,dash_cd-dt)
+ 	game.schools.paths.tick(game,true)
+diff --git a/Full/game/code/endless_tide.gd b/Full/game/code/endless_tide.gd
+index c977be2..d7b5afc 100644
+--- a/Full/game/code/endless_tide.gd
++++ b/Full/game/code/endless_tide.gd
+@@ -170,7 +170,7 @@ func _recover(g)->void:
+ 	else:
+ 		g.hp=minf(g.armour,g.hp+g.armour*(.28 if elite else .12))
+ 	g.mana=minf(100.,g.mana+(45. if elite else 22.))
+-	if elite:g.potions=mini(2,g.potions+1)
++	if elite:g.potions=1
+ 	var rescues:=(3 if group_size==20 else 1) if elite else 0
+ 	for ally in g.companions:
+ 		if ally.hp>0.:
+diff --git a/Full/game/code/realm.gd b/Full/game/code/realm.gd
+index 5bcb7c9..6e61e17 100644
+--- a/Full/game/code/realm.gd
++++ b/Full/game/code/realm.gd
+@@ -166,7 +166,8 @@ var armour:=Balance.WIZARD
+ var hp=armour
+ var mana=100.
+ var charge=100.
+-var potions=2
++var potions=1
++var watch_spells=preload("res://code/watch_spells.gd").new()
+ var cooldowns=[0.,0.,0.,0.,0.,0.,0.,0.]
+ var aim_last=Vector3.FORWARD
+ var spell_pointer := Vector2.INF
+@@ -284,6 +285,7 @@ func _ready():
+ 	numbers.add_child(meter)
+ 	meter.setup(self)
+ 	add_child(magic);add_child(hud);hud.setup(self)
++	add_child(watch_spells);watch_spells.setup(self)
+ 	add_child(frontier)
+ 	frontier.setup(self)
+ 	journey.setup(self)
+@@ -1094,7 +1096,7 @@ func join(id:int,high_tide_requested:bool=false,grand:bool=false):
+ 	high_tide=high_tide_requested
+ 	toll=GrandToll.new() if grand and id in SeaRoutes.RAIDS and not endless.active else null
+ 	run_finished=false
+-	site=id;chamber=0;town=false;riding=false;run_clock=0.;hp=armour;mana=100.;charge=100.;potions=2
++	site=id;chamber=0;town=false;riding=false;run_clock=0.;hp=armour;mana=100.;charge=100.;watch_spells.reset()
+ 	payout_granted=false
+ 	reward_note=""
+ 	if not endless.active and not tower.active:quick_choices[int(site in SeaRoutes.RAIDS)]=next_expedition()
+@@ -1818,6 +1820,7 @@ func _physics_process(dt):
+ 		primary_keys.clear();held_basic=false;auto_attack=false;return
+ 	if town and gates.crossing(self,dt):return
+ 	if not town or not gates.timeless():ten.step(dt)
++	if not town:watch_spells.step(dt)
+ 	conclave.advance(dt)
+ 	if profile.nacrewing and not town:nacre_spells.tick_pve(self,dt)
+ 	if town and gates.on_stairs():gates.stair.tick(self,dt)
+@@ -2192,6 +2195,7 @@ func damage_player(amount: float) -> void:
+ 	amount=schools.mitigate(amount*Balance.DAMAGE*encounter_force())
+ 	amount=schools.paths.absorb(self,-1,amount)
+ 	amount=powers.absorb(self,-1,amount)
++	amount=watch_spells.absorb(amount)
+ 	var blocked:=minf(ten.shield,maxf(0.,amount))
+ 	ten.shield-=blocked
+ 	amount-=blocked
+@@ -2736,6 +2740,7 @@ func fight(dt):
+ 			set_fallen_pose(a)
+ 			continue
+ 		a.wait-=dt;a.cast=maxf(0,a.cast-dt)
++		if not nacre_spells.restrained(a):watch_spells.drink(a)
+ 		if nacre_spells.restrained(a):
+ 			Stride.track(a.figure,Vector3.ZERO,dt)
+ 			continue
+diff --git a/Full/game/code/sound_watch.gd b/Full/game/code/sound_watch.gd
+index d385352..670cc16 100644
+--- a/Full/game/code/sound_watch.gd
++++ b/Full/game/code/sound_watch.gd
+@@ -398,8 +398,8 @@ func advance(dt:float)->void:
+ 		if not sea and dest>=0:goal=game.sailing.QUAY
+ 		var dir:=goal-p
+ 		var compass:String=["N","NE","E","SE","S","SW","W","NW"][posmod(roundi(atan2(dir.x,-dir.z)*4./PI),8)]
+-		var detail:="G   Chart    ·    %s   Board the Nightjar"%game.key_label(KEY_Z) if not sea and dest>=0 else "G   Chart    ·    F   Land within 17 m of the coast" if sea and id== -2 else "G   Chart    ·    Walk to the glowing ward"
++		var detail:="G   Chart    ·    %s   Board at the quay"%game.key_label(KEY_F) if not sea and dest>=0 else "G   Chart    ·    F   Land within 17 m of the coast" if sea and id== -2 else "G   Chart    ·    Walk to the glowing ward"
+ 		_show("%s    ·    %s    %d m"%[PLACES[dest+1],compass,roundi(dir.length())],detail,sea)
+ 	elif sea or _home_hint>0.:
+-		_show("","G   Five region chart     ·     D-pad right     ·     %s   Board ship"%game.key_label(KEY_Z) if not sea else "G   Chart    ·    F   Land near a coast or reboard",sea)
++		_show("","G   Five region chart     ·     D-pad right     ·     %s   Board at quay"%game.key_label(KEY_F) if not sea else "G   Chart    ·    F   Land near a coast or reboard",sea)
+ 	else:_show("","",sea)
+diff --git a/Full/game/code/tower_run.gd b/Full/game/code/tower_run.gd
+index ea7247d..b0cecbe 100644
+--- a/Full/game/code/tower_run.gd
++++ b/Full/game/code/tower_run.gd
+@@ -239,7 +239,7 @@ func _recover(g)->void:
+ 	if g.hp<=0.:g.crew.recover(g,.40)
+ 	else:g.hp=minf(g.armour,g.hp+g.armour*(.45 if elite else .23))
+ 	g.mana=minf(100.,g.mana+(55. if elite else 32.))
+-	if elite:g.potions=mini(2,g.potions+1)
++	if elite:g.potions=1
+ 	var rescues:=group_size if elite else ceili(group_size*.15)
+ 	for ally in g.companions:
+ 		if ally.hp>0.:
+diff --git a/Full/game/export_presets.cfg b/Full/game/export_presets.cfg
+index d2c9847..1d5d845 100644
+--- a/Full/game/export_presets.cfg
++++ b/Full/game/export_presets.cfg
+@@ -17,6 +17,6 @@ binary_format/architecture="x86_64"
+ application/modify_resources=false
+ application/product_name="Oriveldra Online — Full"
+ application/file_description="Oriveldra Online — Full"
+-application/file_version="10.0.15.0"
+-application/product_version="10.0.15.0"
++application/file_version="10.0.16.0"
++application/product_version="10.0.16.0"
+ 
+diff --git a/Full/game/project.godot b/Full/game/project.godot
+index c82dc87..3962c0b 100644
+--- a/Full/game/project.godot
++++ b/Full/game/project.godot
+@@ -2,7 +2,7 @@
+ config_version=5
+ 
+ [application]
+-config/version="10.0.15"
++config/version="10.0.16"
+ config/name="Oriveldra Online — Full"
+ run/max_fps=60
+ ; Separate offline save for this edition.
+diff --git a/Lite/game/code/arena_match.gd b/Lite/game/code/arena_match.gd
+index 2e035f0..ffd6928 100644
+--- a/Lite/game/code/arena_match.gd
++++ b/Lite/game/code/arena_match.gd
+@@ -317,6 +317,7 @@ func _host_spawn(team:int,seat:int)->Vector3:
+ 
+ func start():
+ 	if state not in ["lobby","result"]:return
++	game.watch_spells.reset()
+ 	_bot_fx_until.clear()
+ 	game.ten.reset()
+ 	game.starfire.reset()
+@@ -1035,6 +1036,7 @@ func _hurt(u:Dictionary,foe:Dictionary,power:float,snapshot:float=-1.):
+ 	if u.get("eons",0.)>game.clock:power*=1.14
+ 	power*=Balance.DAMAGE*1.35*proc
+ 	if u.has("season_item"):power*=1.06 if u.season_item==2 else 1.08 if u.season_item==5 else 1.
++	if is_same(foe,units[0]):power=game.watch_spells.absorb(power)
+ 	var absorbed:=minf(power,foe.shield)
+ 	foe.shield-=absorbed
+ 	var actual:=minf(foe.hp,power-absorbed)
+@@ -1855,6 +1857,7 @@ func _advance(i:int,dt:float):
+ 	var u:=units[i]
+ 	if size_mode==HOST and i>0:_field_visibility(i,u,dt)
+ 	if u.hp<=0.:return
++	if i>0 and not _held(u):game.watch_spells.drink(u)
+ 	if size_mode==3 and i>0:u.fervor.step(dt)
+ 	if i==0 and u.has("chants"):_advance_chants(u,dt)
+ 	if u.has("sapling"):_grove_watch(u,"sapling",dt)
+@@ -1936,6 +1939,7 @@ func tick(dt:float):
+ 	time_left=maxf(0.,time_left-dt)
+ 	_elapsed+=dt
+ 	game.ten.step(dt)
++	game.watch_spells.step(dt)
+ 	if game.profile.nacrewing:game.nacre_spells.tick_pvp(self,dt)
+ 	dash_cd=maxf(0.,dash_cd-dt)
+ 	game.schools.paths.tick(game,true)
+diff --git a/Lite/game/code/endless_tide.gd b/Lite/game/code/endless_tide.gd
+index c977be2..d7b5afc 100644
+--- a/Lite/game/code/endless_tide.gd
++++ b/Lite/game/code/endless_tide.gd
+@@ -170,7 +170,7 @@ func _recover(g)->void:
+ 	else:
+ 		g.hp=minf(g.armour,g.hp+g.armour*(.28 if elite else .12))
+ 	g.mana=minf(100.,g.mana+(45. if elite else 22.))
+-	if elite:g.potions=mini(2,g.potions+1)
++	if elite:g.potions=1
+ 	var rescues:=(3 if group_size==20 else 1) if elite else 0
+ 	for ally in g.companions:
+ 		if ally.hp>0.:
+diff --git a/Lite/game/code/realm.gd b/Lite/game/code/realm.gd
+index 78ef1c1..c729bf6 100644
+--- a/Lite/game/code/realm.gd
++++ b/Lite/game/code/realm.gd
+@@ -166,7 +166,8 @@ var armour:=Balance.WIZARD
+ var hp=armour
+ var mana=100.
+ var charge=100.
+-var potions=2
++var potions=1
++var watch_spells=preload("res://code/watch_spells.gd").new()
+ var cooldowns=[0.,0.,0.,0.,0.,0.,0.,0.]
+ var aim_last=Vector3.FORWARD
+ var spell_pointer := Vector2.INF
+@@ -284,6 +285,7 @@ func _ready():
+ 	numbers.add_child(meter)
+ 	meter.setup(self)
+ 	add_child(magic);add_child(hud);hud.setup(self)
++	add_child(watch_spells);watch_spells.setup(self)
+ 	add_child(frontier)
+ 	frontier.setup(self)
+ 	journey.setup(self)
+@@ -989,7 +991,7 @@ func city():
+ 		hud.flight_tip(true)
+ 	else:
+ 		var travel:="Drag to orbit   ·   Home to recenter" if world.mmo else "Left-click to move"
+-		hud.welcome(travel+"   ·   %s walk to ship   ·   Press %s to open Instances   ·   %s portals"%[key_label(KEY_Z),key_label(KEY_I),key_label(KEY_P)])
++		hud.welcome(travel+"   ·   %s mount/dismount   ·   Press %s to open Instances   ·   %s portals"%[key_label(KEY_Z),key_label(KEY_I),key_label(KEY_P)])
+ 
+ func visit_college(lake:=false) -> void:
+ 	if not town or hud.page!="" or not is_instance_valid(player):return
+@@ -1094,7 +1096,7 @@ func join(id:int,high_tide_requested:bool=false,grand:bool=false):
+ 	high_tide=high_tide_requested
+ 	toll=GrandToll.new() if grand and id in SeaRoutes.RAIDS and not endless.active else null
+ 	run_finished=false
+-	site=id;chamber=0;town=false;riding=false;run_clock=0.;hp=armour;mana=100.;charge=100.;potions=2
++	site=id;chamber=0;town=false;riding=false;run_clock=0.;hp=armour;mana=100.;charge=100.;watch_spells.reset()
+ 	payout_granted=false
+ 	reward_note=""
+ 	if not endless.active and not tower.active:quick_choices[int(site in SeaRoutes.RAIDS)]=next_expedition()
+@@ -1818,6 +1820,7 @@ func _physics_process(dt):
+ 		primary_keys.clear();held_basic=false;auto_attack=false;return
+ 	if town and gates.crossing(self,dt):return
+ 	if not town or not gates.timeless():ten.step(dt)
++	if not town:watch_spells.step(dt)
+ 	conclave.advance(dt)
+ 	if profile.nacrewing and not town:nacre_spells.tick_pve(self,dt)
+ 	if town and gates.on_stairs():gates.stair.tick(self,dt)
+@@ -2192,6 +2195,7 @@ func damage_player(amount: float) -> void:
+ 	amount=schools.mitigate(amount*Balance.DAMAGE*encounter_force())
+ 	amount=schools.paths.absorb(self,-1,amount)
+ 	amount=powers.absorb(self,-1,amount)
++	amount=watch_spells.absorb(amount)
+ 	var blocked:=minf(ten.shield,maxf(0.,amount))
+ 	ten.shield-=blocked
+ 	amount-=blocked
+@@ -2736,6 +2740,7 @@ func fight(dt):
+ 			set_fallen_pose(a)
+ 			continue
+ 		a.wait-=dt;a.cast=maxf(0,a.cast-dt)
++		if not nacre_spells.restrained(a):watch_spells.drink(a)
+ 		if nacre_spells.restrained(a):
+ 			Stride.track(a.figure,Vector3.ZERO,dt)
+ 			continue
+diff --git a/Lite/game/code/sound_watch.gd b/Lite/game/code/sound_watch.gd
+index d385352..670cc16 100644
+--- a/Lite/game/code/sound_watch.gd
++++ b/Lite/game/code/sound_watch.gd
+@@ -398,8 +398,8 @@ func advance(dt:float)->void:
+ 		if not sea and dest>=0:goal=game.sailing.QUAY
+ 		var dir:=goal-p
+ 		var compass:String=["N","NE","E","SE","S","SW","W","NW"][posmod(roundi(atan2(dir.x,-dir.z)*4./PI),8)]
+-		var detail:="G   Chart    ·    %s   Board the Nightjar"%game.key_label(KEY_Z) if not sea and dest>=0 else "G   Chart    ·    F   Land within 17 m of the coast" if sea and id== -2 else "G   Chart    ·    Walk to the glowing ward"
++		var detail:="G   Chart    ·    %s   Board at the quay"%game.key_label(KEY_F) if not sea and dest>=0 else "G   Chart    ·    F   Land within 17 m of the coast" if sea and id== -2 else "G   Chart    ·    Walk to the glowing ward"
+ 		_show("%s    ·    %s    %d m"%[PLACES[dest+1],compass,roundi(dir.length())],detail,sea)
+ 	elif sea or _home_hint>0.:
+-		_show("","G   Five region chart     ·     D-pad right     ·     %s   Board ship"%game.key_label(KEY_Z) if not sea else "G   Chart    ·    F   Land near a coast or reboard",sea)
++		_show("","G   Five region chart     ·     D-pad right     ·     %s   Board at quay"%game.key_label(KEY_F) if not sea else "G   Chart    ·    F   Land near a coast or reboard",sea)
+ 	else:_show("","",sea)
+diff --git a/Lite/game/code/tower_run.gd b/Lite/game/code/tower_run.gd
+index ea7247d..b0cecbe 100644
+--- a/Lite/game/code/tower_run.gd
++++ b/Lite/game/code/tower_run.gd
+@@ -239,7 +239,7 @@ func _recover(g)->void:
+ 	if g.hp<=0.:g.crew.recover(g,.40)
+ 	else:g.hp=minf(g.armour,g.hp+g.armour*(.45 if elite else .23))
+ 	g.mana=minf(100.,g.mana+(55. if elite else 32.))
+-	if elite:g.potions=mini(2,g.potions+1)
++	if elite:g.potions=1
+ 	var rescues:=group_size if elite else ceili(group_size*.15)
+ 	for ally in g.companions:
+ 		if ally.hp>0.:
+diff --git a/Lite/game/export_presets.cfg b/Lite/game/export_presets.cfg
+index 3a30c42..13362b0 100644
+--- a/Lite/game/export_presets.cfg
++++ b/Lite/game/export_presets.cfg
+@@ -17,6 +17,6 @@ binary_format/architecture="x86_64"
+ application/modify_resources=false
+ application/product_name="Oriveldra Online — Lite"
+ application/file_description="Oriveldra Online — Lite"
+-application/file_version="10.0.15.0"
+-application/product_version="10.0.15.0"
++application/file_version="10.0.16.0"
++application/product_version="10.0.16.0"
+ 
+diff --git a/Lite/game/project.godot b/Lite/game/project.godot
+index ac41391..0c5ebe1 100644
+--- a/Lite/game/project.godot
++++ b/Lite/game/project.godot
+@@ -4,7 +4,7 @@ config_version=5
+ [application]
+ config/gloam_lite=true
+ run/max_fps=30
+-config/version="10.0.15"
++config/version="10.0.16"
+ config/name="Oriveldra Online — Lite"
+ ; Separate offline save for this edition.
+ config/use_custom_user_dir=true
+diff --git a/Web/game/code/arena_match.gd b/Web/game/code/arena_match.gd
+index 2e035f0..ffd6928 100644
+--- a/Web/game/code/arena_match.gd
++++ b/Web/game/code/arena_match.gd
+@@ -317,6 +317,7 @@ func _host_spawn(team:int,seat:int)->Vector3:
+ 
+ func start():
+ 	if state not in ["lobby","result"]:return
++	game.watch_spells.reset()
+ 	_bot_fx_until.clear()
+ 	game.ten.reset()
+ 	game.starfire.reset()
+@@ -1035,6 +1036,7 @@ func _hurt(u:Dictionary,foe:Dictionary,power:float,snapshot:float=-1.):
+ 	if u.get("eons",0.)>game.clock:power*=1.14
+ 	power*=Balance.DAMAGE*1.35*proc
+ 	if u.has("season_item"):power*=1.06 if u.season_item==2 else 1.08 if u.season_item==5 else 1.
++	if is_same(foe,units[0]):power=game.watch_spells.absorb(power)
+ 	var absorbed:=minf(power,foe.shield)
+ 	foe.shield-=absorbed
+ 	var actual:=minf(foe.hp,power-absorbed)
+@@ -1855,6 +1857,7 @@ func _advance(i:int,dt:float):
+ 	var u:=units[i]
+ 	if size_mode==HOST and i>0:_field_visibility(i,u,dt)
+ 	if u.hp<=0.:return
++	if i>0 and not _held(u):game.watch_spells.drink(u)
+ 	if size_mode==3 and i>0:u.fervor.step(dt)
+ 	if i==0 and u.has("chants"):_advance_chants(u,dt)
+ 	if u.has("sapling"):_grove_watch(u,"sapling",dt)
+@@ -1936,6 +1939,7 @@ func tick(dt:float):
+ 	time_left=maxf(0.,time_left-dt)
+ 	_elapsed+=dt
+ 	game.ten.step(dt)
++	game.watch_spells.step(dt)
+ 	if game.profile.nacrewing:game.nacre_spells.tick_pvp(self,dt)
+ 	dash_cd=maxf(0.,dash_cd-dt)
+ 	game.schools.paths.tick(game,true)
+diff --git a/Web/game/code/endless_tide.gd b/Web/game/code/endless_tide.gd
+index c977be2..d7b5afc 100644
+--- a/Web/game/code/endless_tide.gd
++++ b/Web/game/code/endless_tide.gd
+@@ -170,7 +170,7 @@ func _recover(g)->void:
+ 	else:
+ 		g.hp=minf(g.armour,g.hp+g.armour*(.28 if elite else .12))
+ 	g.mana=minf(100.,g.mana+(45. if elite else 22.))
+-	if elite:g.potions=mini(2,g.potions+1)
++	if elite:g.potions=1
+ 	var rescues:=(3 if group_size==20 else 1) if elite else 0
+ 	for ally in g.companions:
+ 		if ally.hp>0.:
+diff --git a/Web/game/code/realm.gd b/Web/game/code/realm.gd
+index 3564da7..9fb7a15 100644
+--- a/Web/game/code/realm.gd
++++ b/Web/game/code/realm.gd
+@@ -166,7 +166,8 @@ var armour:=Balance.WIZARD
+ var hp=armour
+ var mana=100.
+ var charge=100.
+-var potions=2
++var potions=1
++var watch_spells=preload("res://code/watch_spells.gd").new()
+ var cooldowns=[0.,0.,0.,0.,0.,0.,0.,0.]
+ var aim_last=Vector3.FORWARD
+ var spell_pointer := Vector2.INF
+@@ -284,6 +285,7 @@ func _ready():
+ 	numbers.add_child(meter)
+ 	meter.setup(self)
+ 	add_child(magic);add_child(hud);hud.setup(self)
++	add_child(watch_spells);watch_spells.setup(self)
+ 	add_child(frontier)
+ 	frontier.setup(self)
+ 	journey.setup(self)
+@@ -994,7 +996,7 @@ func city():
+ 		hud.flight_tip(true)
+ 	else:
+ 		var travel:="Drag to orbit   ·   Home to recenter" if world.mmo else "Left-click to move"
+-		hud.welcome(travel+"   ·   %s walk to ship   ·   Press %s to open Instances   ·   %s portals"%[key_label(KEY_Z),key_label(KEY_I),key_label(KEY_P)])
++		hud.welcome(travel+"   ·   %s mount/dismount   ·   Press %s to open Instances   ·   %s portals"%[key_label(KEY_Z),key_label(KEY_I),key_label(KEY_P)])
+ 
+ func visit_college(lake:=false) -> void:
+ 	if not town or hud.page!="" or not is_instance_valid(player):return
+@@ -1099,7 +1101,7 @@ func join(id:int,high_tide_requested:bool=false,grand:bool=false):
+ 	high_tide=high_tide_requested
+ 	toll=GrandToll.new() if grand and id in SeaRoutes.RAIDS and not endless.active else null
+ 	run_finished=false
+-	site=id;chamber=0;town=false;riding=false;run_clock=0.;hp=armour;mana=100.;charge=100.;potions=2
++	site=id;chamber=0;town=false;riding=false;run_clock=0.;hp=armour;mana=100.;charge=100.;watch_spells.reset()
+ 	payout_granted=false
+ 	reward_note=""
+ 	if not endless.active and not tower.active:quick_choices[int(site in SeaRoutes.RAIDS)]=next_expedition()
+@@ -1823,6 +1825,7 @@ func _physics_process(dt):
+ 		primary_keys.clear();held_basic=false;auto_attack=false;return
+ 	if town and gates.crossing(self,dt):return
+ 	if not town or not gates.timeless():ten.step(dt)
++	if not town:watch_spells.step(dt)
+ 	conclave.advance(dt)
+ 	if profile.nacrewing and not town:nacre_spells.tick_pve(self,dt)
+ 	if town and gates.on_stairs():gates.stair.tick(self,dt)
+@@ -2197,6 +2200,7 @@ func damage_player(amount: float) -> void:
+ 	amount=schools.mitigate(amount*Balance.DAMAGE*encounter_force())
+ 	amount=schools.paths.absorb(self,-1,amount)
+ 	amount=powers.absorb(self,-1,amount)
++	amount=watch_spells.absorb(amount)
+ 	var blocked:=minf(ten.shield,maxf(0.,amount))
+ 	ten.shield-=blocked
+ 	amount-=blocked
+@@ -2741,6 +2745,7 @@ func fight(dt):
+ 			set_fallen_pose(a)
+ 			continue
+ 		a.wait-=dt;a.cast=maxf(0,a.cast-dt)
++		if not nacre_spells.restrained(a):watch_spells.drink(a)
+ 		if nacre_spells.restrained(a):
+ 			Stride.track(a.figure,Vector3.ZERO,dt)
+ 			continue
+diff --git a/Web/game/code/sound_watch.gd b/Web/game/code/sound_watch.gd
+index d385352..670cc16 100644
+--- a/Web/game/code/sound_watch.gd
++++ b/Web/game/code/sound_watch.gd
+@@ -398,8 +398,8 @@ func advance(dt:float)->void:
+ 		if not sea and dest>=0:goal=game.sailing.QUAY
+ 		var dir:=goal-p
+ 		var compass:String=["N","NE","E","SE","S","SW","W","NW"][posmod(roundi(atan2(dir.x,-dir.z)*4./PI),8)]
+-		var detail:="G   Chart    ·    %s   Board the Nightjar"%game.key_label(KEY_Z) if not sea and dest>=0 else "G   Chart    ·    F   Land within 17 m of the coast" if sea and id== -2 else "G   Chart    ·    Walk to the glowing ward"
++		var detail:="G   Chart    ·    %s   Board at the quay"%game.key_label(KEY_F) if not sea and dest>=0 else "G   Chart    ·    F   Land within 17 m of the coast" if sea and id== -2 else "G   Chart    ·    Walk to the glowing ward"
+ 		_show("%s    ·    %s    %d m"%[PLACES[dest+1],compass,roundi(dir.length())],detail,sea)
+ 	elif sea or _home_hint>0.:
+-		_show("","G   Five region chart     ·     D-pad right     ·     %s   Board ship"%game.key_label(KEY_Z) if not sea else "G   Chart    ·    F   Land near a coast or reboard",sea)
++		_show("","G   Five region chart     ·     D-pad right     ·     %s   Board at quay"%game.key_label(KEY_F) if not sea else "G   Chart    ·    F   Land near a coast or reboard",sea)
+ 	else:_show("","",sea)
+diff --git a/Web/game/code/tower_run.gd b/Web/game/code/tower_run.gd
+index ea7247d..b0cecbe 100644
+--- a/Web/game/code/tower_run.gd
++++ b/Web/game/code/tower_run.gd
+@@ -239,7 +239,7 @@ func _recover(g)->void:
+ 	if g.hp<=0.:g.crew.recover(g,.40)
+ 	else:g.hp=minf(g.armour,g.hp+g.armour*(.45 if elite else .23))
+ 	g.mana=minf(100.,g.mana+(55. if elite else 32.))
+-	if elite:g.potions=mini(2,g.potions+1)
++	if elite:g.potions=1
+ 	var rescues:=group_size if elite else ceili(group_size*.15)
+ 	for ally in g.companions:
+ 		if ally.hp>0.:
+diff --git a/Web/game/project.godot b/Web/game/project.godot
+index 5946078..904bb7c 100644
+--- a/Web/game/project.godot
++++ b/Web/game/project.godot
+@@ -4,7 +4,7 @@ config_version=5
+ [application]
+ config/gloam_lite=true
+ run/max_fps=30
+-config/version="10.0.15"
++config/version="10.0.16"
+ config/name="Oriveldra Online - Web Lite"
+ ; Separate offline save for this edition.
+ config/use_custom_user_dir=true
