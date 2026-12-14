@@ -51,22 +51,31 @@ async function run(){
     }
     await page.waitForTimeout(1700)
     await snap('menu')
-    await page.mouse.click(765,route==='arena'?224:148)
+    const trios=route==='trios'
+    await page.mouse.click(765,route==='arena'||trios?224:148)
     await page.waitForTimeout(2000)
     const loading=await snap('entry')
     await page.waitForFunction(n=>window.qaFrame>n+27,loading,{timeout:85000})
     await snap('loaded')
-    if(route==='arena'){
-      if (exe.includes('msedge')) await page.mouse.click(242,512)
+    if(route==='arena'||trios){
+      if(trios)await page.keyboard.press('Tab')
+      else if (exe.includes('msedge')) await page.mouse.click(242,512)
       else await page.keyboard.press('c')
       await page.waitForTimeout(1400)
-      await snap('flags')
+      await snap(trios?'trios':'flags')
       await page.keyboard.press('Enter')
       await page.waitForTimeout(5300)
       const n=await snap('match')
       await page.waitForFunction(i=>window.qaFrame>i+7,n)
       await snap('fight')
-      if (exe.includes('msedge')){
+      if (trios){
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(1000)
+        const paused=await snap('pause')
+        await page.keyboard.press('Escape')
+        await page.waitForFunction(i=>window.qaFrame>i+7,paused)
+        await snap('resume')
+      }else if (exe.includes('msedge')){
         await page.keyboard.press('Escape')
         await page.waitForTimeout(800)
         await page.keyboard.press('k')

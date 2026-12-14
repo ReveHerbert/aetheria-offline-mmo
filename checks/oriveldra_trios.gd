@@ -44,8 +44,9 @@ func begin():
 	arena.set_format(3)
 	expect(arena.state=="lobby" and arena.format_id()==3,"lobby")
 	var count:=clampi(int(OS.get_environment("ORIVELDRA_TRIOS")),0,96)
-	for id in count:
-		if id>0:arena.open()
+	var first:=clampi(int(OS.get_environment("ORIVELDRA_TRIOS_FIRST")),0,9600)
+	for id in range(first,first+count):
+		if id>first:arena.open()
 		arena.cycle_court((id+floori(id/24.))%8-arena.map_id)
 		play(id)
 		await process_frame
@@ -54,6 +55,8 @@ func begin():
 	file.close()
 	handoffs()
 	if arena.has_method("opening_for"):check_openings()
+	if arena.has_method("_trio_priority"):check_pressure()
+	if arena.has_method("_trio_surge"):check_trio_fervor()
 	print("TRIOS ",ProjectSettings.get_setting("application/config/name")," matches=",report.size()," checks=",checks," errors=",failures)
 	game.end_session(0 if failures.is_empty() else 1)
 
@@ -191,6 +194,126 @@ func check_openings():
 		arena._hurt(arena.units[0],victim,10.)
 		expect(not victim.has("open_until"),"unaffected bracket "+str(format_id))
 
+func check_pressure():
+	# The same visible information must lead to the same decision from
+	# either side of the court. No bot may retarget a pending windup.
+	for side in 2:
+		arena.open()
+		arena.set_format(3)
+		arena.cycle_court(-arena.map_id)
+		tap(KEY_2)
+		tap(KEY_ENTER)
+		var id:=side*3+1
+		var lead:=side*3
+		var close:=(1-side)*3
+		var second:=close+1
+		var sign_x:=1. if side==0 else -1.
+		var actor:Dictionary=arena.units[id]
+		var other:Dictionary=arena.units[second]
+		expect(is_equal_approx(arena.units[1].pause,arena.units[4].pause) and is_equal_approx(arena.units[2].pause,arena.units[5].pause),"matched starting delays")
+		actor.node.position=Vector3(-3.4*sign_x,0.,0.)
+		arena.units[close].node.position=Vector3(-1.6*sign_x,0.,0.)
+		other.node.position=Vector3(1.8*sign_x,0.,0.)
+		arena.units[close+2].node.position=Vector3(8.*sign_x,0.,0.)
+		expect(arena._best_enemy(id)==close,"closest rival")
+		other.hp=arena.VITALITY*.25
+		expect(arena._best_enemy(id)==second,"focus wounded")
+		other.shield=arena.VITALITY*.75
+		expect(arena._best_enemy(id)==close,"shielded rival")
+		other.shield=0.
+		other.hp=arena.VITALITY
+		actor.choice=close
+		actor.pause=.55
+		actor.rethink=.44
+		expect(arena._aim_burst(id,3,close),"commit aim")
+		var aim:Dictionary=actor.windup.duplicate(true)
+		arena.units[lead].node.position=Vector3.ZERO
+		for n in 1000:
+			game.orders.rolls.seed=n
+			if game.orders.rolls.randf()<.1 and game.orders.rolls.randi_range(2,5)==5:
+				game.orders.rolls.seed=n
+				break
+		arena._hurt(arena.units[lead],other,1.)
+		expect(actor.rethink<=.12 and actor.pause==.55 and actor.windup==aim and actor.choice==close,"notice without cancelling")
+		expect(arena.opening_for(id,other)==5 and arena._best_enemy(id)==second,"prefer follow-up")
+		for slot in [2,3]:
+			expect(arena._spell_centre(id,slot,close)==second,"burst centre")
+		other.immune=.5
+		expect(arena._best_enemy(id)==close and arena._spell_centre(id,3,close)==close,"immune rival")
+		other.immune=0.
+		other.node.position=Vector3(-3.4*sign_x,0.,-3.8*sign_x)
+		expect(arena._blocked(actor.node.position,other.node.position),"stone between rivals")
+		expect(arena._best_enemy(id)==close and arena._spell_centre(id,3,close)==close,"behind stone")
+		other.node.position=Vector3(8.*sign_x,0.,0.)
+		expect(arena._best_enemy(id)==close and arena._spell_centre(id,3,close)==close,"distant rival")
+		other.node.position=Vector3(1.8*sign_x,0.,0.)
+		game.clock+=arena.OPENING_SECONDS
+		expect(arena._best_enemy(id)==close,"opening closed")
+
+func charge(bot:Dictionary):
+	bot.fervor.stacks=bot.fervor.MAX_STACKS
+	bot.fervor.remaining=bot.fervor.WINDOW
+	bot.fervor.misses=bot.fervor.GUARANTEE-1
+
+func check_trio_fervor():
+	arena.open()
+	arena.set_format(3)
+	arena.cycle_court(-arena.map_id)
+	tap(KEY_2)
+	tap(KEY_ENTER)
+	var caster:Dictionary=arena.units[4]
+	var patient:Dictionary=arena.units[3]
+	var medic:Dictionary=arena.units[5]
+	var hero:Dictionary=arena.units[0]
+	var attacker:Dictionary=arena.units[1]
+	var quiet:=-1
+	var five:=-1
+	for n in 1000:
+		game.orders.rolls.seed=n
+		if game.orders.rolls.randf()<.1:
+			if game.orders.rolls.randi_range(2,5)==5:five=n
+		elif game.orders.rolls.randf()>=.1 and game.orders.rolls.randf()>=.1 and game.orders.rolls.randf()>=.1:quiet=n
+		if quiet>=0 and five>=0:break
+	expect(quiet>=0 and five>=0,"roll fixtures")
+	for i in 6:
+		var bot:Dictionary=arena.units[i]
+		bot.node.position=Vector3(float(i%3)*.65,0.,0. if i<3 else 2.)
+		if i>0:expect(bot.fervor.casts==0,"fresh cast counter")
+	charge(caster)
+	expect(not arena._cast(4,5,0) and caster.fervor.casts==0,"rejected cast no stacks")
+	game.orders.rolls.seed=quiet
+	expect(arena._cast(4,2,0),"grove opener")
+	expect(caster.fervor.casts==1 and caster.fervor.procs==1 and not caster.has("surged"),"one surge per cast")
+	expect(medic.fervor.casts==0 and game.ten.fervor.casts==0,"separate counters")
+	for i in 3:
+		expect(arena.units[i].hp==arena.VITALITY-21.*13.5*3.,"shared cast tier")
+	expect(caster.sapling.fervor==3.,"remember surge")
+	game.clock+=6.
+	caster.fervor.step(6.)
+	expect(caster.fervor.stacks==0,"expire stacks")
+	var prior:float=hero.hp
+	arena._grove_watch(caster,"sapling",.56)
+	expect(hero.hp==prior-7.*13.5*3. and arena.opening_for(3,hero)==1,"old summoned pulse without new opening")
+	expect(caster.fervor.casts==1,"pulse no second cast")
+	game.orders.rolls.seed=quiet
+	prior=hero.hp
+	arena._hurt(caster,hero,10.)
+	expect(hero.hp==prior-135.,"no surge leakage")
+	patient.hp=arena.VITALITY-1500.
+	prior=patient.hp
+	charge(medic)
+	game.orders.rolls.seed=quiet
+	expect(arena._cast(5,1,3) and is_equal_approx(patient.hp-prior,8.*32.*3.),"healer surge")
+	expect(medic.fervor.casts==1 and medic.fervor.procs==1,"one healer trigger")
+	# Clock advanced without AI ticks in this fixture. Remove the stale
+	# stun from Entangle before testing a fresh cast by the other team.
+	attacker.stun=0.
+	charge(attacker)
+	game.orders.rolls.seed=five
+	prior=patient.hp
+	expect(arena._cast(1,1,3) and is_equal_approx(prior-patient.hp,13.*13.5*5.),"critical wins over surge")
+	expect(attacker.fervor.procs==1 and attacker.proc_multiplier==5,"one combined tier")
+
 func steer(goal:Vector3,reach:float):
 	var pos:Vector3=arena.units[0].node.position
 	var move:Vector3=Vector3.ZERO
@@ -242,6 +365,8 @@ func play(id:int):
 	game.rng.seed=6282+id
 	game.ten.fervor.dice.seed=5512+id
 	game.orders.rolls.seed=7803+id
+	for bot in range(1,6):
+		if arena.units[bot].has("fervor"):arena.units[bot].fervor.dice.seed=51000+id*11+bot
 	expect(arena.state=="battle" and arena.units.size()==6 and not arena.capture.enabled,"normal trio")
 	expect(arena.units[0].school==mini(profile,6),"school")
 	if profile>=6:expect(game.profile.healing_path==profile-6 and arena.units[0].equipped_path==profile-6,"healer path")

@@ -57,6 +57,14 @@ func begin():
 	if arena.has_method("opening_for"):
 		for pair in [[3,"Hit 5×"],[4,"Ally 4×"],[1,"Risk 3×"]]:
 			if arena.view._opening_label(arena.units[pair[0]])!=pair[1]:errors.append(pair[1])
+		var saved:float=arena.units[4].hp
+		arena.units[4].hp=0.
+		if not arena.view._opening_label(arena.units[1]).is_empty():errors.append("orphaned risk")
+		arena.units[4].hp=saved
+		saved=arena.units[1].hp
+		arena.units[1].hp=0.
+		if not arena.view._opening_label(arena.units[4]).is_empty():errors.append("orphaned follow-up")
+		arena.units[1].hp=saved
 		game.orders.rolls.seed=seeds[2]
 		arena._heal(arena.units[2],arena.units[1],1.)
 		if not arena.view._opening_label(arena.units[1]).is_empty():errors.append("rescue")
