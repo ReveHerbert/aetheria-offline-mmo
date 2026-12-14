@@ -33,3 +33,8 @@ node $browserCheck $exportedWebFolder $screenshots $browserExe arena
 - `checks/oriveldra_trio_hud.gd` uses the same invocation as the flag HUD test. It checks both teams' marks, the heal response and the death of the last available partner. For a Web Lite smoke test pass `trios` as the last argument to the browser check.
 - `checks/oriveldra_browser.cjs` requires Playwright. It serves the exported files on loopback, blocks off-site requests and records screenshots in a new browser session. Review the screenshots for navigation and layout. The software renderer does not measure hardware performance.
 - `checks/arena_bursts.gd` and `checks/arena_clock.gd` target the reference project only. Use its own empty `work/checks/triadplay-<unique id>` profile for each script and append `-- --study`.
+## Paper Moons • After Hours
+
+Copy studio/art/soundings/00.ogg into game/art/soundings/00.ogg in Full, Lite and Web before importing. Keep the existing stream UID. The hub uses the same music director, transitions and sound settings. The offline arrangement is in soundtrack/paper_moons.py and the reference recording in native/art/soundings/00.ogg stays unchanged.
+
+Test checks/oriveldra_hub_music.gd with the headless command above. Give APPDATA and LOCALAPPDATA a shared disposable cypress-sound-<unique id> directory and set ORIVELDRA_HUB_MASTER to the absolute path of the new studio recording.
