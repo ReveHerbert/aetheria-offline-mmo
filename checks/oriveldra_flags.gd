@@ -37,6 +37,9 @@ func begin():
 		check_relief(team)
 	if flags.has_method("contested"):check_breakaway()
 	print("CONTESTS ",checks," failures=",failures)
+	if flags.has_method("escape"):
+		check_edges()
+		print("EDGES ",checks," failures=",failures)
 	arena.open()
 	for id in int(OS.get_environment("ORIVELDRA_FLAG_MAPS")):
 		if id>0:
@@ -174,6 +177,129 @@ func check_breakaway():
 	expect(not flags.contested() and flags.scores==[0,0],"rematch")
 	for f in flags.flags:expect(not f.has("lost_by") and not f.has("struck"),"new flag")
 
+func check_edges():
+	var start:int=arena.map_id
+	for index in arena.Courts.LAYOUTS.size():
+		arena.open()
+		arena.cycle_court(index-arena.map_id)
+		arena.start()
+		for team in 2:
+			var thief:int=(1-team)*10+6
+			var runner:Dictionary=arena.units[thief]
+			var guard:Dictionary=arena.units[team*10+4]
+			var flank:Vector3=flags.bot_goal(arena,thief)
+			var other:Vector3=flags.bot_goal(arena,thief-5)
+			expect(flank.z*other.z<0.,"two flanks")
+			for pillar:Vector3 in arena.PILLARS:
+				for n in 12:
+					reset_positions()
+					var bearing:=Vector3.RIGHT.rotated(Vector3.UP,n*TAU/12.)
+					var start_pt:Vector3=pillar+bearing*(arena.ROCK+.36)
+					var behind:Vector3=pillar-bearing*(arena.ROCK+.36)
+					var f:Dictionary=flags.flags[team]
+					runner.node.position=flags.bases[team]
+					arena.units[team*10+1].node.position=flags.bases[1-team]
+					flags.advance(arena,0.)
+					runner.node.position=start_pt
+					guard.node.position=behind
+					flags.on_burst(guard,runner,runner.max_hp*.08)
+					flags.advance(arena,0.)
+					expect(f.state=="dropped" and f.point.is_equal_approx(start_pt),"column blocks pull")
+					var dest:Vector3=arena._dash_end(start_pt,-bearing)
+					expect(not arena._blocked(start_pt,dest,.22),"column blocks step")
+					expect(dest.distance_to(pillar)>=arena.ROCK+.25,"step clearance")
+			reset_positions()
+			runner.node.position=flags.bases[team]
+			flags.advance(arena,0.)
+			var pt:=Vector3(-3.,0.,7.5)
+			var goal:=Vector3(5.,0.,7.5)
+			runner.node.position=pt
+			runner.rooted=1.5
+			for prop in ["stun","cast"]:
+				runner[prop]=.3
+				flags.escape(arena,thief,goal)
+				expect(runner.node.position==pt and runner.rooted>0.,prop+" respected")
+				runner[prop]=0.
+			flags.escape(arena,thief,goal)
+			var end:Vector3=runner.node.position
+			expect(is_equal_approx(pt.distance_to(end),3.38) and runner.rooted==0. and runner.immune==.32,"root step")
+			runner.rooted=1.
+			game.clock+=3.99
+			flags.escape(arena,thief,goal)
+			expect(runner.node.position==end and runner.rooted>0.,"step cooldown")
+			game.clock+=.02
+			flags.escape(arena,thief,goal)
+			expect(runner.node.position!=end and runner.rooted==0.,"step ready")
+			reset_positions()
+			var last:=team*10+7
+			for id in range(team*10,team*10+10):
+				if id==last:continue
+				arena.units[id].hp=0.
+				flags.on_death(arena,id)
+			expect(flags.bot_goal(arena,last)==flags.bases[1-team],"last healer can steal")
+			arena.units[last].node.position=flags.bases[1-team]
+			runner.node.position=flags.bases[team]
+			flags.advance(arena,0.)
+			expect(flags.contested(),"lone player contested")
+			runner.node.position=Vector3(2.,0.,-7.)
+			runner.hp=0.
+			flags.on_death(arena,thief)
+			expect(flags.bot_goal(arena,last)==runner.node.position and flags.running(arena,last),"last healer retrieves")
+			arena.units[last].node.position=runner.node.position
+			flags.advance(arena,0.)
+			arena.units[last].node.position=flags.bases[team]
+			flags.advance(arena,0.)
+			expect(flags.scores[team]==1 and not arena.units[last].has("carries_flag"),"last healer scores")
+			arena.open()
+			arena.start()
+			expect(not arena.units[thief].has("escape_at"),"fresh cooldown")
+	arena.open()
+	arena.cycle_court(start-arena.map_id)
+
+func key(code:Key,down:bool):
+	var event:=InputEventKey.new()
+	event.physical_keycode=code
+	event.keycode=code
+	event.pressed=down
+	arena.handle(event)
+
+func tap(code:Key):
+	key(code,true)
+	key(code,false)
+
+# A runner using the same input paths as a local player. No teleportation,
+# forced rolls, health changes, automatic scoring or bypassed cooldowns.
+func pilot(frame:int,id:int):
+	var hero:Dictionary=arena.units[0]
+	if hero.hp<=0.:return
+	var pos:Vector3=hero.node.position
+	var ours:Dictionary=flags.flags[0]
+	var theirs:Dictionary=flags.flags[1]
+	var goal:Vector3=flags.bases[0] if hero.has("carries_flag") else theirs.point
+	if not hero.has("carries_flag") and (theirs.state=="carried" or theirs.get("lost_by",-1)==0 and game.clock<theirs.retry_at):
+		goal=arena.units[ours.carrier].node.position if ours.carrier>=0 else ours.point
+	elif absf(goal.x)>12. and pos.x*signf(goal.x)<-.35:
+		goal=Vector3(0.,0.,(-1. if id%2==0 else 1.)*8.6)
+	var move:Vector3=arena._path(pos,goal) if pos.distance_to(goal)>.75 else Vector3.ZERO
+	for pair in [[KEY_A,Vector3.LEFT],[KEY_D,Vector3.RIGHT],[KEY_W,Vector3.FORWARD],[KEY_S,Vector3.BACK]]:
+		var down:bool=move.dot(game.world.view_direction(pair[1]))>.38
+		if down!=arena._keys.has(pair[0]):key(pair[0],down)
+	if pos.distance_to(goal)>4. and arena.dash_cd<=0. and hero.stun<=0.:tap(KEY_6)
+	if frame%12!=0:return
+	var aim:int=arena._best_enemy(0)
+	if ours.carrier>=0:
+		var rival:Vector3=arena.units[ours.carrier].node.position
+		if pos.distance_to(rival)<=arena.RANGE and not arena._blocked(pos,rival):aim=ours.carrier
+	if aim<0:return
+	for step in arena.size_mode:
+		if arena.target==aim:break
+		tap(KEY_TAB)
+	expect(arena.target==aim,"manual tab")
+	for slot in [5,2,3,4,1]:
+		if hero.cd[slot]<=0.:
+			tap(KEY_1+slot-1)
+			if hero.cd[slot]>0.:break
+
 func play(id:int):
 	game.orders.rolls.seed=1608+id
 	arena.start()
@@ -182,8 +308,12 @@ func play(id:int):
 	var both:=0.
 	var changes:=0
 	var last:=[-1,-1]
+	var active:=OS.get_environment("ORIVELDRA_FLAG_PILOT")=="1"
+	var runs:=0
+	var held:=0
 	for frame in 2790:
 		if arena.state=="result":break
+		if active and frame%4==0:pilot(frame,id)
 		arena.tick(1./30.)
 		var dual:=true
 		for team in 2:
@@ -192,6 +322,8 @@ func play(id:int):
 			if f.carrier!=last[team]:
 				changes+=1
 				last[team]=f.carrier
+				if f.carrier==0:runs+=1
+			if f.carrier==0:held+=1
 			if f.state=="carried":
 				var carrier:Dictionary=arena.units[f.carrier]
 				expect(carrier.hp>0. and carrier.team!=team and carrier.get("carries_flag",-1)==team,"live carrier")
@@ -204,6 +336,10 @@ func play(id:int):
 				var pos:Vector3=f.point if f.carrier<0 else arena.units[f.carrier].node.position
 				positions.append(pos.snapped(Vector3.ONE*.1))
 			print("AT ",frame/30," carriers ",last," at ",positions," score ",flags.scores," alive ",arena.survivors(0),"/",arena.survivors(1))
+	if active:
+		var hero:Dictionary=arena.units[0]
+		print("PILOT ",arena.map_id," runs ",runs," held ",snappedf(held/30.,.1)," damage ",roundi(hero.damage)," HP ",roundi(hero.hp))
+		expect(hero.damage>0. and game.orders.criticals>0,"player active")
 	print("COURT ",arena.map_id," score ",flags.scores," carrier changes ",changes," longest dual ",snappedf(longest,.1)," winner ",arena.winner)
 	expect(arena.state=="result","clock")
 	expect(ceilf(arena.elapsed())<=91.,"timeout")

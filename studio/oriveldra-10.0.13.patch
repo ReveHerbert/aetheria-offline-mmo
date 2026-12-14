@@ -1,0 +1,1448 @@
+diff --git a/Full/game/code/arena_capture.gd b/Full/game/code/arena_capture.gd
+index f3e1e8e..56cb11d 100644
+--- a/Full/game/code/arena_capture.gd
++++ b/Full/game/code/arena_capture.gd
+@@ -2,6 +2,9 @@ extends RefCounted
+ 
+ # Original two-base capture mode. No respawns: team wipes still end the round.
+ const GOAL:=3
++const PICKUP_DELAY:=3.
++const BREAK_FRACTION:=.08
++const PULL_RANGE:=3.2
+ const TIDE:=Color("#49c9c4")
+ const EMBER:=Color("#e8a65b")
+ var enabled:=false
+@@ -10,6 +13,8 @@ var winner:=-1
+ var flags:Array[Dictionary]=[]
+ var bases:Array[Vector3]=[]
+ var root:Node3D
++var _guards:Dictionary={}
++var _runners:Dictionary={}
+ 
+ func toggle(arena)->void:
+ 	if arena.state not in ["","lobby"]:return
+@@ -30,6 +35,7 @@ func begin(arena)->void:
+ 	bases=[Vector3(-extent.x*.81,0.,0.),Vector3(extent.x*.81,0.,0.)]
+ 	flags=[{"team":0,"state":"home","carrier":-1,"point":bases[0]},
+ 		{"team":1,"state":"home","carrier":-1,"point":bases[1]}]
++	_assign(arena)
+ 	root=Node3D.new()
+ 	root.name="CaptureFlags"
+ 	arena._isle.add_child(root)
+@@ -44,6 +50,8 @@ func begin(arena)->void:
+ 	_update_visuals(arena)
+ 
+ func _clear_visuals()->void:
++	_guards.clear()
++	_runners.clear()
+ 	if is_instance_valid(root):root.queue_free()
+ 	root=null
+ 	flags.clear()
+@@ -101,51 +109,181 @@ func _update_visuals(arena)->void:
+ 		f.visual.visible=f.state!="hidden"
+ 
+ func _home_flag(team:int)->void:
++	_clear_touch(flags[team])
+ 	flags[team].state="home"
+ 	flags[team].carrier=-1
+ 	flags[team].point=bases[team]
+ 
+-func _drop(arena,id:int)->void:
++func _clear_touch(f:Dictionary)->void:
++	f.erase("struck")
++	f.erase("lost_by")
++	f.erase("retry_at")
++
++func contested()->bool:
++	return enabled and flags.size()==2 and flags[0].state=="carried" and flags[1].state=="carried"
++
++# Queue the drop until both teams have acted. Simultaneous criticals
++# must both count. A ward that absorbs the whole hit protects the flag.
++func on_burst(source:Dictionary,target:Dictionary,actual:float)->void:
++	if not contested() or not target.has("carries_flag") or target.hp<=0.:return
++	if source.team!=target.carries_flag or actual<target.max_hp*BREAK_FRACTION:return
++	var flag:Dictionary=flags[target.carries_flag]
++	if not flag.has("struck"):flag.struck=source.node.position.slide(Vector3.UP)
++
++func _drop(arena,id:int,disarmed:=false)->void:
+ 	if id<0 or id>=arena.units.size():return
+ 	var u:Dictionary=arena.units[id]
+ 	if not u.has("carries_flag"):return
+ 	var team:int=int(u.carries_flag)
+ 	u.erase("carries_flag")
++	var ground:=Vector3(u.node.position.x,0.,u.node.position.z)
++	var spot:=ground
++	if disarmed:
++		# Offer the defenders a route to the loose flag. Never pull it
++		# through a column, off the island, or further than the attacker.
++		var pulled:Vector3=arena._floor(ground.move_toward(flags[team].struck,PULL_RANGE))
++		if not arena._blocked(ground,pulled,.22) and ground.distance_to(pulled)<=PULL_RANGE+.001:spot=pulled
++	_clear_touch(flags[team])
++	if disarmed:
++		flags[team].lost_by=id
++		flags[team].retry_at=arena.game.clock+PICKUP_DELAY
+ 	flags[team].state="dropped"
+ 	flags[team].carrier=-1
+-	flags[team].point=Vector3(u.node.position.x,0.,u.node.position.z)
+-	_say(arena,"%s flag dropped"%["Tide" if team==0 else "Ember"])
++	flags[team].point=spot
++	_say(arena,("%s flag knocked loose   ·   5×" if disarmed else "%s flag dropped")%["Tide" if team==0 else "Ember"])
+ 
+ func on_death(arena,id:int)->void:
++	if not enabled or flags.size()!=2:return
+ 	_drop(arena,id)
++	_assign(arena)
++
++# Rebalance only on possession changes and casualties. A player always
++# keeps control. A healer only takes a vacant post as a last survivor.
++func _assign(arena)->void:
++	_guards.clear()
++	_runners.clear()
++	for team in 2:
++		var line:Array[int]=[]
++		for slot in [3,4,5,8,9,2,0,1,6]:
++			var id:int=team*arena.size_mode+slot
++			var u:Dictionary=arena.units[id]
++			if id!=0 and u.hp>0. and u.school!=6 and not u.has("carries_flag"):line.append(id)
++		if line.is_empty() and arena.survivors(team)==1:
++			for id in range(team*10,team*10+10):
++				var last:Dictionary=arena.units[id]
++				if id!=0 and last.hp>0. and not last.has("carries_flag"):line.append(id)
++		var own:Dictionary=flags[team]
++		var foe:Dictionary=flags[1-team]
++		if own.state=="dropped":_nearest_first(arena,line,own.point)
++		if own.state!="home" and not line.is_empty():_guards[line.pop_front()]=true
++		var lane:=1. if team==0 else -1.
++		if foe.state!="carried" and not line.is_empty():
++			if foe.state=="dropped":
++				_nearest_first(arena,line,foe.point,foe.get("lost_by",-1))
++				_runners[line.pop_front()]=lane
++			else:_runners[line.pop_back()]=lane
++		# When both flags are away, the spare attackers can break the
++		# standoff by focusing the carrier with their normal spells.
++		var need:=4 if foe.state=="carried" else 2
++		if own.state!="home":
++			for i in mini(need-1,line.size()):_guards[line.pop_front()]=true
++		if foe.state!="carried" and not line.is_empty():_runners[line.pop_back()]=-lane
++
++func _nearest_first(arena,line:Array[int],goal:Vector3,locked:int=-1)->void:
++	var best:=-1
++	var cost:=INF
++	for id in line:
++		if id==locked:continue
++		var pos:Vector3=arena.units[id].node.position
++		var score:=pos.distance_to(goal)+(2. if arena._blocked(pos,goal) else 0.)
++		if score<cost:
++			cost=score
++			best=id
++	if best>=0:
++		line.erase(best)
++		line.push_front(best)
++
++func intercepts(id:int)->bool:
++	return enabled and _guards.has(id)
++
++func running(arena,id:int)->bool:
++	var u:Dictionary=arena.units[id]
++	if u.has("carries_flag"):
++		if arena.survivors(u.team)==1 and flags[u.team].state!="home":
++			return flags[u.team].state=="dropped"
++		return u.node.position.distance_squared_to(bases[u.team])>3.61
++	if intercepts(id):return flags[u.team].state=="dropped"
++	return _runners.has(id)
++
++# Flag carriers can break a root with the player's Mist Step. Use the same
++# clearance, cooldown and immunity, and keep stuns and active casts binding.
++func escape(arena,id:int,goal:Vector3)->void:
++	var u:Dictionary=arena.units[id]
++	if id<=0 or not u.has("carries_flag") or u.hp<=0. or u.rooted<=0. or u.cast>0. or u.has("windup") or arena._held(u):return
++	if u.get("escape_at",0.)>arena.game.clock:return
++	var pos:Vector3=u.node.position
++	var distance:=pos.distance_to(goal)
++	if distance<=1.95:return
++	var dest:Vector3=arena._dash_end(pos,arena._path(pos,goal),floori(distance/.26))
++	if dest.distance_to(goal)>=distance-.5:return
++	u.node.position=dest
++	u.rooted=0.
++	u.immune=maxf(u.immune,.32)
++	u.escape_at=arena.game.clock+4.
++	arena.game.magic.arc(pos+Vector3.UP,dest+Vector3.UP,Color("#a3d8e6"),.032)
++
++func _contact(arena,f:Dictionary)->int:
++	# Resolve simultaneous touches on the ground plane. A defender
++	# returns a dropped flag on an exact tie, regardless of team order.
++	var best:=-1
++	var closest:=INF
++	var dropped:bool=f.state=="dropped"
++	var locked:int=f.get("lost_by",-1) if arena.game.clock<f.get("retry_at",0.) else -1
++	for i in arena.units.size():
++		var u:Dictionary=arena.units[i]
++		if i==locked or u.hp<=0.:continue
++		var home:bool=u.team==f.team
++		if (home and not dropped) or (not home and u.has("carries_flag")):continue
++		var delta:Vector3=u.node.position-f.point
++		var gap2:=delta.x*delta.x+delta.z*delta.z
++		if gap2>(1.65*1.65 if home else 1.48*1.48):continue
++		if gap2<closest or (home and gap2==closest):
++			closest=gap2
++			best=i
++	return best
+ 
+ func _say(arena,message:String)->void:
+ 	arena._say(message)
+ 
+ func advance(arena,_dt:float)->void:
+ 	if not enabled or arena.state!="battle" or flags.size()!=2:return
++	var changed:=false
+ 	for team in 2:
+ 		var f:Dictionary=flags[team]
+ 		var carrier:int=int(f.carrier)
++		if f.has("struck") and carrier>=0 and carrier<arena.units.size():
++			_drop(arena,carrier,true)
++			changed=true
++			continue
+ 		if f.state=="carried" and (carrier<0 or carrier>=arena.units.size() or arena.units[carrier].hp<=0.):
+ 			if carrier<0 or carrier>=arena.units.size():_home_flag(team)
+ 			else:_drop(arena,carrier)
++			changed=true
+ 			continue
+ 		if f.state=="carried":continue
+-		for i in arena.units.size():
+-			var u:Dictionary=arena.units[i]
+-			if u.hp<=0.:continue
+-			var gap:float=Vector2(u.node.position.x-f.point.x,u.node.position.z-f.point.z).length()
+-			if f.state=="dropped" and u.team==team and gap<=1.65:
+-				_home_flag(team)
+-				_say(arena,"%s flag returned"%["Tide" if team==0 else "Ember"])
+-				break
+-			if f.state in ["home","dropped"] and u.team!=team and not u.has("carries_flag") and gap<=1.48:
+-				f.state="carried"
+-				f.carrier=i
+-				u.carries_flag=team
+-				_say(arena,"%s flag taken"%["Tide" if team==0 else "Ember"])
+-				break
++		if f.state not in ["home","dropped"]:continue
++		var id:=_contact(arena,f)
++		if id<0:continue
++		changed=true
++		if arena.units[id].team==team:
++			_home_flag(team)
++			_say(arena,"%s flag returned"%["Tide" if team==0 else "Ember"])
++		else:
++			_clear_touch(f)
++			f.state="carried"
++			f.carrier=id
++			arena.units[id].carries_flag=team
++			_say(arena,"%s flag taken"%["Tide" if team==0 else "Ember"])
+ 	for i in arena.units.size():
+ 		var u:Dictionary=arena.units[i]
+ 		if u.hp<=0. or not u.has("carries_flag"):continue
+@@ -156,25 +294,43 @@ func advance(arena,_dt:float)->void:
+ 			u.erase("carries_flag")
+ 			_home_flag(enemy_flag)
+ 			_home_flag(own_flag)
++			changed=true
+ 			_say(arena,"Flag captured   ·   %d–%d"%[scores[0],scores[1]])
+ 			if scores[u.team]>=GOAL:winner=u.team
+ 			break
++	if changed:_assign(arena)
+ 	_update_visuals(arena)
+ 
++func _crossing(arena,id:int,goal:Vector3)->Vector3:
++	# Send the two runners around opposite ends of the central melee.
++	# The eight islands all leave open water-side lanes beyond the spires.
++	var u:Dictionary=arena.units[id]
++	var pos:Vector3=u.node.position
++	if absf(goal.x)>12. and pos.x*signf(goal.x)<-.35:
++		var lane:float=_runners.get(id,signf(pos.z))
++		if absf(pos.z)<.5:lane=1. if (id%2==0)==(u.team==0) else -1.
++		return Vector3(0,0,lane*arena.bounds().y*.84)
++	return goal
++
+ func bot_goal(arena,id:int)->Variant:
+-	if not enabled or flags.size()!=2 or id<0 or id>=arena.units.size():return null
++	if not enabled or flags.size()!=2 or id<=0 or id>=arena.units.size():return null
+ 	var u:Dictionary=arena.units[id]
+ 	if u.hp<=0.:return null
+-	if u.has("carries_flag"):
+-		return u.node.position if u.node.position.distance_to(bases[u.team])<1.2 else bases[u.team]
+-	var slot:int=id%arena.size_mode
+ 	var own:Dictionary=flags[u.team]
+ 	var foe:Dictionary=flags[1-u.team]
+-	if slot in [3,4] and own.state=="carried":
+-		return arena.units[own.carrier].node.position
+-	if own.state=="dropped" and slot in [1,3,4]:return own.point
+-	# Leave the healers free to look after their team.
+-	if slot in [1,6] and foe.state in ["home","dropped"]:return foe.point
++	if u.has("carries_flag"):
++		if own.state!="home" and arena.survivors(u.team)==1:
++			return own.point if own.state=="dropped" else arena.units[own.carrier].node.position
++		return u.node.position if u.node.position.distance_to(bases[u.team])<1.2 else _crossing(arena,id,bases[u.team])
++	if intercepts(id):
++		if own.state=="dropped":return own.point
++		if own.state=="carried":
++			var spot:Vector3=arena.units[own.carrier].node.position
++			# Let normal combat spacing take over in clear casting range.
++			if u.node.position.distance_squared_to(spot)<25. and not arena._blocked(u.node.position,spot):return null
++			return spot
++	if _runners.has(id) and foe.state in ["home","dropped"]:
++		return _crossing(arena,id,foe.point) if foe.state=="home" else foe.point
+ 	return null
+ 
+ func carry_slow(arena,id:int)->bool:
+@@ -183,8 +339,10 @@ func carry_slow(arena,id:int)->bool:
+ func status()->String:
+ 	return "Tide  %d   –   %d  Ember    ·    First to %d"%[scores[0],scores[1],GOAL]
+ 
+-func flag_label(team:int)->String:
++func flag_label(team:int,clock:float=-1.)->String:
+ 	if flags.size()!=2:return ""
++	if clock>=0. and flags[team].get("lost_by",-1)==0 and flags[team].retry_at>clock:
++		return "Retry %ds"%ceili(flags[team].retry_at-clock)
+ 	match flags[team].state:
+ 		"carried":return "Taken"
+ 		"dropped":return "Dropped"
+diff --git a/Full/game/code/arena_match.gd b/Full/game/code/arena_match.gd
+index 44a856c..508b13e 100644
+--- a/Full/game/code/arena_match.gd
++++ b/Full/game/code/arena_match.gd
+@@ -286,6 +286,7 @@ func respec(id:int):
+ 				units[2].season_item=3 if units[2].school==Schools.HEALER else 2
+ 				game.season.dress(units[2].figure,1<<units[2].season_item)
+ 			Schools.Regalia.dress(units[2].node,units[2].school)
++			if capture.enabled and state=="battle":capture._assign(self)
+ 
+ # Ten squads of five, each with a dedicated support slot. Only the first
+ # squad can move its slot to the player. Keep index 2 for live respecs.
+@@ -829,6 +830,13 @@ func _direction() -> Vector3:
+ 	if d!=Vector3.ZERO:_walk=null
+ 	return game.world.view_direction(d.normalized()) if d!=Vector3.ZERO else Vector3.ZERO
+ 
++func _dash_end(pos:Vector3,dir:Vector3,steps:int=13)->Vector3:
++	for step in mini(steps,13):
++		var dest:=_floor(pos+dir*.26)
++		if _blocked(pos,dest,.25):break
++		pos=dest
++	return pos
++
+ func _dash(from_pad:=false):
+ 	var hero:=units[0]
+ 	if dash_cd>0. or hero.stun>0.:return
+@@ -837,10 +845,7 @@ func _dash(from_pad:=false):
+ 	if dir==Vector3.ZERO:
+ 		var point=game.world.ground_point(_pointer) if not from_pad and _pointer.is_finite() else null
+ 		dir=pos.direction_to(point) if point!=null and pos.distance_to(point)>.1 else hero.node.basis.z
+-	for step in 13:
+-		var dest:=_floor(pos+dir*.26)
+-		if _blocked(pos,dest,.25):break
+-		pos=dest
++	pos=_dash_end(pos,dir)
+ 	game.magic.arc(hero.node.position+Vector3.UP,pos+Vector3.UP,Color("#a3d8e6"),.032)
+ 	game.sound("step",true)
+ 	game.leap.dash(pos-hero.node.position,0.)
+@@ -873,7 +878,7 @@ func _best_enemy(id:int) -> int:
+ 		if capture.enabled and id!=0 and candidate.has("carries_flag"):
+ 			# Defenders converge on the stolen flag. A clear shot still
+ 			# wins over an unreachable target behind a pillar.
+-			weight-=16. if id%size_mode in [3,4] else 5.
++			weight-=16. if capture.intercepts(id) else 5.
+ 		# Estimate pressure from the visible third duo, without consulting
+ 		# another wizard's private target or the player's selection.
+ 		if team_count==3 and id!=0:
+@@ -982,6 +987,7 @@ func _hurt(u:Dictionary,foe:Dictionary,power:float,snapshot:float=-1.):
+ 	var actual:=minf(foe.hp,power-absorbed)
+ 	foe.hp-=actual
+ 	u.damage+=actual
++	if capture.enabled and proc==5. and actual>0.:capture.on_burst(u,foe,actual)
+ 	if u.team==0:game.meter.record(units.find(u),foe,actual,proc>1.)
+ 	if foe.hp<=0.:
+ 		foe.erase("windup")
+@@ -1513,7 +1519,7 @@ func _spell_centre(id:int,slot:int,foe:int)->int:
+ 		if u.aspect==1 and marked and slot==3:radius=4.1
+ 		if u.school==2 and slot==4:radius=6.
+ 		var score:=.44 if j==foe else .0
+-		if capture.enabled and id%size_mode in [3,4] and candidate.has("carries_flag"):score+=12.
++		if candidate.has("carries_flag") and capture.intercepts(id):score+=12.
+ 		if slot==3 and marked:score+=2.5
+ 		if slot==2 and candidate.stun>0.:score-=1.
+ 		if candidate.hp<VITALITY*.18:score+=1.
+@@ -1672,6 +1678,7 @@ func _bot(id:int,dt:float) -> Vector3:
+ 		if aid>=0 and u.pause<=0. and ready<=BOT_INTERVAL+u.pause and u.rooted<=0.:
+ 			if pos.distance_to(goal)<=RANGE and VITALITY-units[reachable].hp<=47.*Balance.ARMOUR:
+ 				return dir
++	if capture.enabled and u.rooted<=0. and capture.running(self,id):return dir
+ 	if u.pause<=0. and not _held(u):
+ 		for slot:int in _rotation(id,reachable):
+ 			if u.cd[slot]>0.:continue
+@@ -1785,8 +1792,9 @@ func _advance(i:int,dt:float):
+ 	var dir:=_manual() if i==0 else _field_direction(i,u,dt) if size_mode==HOST else _bot(i,dt)
+ 	if capture.enabled and i>0:
+ 		var goal:Variant=capture.bot_goal(self,i)
+-		if goal is Vector3 and u.cast<=0. and u.stun<=0. and u.rooted<=0.:
+-			dir=_path(u.node.position,goal)
++		if goal is Vector3:
++			if u.rooted>0.:capture.escape(self,i,goal)
++			dir=_path(u.node.position,goal) if u.cast<=0. and u.stun<=0. and u.rooted<=0. else Vector3.ZERO
+ 	if _held(u) or u.rooted>0.:dir=Vector3.ZERO
+ 	var previous:Vector3=u.node.position
+ 	if dir.length()>.02:
+diff --git a/Full/game/code/arena_view.gd b/Full/game/code/arena_view.gd
+index 1096aa2..631bc1c 100644
+--- a/Full/game/code/arena_view.gd
++++ b/Full/game/code/arena_view.gd
+@@ -630,6 +630,43 @@ func _mark(center: Vector2,team: int,tint: Color) -> void:
+ 		draw_polyline(PackedVector2Array([center+Vector2(-6,-4),center+Vector2(0,4),center+Vector2(6,-4)]),tint,1.8,true)
+ 		draw_line(center+Vector2(0,-6),center+Vector2(0,-2),tint,1.6,true)
+ 
++func _flag_hint(side:int,subject:int)->Dictionary:
++	var mode=arena.capture
++	var flag:Dictionary=mode.flags[side]
++	var goal:Vector3=flag.point
++	var action:="Home" if side==0 else "Steal"
++	if flag.state=="carried":
++		if flag.carrier==subject:
++			goal=mode.bases[0]
++			action="To base"
++		else:
++			goal=arena.units[flag.carrier].node.position
++			action="Chase" if side==0 else "Escort"
++	elif flag.state=="dropped":
++		action="Recover" if side==0 else "Pick up"
++		if flag.get("lost_by",-1)==subject and flag.get("retry_at",0.)>arena.game.clock:
++			action="Retry %ds"%ceili(flag.retry_at-arena.game.clock)
++	var delta:Vector3=(goal-arena.units[subject].node.position).slide(Vector3.UP)
++	if flag.carrier==subject and mode.flags[0].state!="home" and delta.length()<=1.95:action="Hold"
++	var camera:Basis=arena.game.world.camera.global_basis
++	# Match projected ground directions, including on the spectator camera.
++	var axis:=Vector2(camera.x.dot(delta),-camera.y.dot(delta)).normalized()
++	if delta.length()<1.25:axis=Vector2.ZERO
++	return {"caption":"%s · %d m"%[action,roundi(delta.length())],"axis":axis}
++
++func _draw_flag_hint(side:int,x:float,tint:Color)->void:
++	var subject:int=arena.spectator if arena.units[0].hp<=0. else 0
++	var hint:=_flag_hint(side,subject)
++	var axis:Vector2=hint.axis
++	var anchor:=Vector2(x+13. if side==0 else x+143.,78.)
++	if axis==Vector2.ZERO:
++		draw_circle(anchor,3.,tint,true,-1.,true)
++	else:
++		var wing:=axis.orthogonal()*5.
++		var tail:=anchor-axis*5.
++		draw_colored_polygon(PackedVector2Array([anchor+axis*8.,tail+wing,anchor-axis*2.,tail-wing]),tint)
++	_text(x+21,84,114,hint.caption,16,tint,MID)
++
+ func _team_score(controller:bool)->void:
+ 	var flags:bool=arena.capture.enabled
+ 	var clock:=maxi(0,ceili(arena.time_left) if flags else floori(arena.elapsed()))
+@@ -650,9 +687,10 @@ func _team_score(controller:bool)->void:
+ 		for j in arena.size_mode:
+ 			var bar:=Rect2(x+j*step,61,step-1.6,3.)
+ 			draw_rect(bar,tint if j<count else Color(MUTED,.19))
+-		if flags:_text(x,84,156,"Flag   ·   "+arena.capture.flag_label(side),16,tint,MID)
++		if flags:_draw_flag_hint(side,x,tint)
+ 	if flags:
+-		_text(655,84,130,"One life",15,SILVER,MID)
++		var contested:bool=arena.capture.contested()
++		_text(655,84,130,"5× hit · 8% HP" if contested else "One life",15,GOLD if contested else SILVER,MID)
+ 		return
+ 	var rules:="One life    ·    Full healing    ·    2×–5× bursts"
+ 	_text(497,84,446,rules+("    ·    Start   Pause" if controller else "    ·    Esc   Pause"),15,SILVER,MID)
+@@ -1006,6 +1044,11 @@ func _sheet(box: Rect2) -> void:
+ func _pause() -> void:
+ 	var pad:bool=arena.game.harbor_pad.using_pad
+ 	_sheet(Rect2(500,225,440,384))
++	if arena.capture.enabled:
++		_fade(Rect2(450,120,540,95),Color("#0c1c28ee"),Color("#0b1817f5"),true)
++		_text(466,148,508,"When both flags are stolen",19,GOLD,MID,true)
++		_text(466,175,508,"A 5× hit for at least 8% of the carrier’s max HP pulls the flag loose.",16,PAPER,MID)
++		_text(466,198,508,"Recover it on foot. Only the former carrier must wait 3 seconds.",16,SEA,MID)
+ 	_text(526,281,388,arena.map_name(),25,PAPER,MID,true)
+ 	_text(540,315,360,"Match paused",18,SILVER,MID)
+ 	_action("resume","A" if pad else "Esc","Resume",true)
+diff --git a/Full/game/export_presets.cfg b/Full/game/export_presets.cfg
+index 5cfd277..221cd60 100644
+--- a/Full/game/export_presets.cfg
++++ b/Full/game/export_presets.cfg
+@@ -17,6 +17,6 @@ binary_format/architecture="x86_64"
+ application/modify_resources=false
+ application/product_name="Oriveldra Online — Full"
+ application/file_description="Oriveldra Online — Full"
+-application/file_version="10.0.12.0"
+-application/product_version="10.0.12.0"
++application/file_version="10.0.13.0"
++application/product_version="10.0.13.0"
+ 
+diff --git a/Full/game/project.godot b/Full/game/project.godot
+index b42384f..1b7e64c 100644
+--- a/Full/game/project.godot
++++ b/Full/game/project.godot
+@@ -2,7 +2,7 @@
+ config_version=5
+ 
+ [application]
+-config/version="10.0.12"
++config/version="10.0.13"
+ config/name="Oriveldra Online — Full"
+ run/max_fps=60
+ ; Separate offline save for this edition.
+diff --git a/Lite/game/code/arena_capture.gd b/Lite/game/code/arena_capture.gd
+index f3e1e8e..56cb11d 100644
+--- a/Lite/game/code/arena_capture.gd
++++ b/Lite/game/code/arena_capture.gd
+@@ -2,6 +2,9 @@ extends RefCounted
+ 
+ # Original two-base capture mode. No respawns: team wipes still end the round.
+ const GOAL:=3
++const PICKUP_DELAY:=3.
++const BREAK_FRACTION:=.08
++const PULL_RANGE:=3.2
+ const TIDE:=Color("#49c9c4")
+ const EMBER:=Color("#e8a65b")
+ var enabled:=false
+@@ -10,6 +13,8 @@ var winner:=-1
+ var flags:Array[Dictionary]=[]
+ var bases:Array[Vector3]=[]
+ var root:Node3D
++var _guards:Dictionary={}
++var _runners:Dictionary={}
+ 
+ func toggle(arena)->void:
+ 	if arena.state not in ["","lobby"]:return
+@@ -30,6 +35,7 @@ func begin(arena)->void:
+ 	bases=[Vector3(-extent.x*.81,0.,0.),Vector3(extent.x*.81,0.,0.)]
+ 	flags=[{"team":0,"state":"home","carrier":-1,"point":bases[0]},
+ 		{"team":1,"state":"home","carrier":-1,"point":bases[1]}]
++	_assign(arena)
+ 	root=Node3D.new()
+ 	root.name="CaptureFlags"
+ 	arena._isle.add_child(root)
+@@ -44,6 +50,8 @@ func begin(arena)->void:
+ 	_update_visuals(arena)
+ 
+ func _clear_visuals()->void:
++	_guards.clear()
++	_runners.clear()
+ 	if is_instance_valid(root):root.queue_free()
+ 	root=null
+ 	flags.clear()
+@@ -101,51 +109,181 @@ func _update_visuals(arena)->void:
+ 		f.visual.visible=f.state!="hidden"
+ 
+ func _home_flag(team:int)->void:
++	_clear_touch(flags[team])
+ 	flags[team].state="home"
+ 	flags[team].carrier=-1
+ 	flags[team].point=bases[team]
+ 
+-func _drop(arena,id:int)->void:
++func _clear_touch(f:Dictionary)->void:
++	f.erase("struck")
++	f.erase("lost_by")
++	f.erase("retry_at")
++
++func contested()->bool:
++	return enabled and flags.size()==2 and flags[0].state=="carried" and flags[1].state=="carried"
++
++# Queue the drop until both teams have acted. Simultaneous criticals
++# must both count. A ward that absorbs the whole hit protects the flag.
++func on_burst(source:Dictionary,target:Dictionary,actual:float)->void:
++	if not contested() or not target.has("carries_flag") or target.hp<=0.:return
++	if source.team!=target.carries_flag or actual<target.max_hp*BREAK_FRACTION:return
++	var flag:Dictionary=flags[target.carries_flag]
++	if not flag.has("struck"):flag.struck=source.node.position.slide(Vector3.UP)
++
++func _drop(arena,id:int,disarmed:=false)->void:
+ 	if id<0 or id>=arena.units.size():return
+ 	var u:Dictionary=arena.units[id]
+ 	if not u.has("carries_flag"):return
+ 	var team:int=int(u.carries_flag)
+ 	u.erase("carries_flag")
++	var ground:=Vector3(u.node.position.x,0.,u.node.position.z)
++	var spot:=ground
++	if disarmed:
++		# Offer the defenders a route to the loose flag. Never pull it
++		# through a column, off the island, or further than the attacker.
++		var pulled:Vector3=arena._floor(ground.move_toward(flags[team].struck,PULL_RANGE))
++		if not arena._blocked(ground,pulled,.22) and ground.distance_to(pulled)<=PULL_RANGE+.001:spot=pulled
++	_clear_touch(flags[team])
++	if disarmed:
++		flags[team].lost_by=id
++		flags[team].retry_at=arena.game.clock+PICKUP_DELAY
+ 	flags[team].state="dropped"
+ 	flags[team].carrier=-1
+-	flags[team].point=Vector3(u.node.position.x,0.,u.node.position.z)
+-	_say(arena,"%s flag dropped"%["Tide" if team==0 else "Ember"])
++	flags[team].point=spot
++	_say(arena,("%s flag knocked loose   ·   5×" if disarmed else "%s flag dropped")%["Tide" if team==0 else "Ember"])
+ 
+ func on_death(arena,id:int)->void:
++	if not enabled or flags.size()!=2:return
+ 	_drop(arena,id)
++	_assign(arena)
++
++# Rebalance only on possession changes and casualties. A player always
++# keeps control. A healer only takes a vacant post as a last survivor.
++func _assign(arena)->void:
++	_guards.clear()
++	_runners.clear()
++	for team in 2:
++		var line:Array[int]=[]
++		for slot in [3,4,5,8,9,2,0,1,6]:
++			var id:int=team*arena.size_mode+slot
++			var u:Dictionary=arena.units[id]
++			if id!=0 and u.hp>0. and u.school!=6 and not u.has("carries_flag"):line.append(id)
++		if line.is_empty() and arena.survivors(team)==1:
++			for id in range(team*10,team*10+10):
++				var last:Dictionary=arena.units[id]
++				if id!=0 and last.hp>0. and not last.has("carries_flag"):line.append(id)
++		var own:Dictionary=flags[team]
++		var foe:Dictionary=flags[1-team]
++		if own.state=="dropped":_nearest_first(arena,line,own.point)
++		if own.state!="home" and not line.is_empty():_guards[line.pop_front()]=true
++		var lane:=1. if team==0 else -1.
++		if foe.state!="carried" and not line.is_empty():
++			if foe.state=="dropped":
++				_nearest_first(arena,line,foe.point,foe.get("lost_by",-1))
++				_runners[line.pop_front()]=lane
++			else:_runners[line.pop_back()]=lane
++		# When both flags are away, the spare attackers can break the
++		# standoff by focusing the carrier with their normal spells.
++		var need:=4 if foe.state=="carried" else 2
++		if own.state!="home":
++			for i in mini(need-1,line.size()):_guards[line.pop_front()]=true
++		if foe.state!="carried" and not line.is_empty():_runners[line.pop_back()]=-lane
++
++func _nearest_first(arena,line:Array[int],goal:Vector3,locked:int=-1)->void:
++	var best:=-1
++	var cost:=INF
++	for id in line:
++		if id==locked:continue
++		var pos:Vector3=arena.units[id].node.position
++		var score:=pos.distance_to(goal)+(2. if arena._blocked(pos,goal) else 0.)
++		if score<cost:
++			cost=score
++			best=id
++	if best>=0:
++		line.erase(best)
++		line.push_front(best)
++
++func intercepts(id:int)->bool:
++	return enabled and _guards.has(id)
++
++func running(arena,id:int)->bool:
++	var u:Dictionary=arena.units[id]
++	if u.has("carries_flag"):
++		if arena.survivors(u.team)==1 and flags[u.team].state!="home":
++			return flags[u.team].state=="dropped"
++		return u.node.position.distance_squared_to(bases[u.team])>3.61
++	if intercepts(id):return flags[u.team].state=="dropped"
++	return _runners.has(id)
++
++# Flag carriers can break a root with the player's Mist Step. Use the same
++# clearance, cooldown and immunity, and keep stuns and active casts binding.
++func escape(arena,id:int,goal:Vector3)->void:
++	var u:Dictionary=arena.units[id]
++	if id<=0 or not u.has("carries_flag") or u.hp<=0. or u.rooted<=0. or u.cast>0. or u.has("windup") or arena._held(u):return
++	if u.get("escape_at",0.)>arena.game.clock:return
++	var pos:Vector3=u.node.position
++	var distance:=pos.distance_to(goal)
++	if distance<=1.95:return
++	var dest:Vector3=arena._dash_end(pos,arena._path(pos,goal),floori(distance/.26))
++	if dest.distance_to(goal)>=distance-.5:return
++	u.node.position=dest
++	u.rooted=0.
++	u.immune=maxf(u.immune,.32)
++	u.escape_at=arena.game.clock+4.
++	arena.game.magic.arc(pos+Vector3.UP,dest+Vector3.UP,Color("#a3d8e6"),.032)
++
++func _contact(arena,f:Dictionary)->int:
++	# Resolve simultaneous touches on the ground plane. A defender
++	# returns a dropped flag on an exact tie, regardless of team order.
++	var best:=-1
++	var closest:=INF
++	var dropped:bool=f.state=="dropped"
++	var locked:int=f.get("lost_by",-1) if arena.game.clock<f.get("retry_at",0.) else -1
++	for i in arena.units.size():
++		var u:Dictionary=arena.units[i]
++		if i==locked or u.hp<=0.:continue
++		var home:bool=u.team==f.team
++		if (home and not dropped) or (not home and u.has("carries_flag")):continue
++		var delta:Vector3=u.node.position-f.point
++		var gap2:=delta.x*delta.x+delta.z*delta.z
++		if gap2>(1.65*1.65 if home else 1.48*1.48):continue
++		if gap2<closest or (home and gap2==closest):
++			closest=gap2
++			best=i
++	return best
+ 
+ func _say(arena,message:String)->void:
+ 	arena._say(message)
+ 
+ func advance(arena,_dt:float)->void:
+ 	if not enabled or arena.state!="battle" or flags.size()!=2:return
++	var changed:=false
+ 	for team in 2:
+ 		var f:Dictionary=flags[team]
+ 		var carrier:int=int(f.carrier)
++		if f.has("struck") and carrier>=0 and carrier<arena.units.size():
++			_drop(arena,carrier,true)
++			changed=true
++			continue
+ 		if f.state=="carried" and (carrier<0 or carrier>=arena.units.size() or arena.units[carrier].hp<=0.):
+ 			if carrier<0 or carrier>=arena.units.size():_home_flag(team)
+ 			else:_drop(arena,carrier)
++			changed=true
+ 			continue
+ 		if f.state=="carried":continue
+-		for i in arena.units.size():
+-			var u:Dictionary=arena.units[i]
+-			if u.hp<=0.:continue
+-			var gap:float=Vector2(u.node.position.x-f.point.x,u.node.position.z-f.point.z).length()
+-			if f.state=="dropped" and u.team==team and gap<=1.65:
+-				_home_flag(team)
+-				_say(arena,"%s flag returned"%["Tide" if team==0 else "Ember"])
+-				break
+-			if f.state in ["home","dropped"] and u.team!=team and not u.has("carries_flag") and gap<=1.48:
+-				f.state="carried"
+-				f.carrier=i
+-				u.carries_flag=team
+-				_say(arena,"%s flag taken"%["Tide" if team==0 else "Ember"])
+-				break
++		if f.state not in ["home","dropped"]:continue
++		var id:=_contact(arena,f)
++		if id<0:continue
++		changed=true
++		if arena.units[id].team==team:
++			_home_flag(team)
++			_say(arena,"%s flag returned"%["Tide" if team==0 else "Ember"])
++		else:
++			_clear_touch(f)
++			f.state="carried"
++			f.carrier=id
++			arena.units[id].carries_flag=team
++			_say(arena,"%s flag taken"%["Tide" if team==0 else "Ember"])
+ 	for i in arena.units.size():
+ 		var u:Dictionary=arena.units[i]
+ 		if u.hp<=0. or not u.has("carries_flag"):continue
+@@ -156,25 +294,43 @@ func advance(arena,_dt:float)->void:
+ 			u.erase("carries_flag")
+ 			_home_flag(enemy_flag)
+ 			_home_flag(own_flag)
++			changed=true
+ 			_say(arena,"Flag captured   ·   %d–%d"%[scores[0],scores[1]])
+ 			if scores[u.team]>=GOAL:winner=u.team
+ 			break
++	if changed:_assign(arena)
+ 	_update_visuals(arena)
+ 
++func _crossing(arena,id:int,goal:Vector3)->Vector3:
++	# Send the two runners around opposite ends of the central melee.
++	# The eight islands all leave open water-side lanes beyond the spires.
++	var u:Dictionary=arena.units[id]
++	var pos:Vector3=u.node.position
++	if absf(goal.x)>12. and pos.x*signf(goal.x)<-.35:
++		var lane:float=_runners.get(id,signf(pos.z))
++		if absf(pos.z)<.5:lane=1. if (id%2==0)==(u.team==0) else -1.
++		return Vector3(0,0,lane*arena.bounds().y*.84)
++	return goal
++
+ func bot_goal(arena,id:int)->Variant:
+-	if not enabled or flags.size()!=2 or id<0 or id>=arena.units.size():return null
++	if not enabled or flags.size()!=2 or id<=0 or id>=arena.units.size():return null
+ 	var u:Dictionary=arena.units[id]
+ 	if u.hp<=0.:return null
+-	if u.has("carries_flag"):
+-		return u.node.position if u.node.position.distance_to(bases[u.team])<1.2 else bases[u.team]
+-	var slot:int=id%arena.size_mode
+ 	var own:Dictionary=flags[u.team]
+ 	var foe:Dictionary=flags[1-u.team]
+-	if slot in [3,4] and own.state=="carried":
+-		return arena.units[own.carrier].node.position
+-	if own.state=="dropped" and slot in [1,3,4]:return own.point
+-	# Leave the healers free to look after their team.
+-	if slot in [1,6] and foe.state in ["home","dropped"]:return foe.point
++	if u.has("carries_flag"):
++		if own.state!="home" and arena.survivors(u.team)==1:
++			return own.point if own.state=="dropped" else arena.units[own.carrier].node.position
++		return u.node.position if u.node.position.distance_to(bases[u.team])<1.2 else _crossing(arena,id,bases[u.team])
++	if intercepts(id):
++		if own.state=="dropped":return own.point
++		if own.state=="carried":
++			var spot:Vector3=arena.units[own.carrier].node.position
++			# Let normal combat spacing take over in clear casting range.
++			if u.node.position.distance_squared_to(spot)<25. and not arena._blocked(u.node.position,spot):return null
++			return spot
++	if _runners.has(id) and foe.state in ["home","dropped"]:
++		return _crossing(arena,id,foe.point) if foe.state=="home" else foe.point
+ 	return null
+ 
+ func carry_slow(arena,id:int)->bool:
+@@ -183,8 +339,10 @@ func carry_slow(arena,id:int)->bool:
+ func status()->String:
+ 	return "Tide  %d   –   %d  Ember    ·    First to %d"%[scores[0],scores[1],GOAL]
+ 
+-func flag_label(team:int)->String:
++func flag_label(team:int,clock:float=-1.)->String:
+ 	if flags.size()!=2:return ""
++	if clock>=0. and flags[team].get("lost_by",-1)==0 and flags[team].retry_at>clock:
++		return "Retry %ds"%ceili(flags[team].retry_at-clock)
+ 	match flags[team].state:
+ 		"carried":return "Taken"
+ 		"dropped":return "Dropped"
+diff --git a/Lite/game/code/arena_match.gd b/Lite/game/code/arena_match.gd
+index 44a856c..508b13e 100644
+--- a/Lite/game/code/arena_match.gd
++++ b/Lite/game/code/arena_match.gd
+@@ -286,6 +286,7 @@ func respec(id:int):
+ 				units[2].season_item=3 if units[2].school==Schools.HEALER else 2
+ 				game.season.dress(units[2].figure,1<<units[2].season_item)
+ 			Schools.Regalia.dress(units[2].node,units[2].school)
++			if capture.enabled and state=="battle":capture._assign(self)
+ 
+ # Ten squads of five, each with a dedicated support slot. Only the first
+ # squad can move its slot to the player. Keep index 2 for live respecs.
+@@ -829,6 +830,13 @@ func _direction() -> Vector3:
+ 	if d!=Vector3.ZERO:_walk=null
+ 	return game.world.view_direction(d.normalized()) if d!=Vector3.ZERO else Vector3.ZERO
+ 
++func _dash_end(pos:Vector3,dir:Vector3,steps:int=13)->Vector3:
++	for step in mini(steps,13):
++		var dest:=_floor(pos+dir*.26)
++		if _blocked(pos,dest,.25):break
++		pos=dest
++	return pos
++
+ func _dash(from_pad:=false):
+ 	var hero:=units[0]
+ 	if dash_cd>0. or hero.stun>0.:return
+@@ -837,10 +845,7 @@ func _dash(from_pad:=false):
+ 	if dir==Vector3.ZERO:
+ 		var point=game.world.ground_point(_pointer) if not from_pad and _pointer.is_finite() else null
+ 		dir=pos.direction_to(point) if point!=null and pos.distance_to(point)>.1 else hero.node.basis.z
+-	for step in 13:
+-		var dest:=_floor(pos+dir*.26)
+-		if _blocked(pos,dest,.25):break
+-		pos=dest
++	pos=_dash_end(pos,dir)
+ 	game.magic.arc(hero.node.position+Vector3.UP,pos+Vector3.UP,Color("#a3d8e6"),.032)
+ 	game.sound("step",true)
+ 	game.leap.dash(pos-hero.node.position,0.)
+@@ -873,7 +878,7 @@ func _best_enemy(id:int) -> int:
+ 		if capture.enabled and id!=0 and candidate.has("carries_flag"):
+ 			# Defenders converge on the stolen flag. A clear shot still
+ 			# wins over an unreachable target behind a pillar.
+-			weight-=16. if id%size_mode in [3,4] else 5.
++			weight-=16. if capture.intercepts(id) else 5.
+ 		# Estimate pressure from the visible third duo, without consulting
+ 		# another wizard's private target or the player's selection.
+ 		if team_count==3 and id!=0:
+@@ -982,6 +987,7 @@ func _hurt(u:Dictionary,foe:Dictionary,power:float,snapshot:float=-1.):
+ 	var actual:=minf(foe.hp,power-absorbed)
+ 	foe.hp-=actual
+ 	u.damage+=actual
++	if capture.enabled and proc==5. and actual>0.:capture.on_burst(u,foe,actual)
+ 	if u.team==0:game.meter.record(units.find(u),foe,actual,proc>1.)
+ 	if foe.hp<=0.:
+ 		foe.erase("windup")
+@@ -1513,7 +1519,7 @@ func _spell_centre(id:int,slot:int,foe:int)->int:
+ 		if u.aspect==1 and marked and slot==3:radius=4.1
+ 		if u.school==2 and slot==4:radius=6.
+ 		var score:=.44 if j==foe else .0
+-		if capture.enabled and id%size_mode in [3,4] and candidate.has("carries_flag"):score+=12.
++		if candidate.has("carries_flag") and capture.intercepts(id):score+=12.
+ 		if slot==3 and marked:score+=2.5
+ 		if slot==2 and candidate.stun>0.:score-=1.
+ 		if candidate.hp<VITALITY*.18:score+=1.
+@@ -1672,6 +1678,7 @@ func _bot(id:int,dt:float) -> Vector3:
+ 		if aid>=0 and u.pause<=0. and ready<=BOT_INTERVAL+u.pause and u.rooted<=0.:
+ 			if pos.distance_to(goal)<=RANGE and VITALITY-units[reachable].hp<=47.*Balance.ARMOUR:
+ 				return dir
++	if capture.enabled and u.rooted<=0. and capture.running(self,id):return dir
+ 	if u.pause<=0. and not _held(u):
+ 		for slot:int in _rotation(id,reachable):
+ 			if u.cd[slot]>0.:continue
+@@ -1785,8 +1792,9 @@ func _advance(i:int,dt:float):
+ 	var dir:=_manual() if i==0 else _field_direction(i,u,dt) if size_mode==HOST else _bot(i,dt)
+ 	if capture.enabled and i>0:
+ 		var goal:Variant=capture.bot_goal(self,i)
+-		if goal is Vector3 and u.cast<=0. and u.stun<=0. and u.rooted<=0.:
+-			dir=_path(u.node.position,goal)
++		if goal is Vector3:
++			if u.rooted>0.:capture.escape(self,i,goal)
++			dir=_path(u.node.position,goal) if u.cast<=0. and u.stun<=0. and u.rooted<=0. else Vector3.ZERO
+ 	if _held(u) or u.rooted>0.:dir=Vector3.ZERO
+ 	var previous:Vector3=u.node.position
+ 	if dir.length()>.02:
+diff --git a/Lite/game/code/arena_view.gd b/Lite/game/code/arena_view.gd
+index db69b95..095d405 100644
+--- a/Lite/game/code/arena_view.gd
++++ b/Lite/game/code/arena_view.gd
+@@ -630,6 +630,43 @@ func _mark(center: Vector2,team: int,tint: Color) -> void:
+ 		draw_polyline(PackedVector2Array([center+Vector2(-6,-4),center+Vector2(0,4),center+Vector2(6,-4)]),tint,1.8,true)
+ 		draw_line(center+Vector2(0,-6),center+Vector2(0,-2),tint,1.6,true)
+ 
++func _flag_hint(side:int,subject:int)->Dictionary:
++	var mode=arena.capture
++	var flag:Dictionary=mode.flags[side]
++	var goal:Vector3=flag.point
++	var action:="Home" if side==0 else "Steal"
++	if flag.state=="carried":
++		if flag.carrier==subject:
++			goal=mode.bases[0]
++			action="To base"
++		else:
++			goal=arena.units[flag.carrier].node.position
++			action="Chase" if side==0 else "Escort"
++	elif flag.state=="dropped":
++		action="Recover" if side==0 else "Pick up"
++		if flag.get("lost_by",-1)==subject and flag.get("retry_at",0.)>arena.game.clock:
++			action="Retry %ds"%ceili(flag.retry_at-arena.game.clock)
++	var delta:Vector3=(goal-arena.units[subject].node.position).slide(Vector3.UP)
++	if flag.carrier==subject and mode.flags[0].state!="home" and delta.length()<=1.95:action="Hold"
++	var camera:Basis=arena.game.world.camera.global_basis
++	# Match projected ground directions, including on the spectator camera.
++	var axis:=Vector2(camera.x.dot(delta),-camera.y.dot(delta)).normalized()
++	if delta.length()<1.25:axis=Vector2.ZERO
++	return {"caption":"%s · %d m"%[action,roundi(delta.length())],"axis":axis}
++
++func _draw_flag_hint(side:int,x:float,tint:Color)->void:
++	var subject:int=arena.spectator if arena.units[0].hp<=0. else 0
++	var hint:=_flag_hint(side,subject)
++	var axis:Vector2=hint.axis
++	var anchor:=Vector2(x+13. if side==0 else x+143.,78.)
++	if axis==Vector2.ZERO:
++		draw_circle(anchor,3.,tint,true,-1.,true)
++	else:
++		var wing:=axis.orthogonal()*5.
++		var tail:=anchor-axis*5.
++		draw_colored_polygon(PackedVector2Array([anchor+axis*8.,tail+wing,anchor-axis*2.,tail-wing]),tint)
++	_text(x+21,84,114,hint.caption,16,tint,MID)
++
+ func _team_score(controller:bool)->void:
+ 	var flags:bool=arena.capture.enabled
+ 	var clock:=maxi(0,ceili(arena.time_left) if flags else floori(arena.elapsed()))
+@@ -650,9 +687,10 @@ func _team_score(controller:bool)->void:
+ 		for j in arena.size_mode:
+ 			var bar:=Rect2(x+j*step,61,step-1.6,3.)
+ 			draw_rect(bar,tint if j<count else Color(MUTED,.19))
+-		if flags:_text(x,84,156,"Flag   ·   "+arena.capture.flag_label(side),16,tint,MID)
++		if flags:_draw_flag_hint(side,x,tint)
+ 	if flags:
+-		_text(655,84,130,"One life",15,SILVER,MID)
++		var contested:bool=arena.capture.contested()
++		_text(655,84,130,"5× hit · 8% HP" if contested else "One life",15,GOLD if contested else SILVER,MID)
+ 		return
+ 	var rules:="One life    ·    Full healing    ·    2×–5× bursts"
+ 	_text(497,84,446,rules+("    ·    Start   Pause" if controller else "    ·    Esc   Pause"),15,SILVER,MID)
+@@ -1006,6 +1044,11 @@ func _sheet(box: Rect2) -> void:
+ func _pause() -> void:
+ 	var pad:bool=arena.game.harbor_pad.using_pad
+ 	_sheet(Rect2(500,225,440,384))
++	if arena.capture.enabled:
++		_fade(Rect2(450,120,540,95),Color("#0c1c28ee"),Color("#0b1817f5"),true)
++		_text(466,148,508,"When both flags are stolen",19,GOLD,MID,true)
++		_text(466,175,508,"A 5× hit for at least 8% of the carrier’s max HP pulls the flag loose.",16,PAPER,MID)
++		_text(466,198,508,"Recover it on foot. Only the former carrier must wait 3 seconds.",16,SEA,MID)
+ 	_text(526,281,388,arena.map_name(),25,PAPER,MID,true)
+ 	_text(540,315,360,"Match paused",18,SILVER,MID)
+ 	_action("resume","A" if pad else "Esc","Resume",true)
+diff --git a/Lite/game/export_presets.cfg b/Lite/game/export_presets.cfg
+index 42f5cc4..f59c29f 100644
+--- a/Lite/game/export_presets.cfg
++++ b/Lite/game/export_presets.cfg
+@@ -17,6 +17,6 @@ binary_format/architecture="x86_64"
+ application/modify_resources=false
+ application/product_name="Oriveldra Online — Lite"
+ application/file_description="Oriveldra Online — Lite"
+-application/file_version="10.0.12.0"
+-application/product_version="10.0.12.0"
++application/file_version="10.0.13.0"
++application/product_version="10.0.13.0"
+ 
+diff --git a/Lite/game/project.godot b/Lite/game/project.godot
+index 0b17f3b..788c0f2 100644
+--- a/Lite/game/project.godot
++++ b/Lite/game/project.godot
+@@ -4,7 +4,7 @@ config_version=5
+ [application]
+ config/gloam_lite=true
+ run/max_fps=30
+-config/version="10.0.12"
++config/version="10.0.13"
+ config/name="Oriveldra Online — Lite"
+ ; Separate offline save for this edition.
+ config/use_custom_user_dir=true
+diff --git a/Web/game/code/arena_capture.gd b/Web/game/code/arena_capture.gd
+index f3e1e8e..56cb11d 100644
+--- a/Web/game/code/arena_capture.gd
++++ b/Web/game/code/arena_capture.gd
+@@ -2,6 +2,9 @@ extends RefCounted
+ 
+ # Original two-base capture mode. No respawns: team wipes still end the round.
+ const GOAL:=3
++const PICKUP_DELAY:=3.
++const BREAK_FRACTION:=.08
++const PULL_RANGE:=3.2
+ const TIDE:=Color("#49c9c4")
+ const EMBER:=Color("#e8a65b")
+ var enabled:=false
+@@ -10,6 +13,8 @@ var winner:=-1
+ var flags:Array[Dictionary]=[]
+ var bases:Array[Vector3]=[]
+ var root:Node3D
++var _guards:Dictionary={}
++var _runners:Dictionary={}
+ 
+ func toggle(arena)->void:
+ 	if arena.state not in ["","lobby"]:return
+@@ -30,6 +35,7 @@ func begin(arena)->void:
+ 	bases=[Vector3(-extent.x*.81,0.,0.),Vector3(extent.x*.81,0.,0.)]
+ 	flags=[{"team":0,"state":"home","carrier":-1,"point":bases[0]},
+ 		{"team":1,"state":"home","carrier":-1,"point":bases[1]}]
++	_assign(arena)
+ 	root=Node3D.new()
+ 	root.name="CaptureFlags"
+ 	arena._isle.add_child(root)
+@@ -44,6 +50,8 @@ func begin(arena)->void:
+ 	_update_visuals(arena)
+ 
+ func _clear_visuals()->void:
++	_guards.clear()
++	_runners.clear()
+ 	if is_instance_valid(root):root.queue_free()
+ 	root=null
+ 	flags.clear()
+@@ -101,51 +109,181 @@ func _update_visuals(arena)->void:
+ 		f.visual.visible=f.state!="hidden"
+ 
+ func _home_flag(team:int)->void:
++	_clear_touch(flags[team])
+ 	flags[team].state="home"
+ 	flags[team].carrier=-1
+ 	flags[team].point=bases[team]
+ 
+-func _drop(arena,id:int)->void:
++func _clear_touch(f:Dictionary)->void:
++	f.erase("struck")
++	f.erase("lost_by")
++	f.erase("retry_at")
++
++func contested()->bool:
++	return enabled and flags.size()==2 and flags[0].state=="carried" and flags[1].state=="carried"
++
++# Queue the drop until both teams have acted. Simultaneous criticals
++# must both count. A ward that absorbs the whole hit protects the flag.
++func on_burst(source:Dictionary,target:Dictionary,actual:float)->void:
++	if not contested() or not target.has("carries_flag") or target.hp<=0.:return
++	if source.team!=target.carries_flag or actual<target.max_hp*BREAK_FRACTION:return
++	var flag:Dictionary=flags[target.carries_flag]
++	if not flag.has("struck"):flag.struck=source.node.position.slide(Vector3.UP)
++
++func _drop(arena,id:int,disarmed:=false)->void:
+ 	if id<0 or id>=arena.units.size():return
+ 	var u:Dictionary=arena.units[id]
+ 	if not u.has("carries_flag"):return
+ 	var team:int=int(u.carries_flag)
+ 	u.erase("carries_flag")
++	var ground:=Vector3(u.node.position.x,0.,u.node.position.z)
++	var spot:=ground
++	if disarmed:
++		# Offer the defenders a route to the loose flag. Never pull it
++		# through a column, off the island, or further than the attacker.
++		var pulled:Vector3=arena._floor(ground.move_toward(flags[team].struck,PULL_RANGE))
++		if not arena._blocked(ground,pulled,.22) and ground.distance_to(pulled)<=PULL_RANGE+.001:spot=pulled
++	_clear_touch(flags[team])
++	if disarmed:
++		flags[team].lost_by=id
++		flags[team].retry_at=arena.game.clock+PICKUP_DELAY
+ 	flags[team].state="dropped"
+ 	flags[team].carrier=-1
+-	flags[team].point=Vector3(u.node.position.x,0.,u.node.position.z)
+-	_say(arena,"%s flag dropped"%["Tide" if team==0 else "Ember"])
++	flags[team].point=spot
++	_say(arena,("%s flag knocked loose   ·   5×" if disarmed else "%s flag dropped")%["Tide" if team==0 else "Ember"])
+ 
+ func on_death(arena,id:int)->void:
++	if not enabled or flags.size()!=2:return
+ 	_drop(arena,id)
++	_assign(arena)
++
++# Rebalance only on possession changes and casualties. A player always
++# keeps control. A healer only takes a vacant post as a last survivor.
++func _assign(arena)->void:
++	_guards.clear()
++	_runners.clear()
++	for team in 2:
++		var line:Array[int]=[]
++		for slot in [3,4,5,8,9,2,0,1,6]:
++			var id:int=team*arena.size_mode+slot
++			var u:Dictionary=arena.units[id]
++			if id!=0 and u.hp>0. and u.school!=6 and not u.has("carries_flag"):line.append(id)
++		if line.is_empty() and arena.survivors(team)==1:
++			for id in range(team*10,team*10+10):
++				var last:Dictionary=arena.units[id]
++				if id!=0 and last.hp>0. and not last.has("carries_flag"):line.append(id)
++		var own:Dictionary=flags[team]
++		var foe:Dictionary=flags[1-team]
++		if own.state=="dropped":_nearest_first(arena,line,own.point)
++		if own.state!="home" and not line.is_empty():_guards[line.pop_front()]=true
++		var lane:=1. if team==0 else -1.
++		if foe.state!="carried" and not line.is_empty():
++			if foe.state=="dropped":
++				_nearest_first(arena,line,foe.point,foe.get("lost_by",-1))
++				_runners[line.pop_front()]=lane
++			else:_runners[line.pop_back()]=lane
++		# When both flags are away, the spare attackers can break the
++		# standoff by focusing the carrier with their normal spells.
++		var need:=4 if foe.state=="carried" else 2
++		if own.state!="home":
++			for i in mini(need-1,line.size()):_guards[line.pop_front()]=true
++		if foe.state!="carried" and not line.is_empty():_runners[line.pop_back()]=-lane
++
++func _nearest_first(arena,line:Array[int],goal:Vector3,locked:int=-1)->void:
++	var best:=-1
++	var cost:=INF
++	for id in line:
++		if id==locked:continue
++		var pos:Vector3=arena.units[id].node.position
++		var score:=pos.distance_to(goal)+(2. if arena._blocked(pos,goal) else 0.)
++		if score<cost:
++			cost=score
++			best=id
++	if best>=0:
++		line.erase(best)
++		line.push_front(best)
++
++func intercepts(id:int)->bool:
++	return enabled and _guards.has(id)
++
++func running(arena,id:int)->bool:
++	var u:Dictionary=arena.units[id]
++	if u.has("carries_flag"):
++		if arena.survivors(u.team)==1 and flags[u.team].state!="home":
++			return flags[u.team].state=="dropped"
++		return u.node.position.distance_squared_to(bases[u.team])>3.61
++	if intercepts(id):return flags[u.team].state=="dropped"
++	return _runners.has(id)
++
++# Flag carriers can break a root with the player's Mist Step. Use the same
++# clearance, cooldown and immunity, and keep stuns and active casts binding.
++func escape(arena,id:int,goal:Vector3)->void:
++	var u:Dictionary=arena.units[id]
++	if id<=0 or not u.has("carries_flag") or u.hp<=0. or u.rooted<=0. or u.cast>0. or u.has("windup") or arena._held(u):return
++	if u.get("escape_at",0.)>arena.game.clock:return
++	var pos:Vector3=u.node.position
++	var distance:=pos.distance_to(goal)
++	if distance<=1.95:return
++	var dest:Vector3=arena._dash_end(pos,arena._path(pos,goal),floori(distance/.26))
++	if dest.distance_to(goal)>=distance-.5:return
++	u.node.position=dest
++	u.rooted=0.
++	u.immune=maxf(u.immune,.32)
++	u.escape_at=arena.game.clock+4.
++	arena.game.magic.arc(pos+Vector3.UP,dest+Vector3.UP,Color("#a3d8e6"),.032)
++
++func _contact(arena,f:Dictionary)->int:
++	# Resolve simultaneous touches on the ground plane. A defender
++	# returns a dropped flag on an exact tie, regardless of team order.
++	var best:=-1
++	var closest:=INF
++	var dropped:bool=f.state=="dropped"
++	var locked:int=f.get("lost_by",-1) if arena.game.clock<f.get("retry_at",0.) else -1
++	for i in arena.units.size():
++		var u:Dictionary=arena.units[i]
++		if i==locked or u.hp<=0.:continue
++		var home:bool=u.team==f.team
++		if (home and not dropped) or (not home and u.has("carries_flag")):continue
++		var delta:Vector3=u.node.position-f.point
++		var gap2:=delta.x*delta.x+delta.z*delta.z
++		if gap2>(1.65*1.65 if home else 1.48*1.48):continue
++		if gap2<closest or (home and gap2==closest):
++			closest=gap2
++			best=i
++	return best
+ 
+ func _say(arena,message:String)->void:
+ 	arena._say(message)
+ 
+ func advance(arena,_dt:float)->void:
+ 	if not enabled or arena.state!="battle" or flags.size()!=2:return
++	var changed:=false
+ 	for team in 2:
+ 		var f:Dictionary=flags[team]
+ 		var carrier:int=int(f.carrier)
++		if f.has("struck") and carrier>=0 and carrier<arena.units.size():
++			_drop(arena,carrier,true)
++			changed=true
++			continue
+ 		if f.state=="carried" and (carrier<0 or carrier>=arena.units.size() or arena.units[carrier].hp<=0.):
+ 			if carrier<0 or carrier>=arena.units.size():_home_flag(team)
+ 			else:_drop(arena,carrier)
++			changed=true
+ 			continue
+ 		if f.state=="carried":continue
+-		for i in arena.units.size():
+-			var u:Dictionary=arena.units[i]
+-			if u.hp<=0.:continue
+-			var gap:float=Vector2(u.node.position.x-f.point.x,u.node.position.z-f.point.z).length()
+-			if f.state=="dropped" and u.team==team and gap<=1.65:
+-				_home_flag(team)
+-				_say(arena,"%s flag returned"%["Tide" if team==0 else "Ember"])
+-				break
+-			if f.state in ["home","dropped"] and u.team!=team and not u.has("carries_flag") and gap<=1.48:
+-				f.state="carried"
+-				f.carrier=i
+-				u.carries_flag=team
+-				_say(arena,"%s flag taken"%["Tide" if team==0 else "Ember"])
+-				break
++		if f.state not in ["home","dropped"]:continue
++		var id:=_contact(arena,f)
++		if id<0:continue
++		changed=true
++		if arena.units[id].team==team:
++			_home_flag(team)
++			_say(arena,"%s flag returned"%["Tide" if team==0 else "Ember"])
++		else:
++			_clear_touch(f)
++			f.state="carried"
++			f.carrier=id
++			arena.units[id].carries_flag=team
++			_say(arena,"%s flag taken"%["Tide" if team==0 else "Ember"])
+ 	for i in arena.units.size():
+ 		var u:Dictionary=arena.units[i]
+ 		if u.hp<=0. or not u.has("carries_flag"):continue
+@@ -156,25 +294,43 @@ func advance(arena,_dt:float)->void:
+ 			u.erase("carries_flag")
+ 			_home_flag(enemy_flag)
+ 			_home_flag(own_flag)
++			changed=true
+ 			_say(arena,"Flag captured   ·   %d–%d"%[scores[0],scores[1]])
+ 			if scores[u.team]>=GOAL:winner=u.team
+ 			break
++	if changed:_assign(arena)
+ 	_update_visuals(arena)
+ 
++func _crossing(arena,id:int,goal:Vector3)->Vector3:
++	# Send the two runners around opposite ends of the central melee.
++	# The eight islands all leave open water-side lanes beyond the spires.
++	var u:Dictionary=arena.units[id]
++	var pos:Vector3=u.node.position
++	if absf(goal.x)>12. and pos.x*signf(goal.x)<-.35:
++		var lane:float=_runners.get(id,signf(pos.z))
++		if absf(pos.z)<.5:lane=1. if (id%2==0)==(u.team==0) else -1.
++		return Vector3(0,0,lane*arena.bounds().y*.84)
++	return goal
++
+ func bot_goal(arena,id:int)->Variant:
+-	if not enabled or flags.size()!=2 or id<0 or id>=arena.units.size():return null
++	if not enabled or flags.size()!=2 or id<=0 or id>=arena.units.size():return null
+ 	var u:Dictionary=arena.units[id]
+ 	if u.hp<=0.:return null
+-	if u.has("carries_flag"):
+-		return u.node.position if u.node.position.distance_to(bases[u.team])<1.2 else bases[u.team]
+-	var slot:int=id%arena.size_mode
+ 	var own:Dictionary=flags[u.team]
+ 	var foe:Dictionary=flags[1-u.team]
+-	if slot in [3,4] and own.state=="carried":
+-		return arena.units[own.carrier].node.position
+-	if own.state=="dropped" and slot in [1,3,4]:return own.point
+-	# Leave the healers free to look after their team.
+-	if slot in [1,6] and foe.state in ["home","dropped"]:return foe.point
++	if u.has("carries_flag"):
++		if own.state!="home" and arena.survivors(u.team)==1:
++			return own.point if own.state=="dropped" else arena.units[own.carrier].node.position
++		return u.node.position if u.node.position.distance_to(bases[u.team])<1.2 else _crossing(arena,id,bases[u.team])
++	if intercepts(id):
++		if own.state=="dropped":return own.point
++		if own.state=="carried":
++			var spot:Vector3=arena.units[own.carrier].node.position
++			# Let normal combat spacing take over in clear casting range.
++			if u.node.position.distance_squared_to(spot)<25. and not arena._blocked(u.node.position,spot):return null
++			return spot
++	if _runners.has(id) and foe.state in ["home","dropped"]:
++		return _crossing(arena,id,foe.point) if foe.state=="home" else foe.point
+ 	return null
+ 
+ func carry_slow(arena,id:int)->bool:
+@@ -183,8 +339,10 @@ func carry_slow(arena,id:int)->bool:
+ func status()->String:
+ 	return "Tide  %d   –   %d  Ember    ·    First to %d"%[scores[0],scores[1],GOAL]
+ 
+-func flag_label(team:int)->String:
++func flag_label(team:int,clock:float=-1.)->String:
+ 	if flags.size()!=2:return ""
++	if clock>=0. and flags[team].get("lost_by",-1)==0 and flags[team].retry_at>clock:
++		return "Retry %ds"%ceili(flags[team].retry_at-clock)
+ 	match flags[team].state:
+ 		"carried":return "Taken"
+ 		"dropped":return "Dropped"
+diff --git a/Web/game/code/arena_match.gd b/Web/game/code/arena_match.gd
+index 44a856c..508b13e 100644
+--- a/Web/game/code/arena_match.gd
++++ b/Web/game/code/arena_match.gd
+@@ -286,6 +286,7 @@ func respec(id:int):
+ 				units[2].season_item=3 if units[2].school==Schools.HEALER else 2
+ 				game.season.dress(units[2].figure,1<<units[2].season_item)
+ 			Schools.Regalia.dress(units[2].node,units[2].school)
++			if capture.enabled and state=="battle":capture._assign(self)
+ 
+ # Ten squads of five, each with a dedicated support slot. Only the first
+ # squad can move its slot to the player. Keep index 2 for live respecs.
+@@ -829,6 +830,13 @@ func _direction() -> Vector3:
+ 	if d!=Vector3.ZERO:_walk=null
+ 	return game.world.view_direction(d.normalized()) if d!=Vector3.ZERO else Vector3.ZERO
+ 
++func _dash_end(pos:Vector3,dir:Vector3,steps:int=13)->Vector3:
++	for step in mini(steps,13):
++		var dest:=_floor(pos+dir*.26)
++		if _blocked(pos,dest,.25):break
++		pos=dest
++	return pos
++
+ func _dash(from_pad:=false):
+ 	var hero:=units[0]
+ 	if dash_cd>0. or hero.stun>0.:return
+@@ -837,10 +845,7 @@ func _dash(from_pad:=false):
+ 	if dir==Vector3.ZERO:
+ 		var point=game.world.ground_point(_pointer) if not from_pad and _pointer.is_finite() else null
+ 		dir=pos.direction_to(point) if point!=null and pos.distance_to(point)>.1 else hero.node.basis.z
+-	for step in 13:
+-		var dest:=_floor(pos+dir*.26)
+-		if _blocked(pos,dest,.25):break
+-		pos=dest
++	pos=_dash_end(pos,dir)
+ 	game.magic.arc(hero.node.position+Vector3.UP,pos+Vector3.UP,Color("#a3d8e6"),.032)
+ 	game.sound("step",true)
+ 	game.leap.dash(pos-hero.node.position,0.)
+@@ -873,7 +878,7 @@ func _best_enemy(id:int) -> int:
+ 		if capture.enabled and id!=0 and candidate.has("carries_flag"):
+ 			# Defenders converge on the stolen flag. A clear shot still
+ 			# wins over an unreachable target behind a pillar.
+-			weight-=16. if id%size_mode in [3,4] else 5.
++			weight-=16. if capture.intercepts(id) else 5.
+ 		# Estimate pressure from the visible third duo, without consulting
+ 		# another wizard's private target or the player's selection.
+ 		if team_count==3 and id!=0:
+@@ -982,6 +987,7 @@ func _hurt(u:Dictionary,foe:Dictionary,power:float,snapshot:float=-1.):
+ 	var actual:=minf(foe.hp,power-absorbed)
+ 	foe.hp-=actual
+ 	u.damage+=actual
++	if capture.enabled and proc==5. and actual>0.:capture.on_burst(u,foe,actual)
+ 	if u.team==0:game.meter.record(units.find(u),foe,actual,proc>1.)
+ 	if foe.hp<=0.:
+ 		foe.erase("windup")
+@@ -1513,7 +1519,7 @@ func _spell_centre(id:int,slot:int,foe:int)->int:
+ 		if u.aspect==1 and marked and slot==3:radius=4.1
+ 		if u.school==2 and slot==4:radius=6.
+ 		var score:=.44 if j==foe else .0
+-		if capture.enabled and id%size_mode in [3,4] and candidate.has("carries_flag"):score+=12.
++		if candidate.has("carries_flag") and capture.intercepts(id):score+=12.
+ 		if slot==3 and marked:score+=2.5
+ 		if slot==2 and candidate.stun>0.:score-=1.
+ 		if candidate.hp<VITALITY*.18:score+=1.
+@@ -1672,6 +1678,7 @@ func _bot(id:int,dt:float) -> Vector3:
+ 		if aid>=0 and u.pause<=0. and ready<=BOT_INTERVAL+u.pause and u.rooted<=0.:
+ 			if pos.distance_to(goal)<=RANGE and VITALITY-units[reachable].hp<=47.*Balance.ARMOUR:
+ 				return dir
++	if capture.enabled and u.rooted<=0. and capture.running(self,id):return dir
+ 	if u.pause<=0. and not _held(u):
+ 		for slot:int in _rotation(id,reachable):
+ 			if u.cd[slot]>0.:continue
+@@ -1785,8 +1792,9 @@ func _advance(i:int,dt:float):
+ 	var dir:=_manual() if i==0 else _field_direction(i,u,dt) if size_mode==HOST else _bot(i,dt)
+ 	if capture.enabled and i>0:
+ 		var goal:Variant=capture.bot_goal(self,i)
+-		if goal is Vector3 and u.cast<=0. and u.stun<=0. and u.rooted<=0.:
+-			dir=_path(u.node.position,goal)
++		if goal is Vector3:
++			if u.rooted>0.:capture.escape(self,i,goal)
++			dir=_path(u.node.position,goal) if u.cast<=0. and u.stun<=0. and u.rooted<=0. else Vector3.ZERO
+ 	if _held(u) or u.rooted>0.:dir=Vector3.ZERO
+ 	var previous:Vector3=u.node.position
+ 	if dir.length()>.02:
+diff --git a/Web/game/code/arena_view.gd b/Web/game/code/arena_view.gd
+index 4fdd0e9..47ebe8e 100644
+--- a/Web/game/code/arena_view.gd
++++ b/Web/game/code/arena_view.gd
+@@ -630,6 +630,43 @@ func _mark(center: Vector2,team: int,tint: Color) -> void:
+ 		draw_polyline(PackedVector2Array([center+Vector2(-6,-4),center+Vector2(0,4),center+Vector2(6,-4)]),tint,1.8,true)
+ 		draw_line(center+Vector2(0,-6),center+Vector2(0,-2),tint,1.6,true)
+ 
++func _flag_hint(side:int,subject:int)->Dictionary:
++	var mode=arena.capture
++	var flag:Dictionary=mode.flags[side]
++	var goal:Vector3=flag.point
++	var action:="Home" if side==0 else "Steal"
++	if flag.state=="carried":
++		if flag.carrier==subject:
++			goal=mode.bases[0]
++			action="To base"
++		else:
++			goal=arena.units[flag.carrier].node.position
++			action="Chase" if side==0 else "Escort"
++	elif flag.state=="dropped":
++		action="Recover" if side==0 else "Pick up"
++		if flag.get("lost_by",-1)==subject and flag.get("retry_at",0.)>arena.game.clock:
++			action="Retry %ds"%ceili(flag.retry_at-arena.game.clock)
++	var delta:Vector3=(goal-arena.units[subject].node.position).slide(Vector3.UP)
++	if flag.carrier==subject and mode.flags[0].state!="home" and delta.length()<=1.95:action="Hold"
++	var camera:Basis=arena.game.world.camera.global_basis
++	# Match projected ground directions, including on the spectator camera.
++	var axis:=Vector2(camera.x.dot(delta),-camera.y.dot(delta)).normalized()
++	if delta.length()<1.25:axis=Vector2.ZERO
++	return {"caption":"%s · %d m"%[action,roundi(delta.length())],"axis":axis}
++
++func _draw_flag_hint(side:int,x:float,tint:Color)->void:
++	var subject:int=arena.spectator if arena.units[0].hp<=0. else 0
++	var hint:=_flag_hint(side,subject)
++	var axis:Vector2=hint.axis
++	var anchor:=Vector2(x+13. if side==0 else x+143.,78.)
++	if axis==Vector2.ZERO:
++		draw_circle(anchor,3.,tint,true,-1.,true)
++	else:
++		var wing:=axis.orthogonal()*5.
++		var tail:=anchor-axis*5.
++		draw_colored_polygon(PackedVector2Array([anchor+axis*8.,tail+wing,anchor-axis*2.,tail-wing]),tint)
++	_text(x+21,84,114,hint.caption,16,tint,MID)
++
+ func _team_score(controller:bool)->void:
+ 	var flags:bool=arena.capture.enabled
+ 	var clock:=maxi(0,ceili(arena.time_left) if flags else floori(arena.elapsed()))
+@@ -650,9 +687,10 @@ func _team_score(controller:bool)->void:
+ 		for j in arena.size_mode:
+ 			var bar:=Rect2(x+j*step,61,step-1.6,3.)
+ 			draw_rect(bar,tint if j<count else Color(MUTED,.19))
+-		if flags:_text(x,84,156,"Flag   ·   "+arena.capture.flag_label(side),16,tint,MID)
++		if flags:_draw_flag_hint(side,x,tint)
+ 	if flags:
+-		_text(655,84,130,"One life",15,SILVER,MID)
++		var contested:bool=arena.capture.contested()
++		_text(655,84,130,"5× hit · 8% HP" if contested else "One life",15,GOLD if contested else SILVER,MID)
+ 		return
+ 	var rules:="One life    ·    Full healing    ·    2×–5× bursts"
+ 	_text(497,84,446,rules+("    ·    Start   Pause" if controller else "    ·    Esc   Pause"),15,SILVER,MID)
+@@ -1006,6 +1044,11 @@ func _sheet(box: Rect2) -> void:
+ func _pause() -> void:
+ 	var pad:bool=arena.game.harbor_pad.using_pad
+ 	_sheet(Rect2(500,225,440,384))
++	if arena.capture.enabled:
++		_fade(Rect2(450,120,540,95),Color("#0c1c28ee"),Color("#0b1817f5"),true)
++		_text(466,148,508,"When both flags are stolen",19,GOLD,MID,true)
++		_text(466,175,508,"A 5× hit for at least 8% of the carrier’s max HP pulls the flag loose.",16,PAPER,MID)
++		_text(466,198,508,"Recover it on foot. Only the former carrier must wait 3 seconds.",16,SEA,MID)
+ 	_text(526,281,388,arena.map_name(),25,PAPER,MID,true)
+ 	_text(540,315,360,"Match paused",18,SILVER,MID)
+ 	_action("resume","A" if pad else "Esc","Resume",true)
+diff --git a/Web/game/project.godot b/Web/game/project.godot
+index 2056e91..a6bfcc1 100644
+--- a/Web/game/project.godot
++++ b/Web/game/project.godot
+@@ -4,7 +4,7 @@ config_version=5
+ [application]
+ config/gloam_lite=true
+ run/max_fps=30
+-config/version="10.0.12"
++config/version="10.0.13"
+ config/name="Oriveldra Online - Web Lite"
+ ; Separate offline save for this edition.
+ config/use_custom_user_dir=true

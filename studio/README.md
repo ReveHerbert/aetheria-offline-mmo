@@ -1,8 +1,8 @@
-# Oriveldra Online 10.0.12
+# Oriveldra Online 10.0.13
 
 The desktop Full, desktop Lite and Web Lite exports are separate Godot projects. They share the arena rules but use different graphics, assets and save paths. The `native` directory in this repository is the earlier reference project.
 
-Apply the patch from the studio directory that contains `Full/game`, `Lite/game` and `Web/game`. It targets the studio sources immediately before 10.0.12. To check a tree that already contains the changes, include `--reverse` with `--check`.
+Apply `oriveldra-10.0.13.patch` from the studio directory that contains `Full/game`, `Lite/game` and `Web/game`. The patch targets 10.0.12 and includes the complete three-edition changes, including the version stamps. The earlier `flags-10.0.13-lite.patch` is a prototype. Skip it on a clean 10.0.12 tree. If it was already applied, reverse that prototype before applying the complete patch. To check a tree that already contains the changes, include `--reverse` with `--check`.
 
 ```powershell
 git -c core.autocrlf=false -c core.whitespace=cr-at-eol apply --check $patch
@@ -10,6 +10,8 @@ git -c core.autocrlf=false -c core.whitespace=cr-at-eol apply $patch
 ```
 
 In the arena, an eligible damage or healing event rolls the caster's critical chance. Computer fighters use 10%. Each successful roll picks an integer multiplier from 2 through 5 with equal probability. A Fervor surge and a critical use the larger multiplier. Delayed pulses retain the scale of the original cast. Healing is limited by missing health, damage by remaining health after shields. Neither the match timer nor the final duel weakens healing or shields.
+
+In 10v10 Capture, when both flags are stolen, a ×5 hit that removes at least 8% of the carrier's maximum health after absorption knocks the flag loose. The former carrier waits three seconds to reclaim it. Other players can touch it immediately. Simultaneous hits are resolved at the end of the tick. The closest eligible wizard on the ground plane wins the pickup, with defenders winning an exact tie. Carriers can use Mist Step to escape roots. Arrows below the score lead to the next objective relative to the player or the ally being followed.
 
 ## Checks
 
@@ -21,5 +23,7 @@ node $browserCheck $exportedWebFolder $screenshots $browserExe arena
 ```
 
 - `checks/oriveldra_arena.gd` exercises both teams, direct hits, healing, Fervor overlap and delayed chants. It also checks flag rules under controlled conditions, a live simulation and the return to town.
+- `checks/oriveldra_flags.gd` checks both flag carriers, contested pickups, late survivors and obstacle clearance on all eight maps. Use the same headless command with a fresh profile. Set `ORIVELDRA_FLAG_MAPS=8` for full-length simulations and `ORIVELDRA_FLAG_PILOT=1` for an active runner using movement, targeting, dash and spell keys. Without the pilot, the local player stands still.
+- `checks/oriveldra_flag_hud.gd` uses a fresh profile and requires `-- --free-flight` after the script. It checks flag directions, distances and timers. Omit `--headless` for 1280 × 720 reference shots in the temporary profile directory. The test window stays offscreen.
 - `checks/oriveldra_browser.cjs` requires Playwright. It serves the exported files on loopback, blocks off-site requests and records screenshots in a new browser session. Review the screenshots for navigation and layout. The software renderer does not measure hardware performance.
 - `checks/arena_bursts.gd` and `checks/arena_clock.gd` target the reference project only. Use its own empty `work/checks/triadplay-<unique id>` profile for each script and append `-- --study`.

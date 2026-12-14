@@ -26,6 +26,21 @@ func shot(name:String):
 	var frame:=root.get_texture().get_image()
 	if frame==null or frame.is_empty() or frame.save_png(folder.path_join(name+".png"))!=OK:
 		errors.append(name)
+	elif name!="paused" and frame.get_size()==Vector2i(1280,720):
+		if frame.get_region(Rect2i(420,0,440,92)).save_png(folder.path_join(name+"-score.png"))!=OK:errors.append("score")
+
+func hint(side:int,subject:int,action:String,goal:Vector3):
+	if not arena.view.has_method("_flag_hint"):return
+	var h:Dictionary=arena.view._flag_hint(side,subject)
+	var origin:Vector3=arena.units[subject].node.position
+	var gap:=origin.slide(Vector3.UP).distance_to(goal.slide(Vector3.UP))
+	if h.caption!="%s · %d m"%[action,roundi(gap)]:errors.append("caption "+action+" got "+h.caption)
+	if arena.view._body.get_string_size(h.caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x>114.:errors.append("width "+action)
+	var camera:Camera3D=arena.game.world.camera
+	var expected:=camera.unproject_position(goal)-camera.unproject_position(origin)
+	if gap<1.25:
+		if h.axis!=Vector2.ZERO:errors.append("at flag "+action)
+	elif h.axis.dot(expected.normalized())<.96:errors.append("bearing "+action)
 
 func begin():
 	var game=load("res://realm.tscn").instantiate()
@@ -38,6 +53,8 @@ func begin():
 	arena.capture.toggle(arena)
 	arena.start()
 	var flags=arena.capture
+	hint(0,0,"Home",flags.bases[0])
+	hint(1,0,"Steal",flags.bases[1])
 	for u in arena.units:u.node.position=Vector3(1.,0.,6.)
 	arena.units[0].node.position=flags.bases[1]
 	arena.units[16].node.position=flags.bases[0]
@@ -49,6 +66,12 @@ func begin():
 		if id not in [0,16,18]:arena.units[id].node.position=arena._floor(Vector3(-7.+1.6*(id%10),0.,4. if id<10 else -5.))
 	flags.advance(arena,0.)
 	arena._camera()
+	hint(0,0,"Chase",arena.units[16].node.position)
+	hint(1,0,"To base",flags.bases[0])
+	arena.units[0].node.position=flags.bases[0]
+	hint(1,0,"Hold",flags.bases[0])
+	arena.units[0].node.position=Vector3(-1,0,-1)
+	hint(1,1,"Escort",arena.units[0].node.position)
 	await shot("held")
 	arena._pause()
 	await shot("paused")
@@ -63,8 +86,20 @@ func begin():
 		flags.advance(arena,0.)
 		if flags.flag_label(1,game.clock)!="Retry 3s":errors.append("pickup delay")
 		if arena.view._burst(arena.units[18])!="5×":errors.append("multiplier")
+		hint(1,0,"Retry 3s",flags.flags[1].point)
+		hint(1,1,"Pick up",flags.flags[1].point)
 		await shot("dropped")
 		game.clock+=3.1
 		if flags.flag_label(1,game.clock)!="Dropped":errors.append("retry expiry")
+		hint(1,0,"Pick up",flags.flags[1].point)
+		arena.units[0].node.position=flags.flags[1].point
+		arena.units[16].node.position=Vector3(-8.,0.,0.)
+		arena.units[16].hp=0.
+		flags.on_death(arena,16)
+		flags.advance(arena,0.)
+		hint(0,0,"Recover",flags.flags[0].point)
+		arena.units[0].node.position=flags.flags[0].point
+		flags.advance(arena,0.)
+		hint(1,0,"To base",flags.bases[0])
 	print("FLAG HUD errors=",errors)
 	game.end_session(0 if errors.is_empty() else 1)
