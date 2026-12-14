@@ -1,0 +1,174 @@
+diff --git a/Lite/game/code/arena_match.gd b/Lite/game/code/arena_match.gd
+index 508b13e..3e7ac8b 100644
+--- a/Lite/game/code/arena_match.gd
++++ b/Lite/game/code/arena_match.gd
+@@ -42,6 +42,7 @@ var _bot_fx_until:Array[float]=[]
+ const PLATE:={2:6.4,3:3.0,5:4.7,10:5.15,20:5.65,50:6.15,222:4.85}
+ const FIELD_SCALE:={5:Vector2(1.15,1.20),10:Vector2(1.53,1.75),20:Vector2(2.05,2.52),50:Vector2(2.85,4.05)}
+ const HEALER_POWER:=3.2
++const OPENING_SECONDS:=3.
+ const HOST:=50
+ var _host_lite:=false
+ var _headless:=DisplayServer.get_name()=="headless"
+@@ -278,8 +279,11 @@ func respec(id:int):
+ 		units[0].erase("sapling")
+ 		units[0].erase("oak")
+ 		# The support slot can change hands without refreshing any resources.
+-		if size_mode>=3:
+-			units[2].school=1 if id==Schools.HEALER else Schools.HEALER
++		var support_role:=1 if id==Schools.HEALER else Schools.HEALER
++		# A 3v3 teammate who keeps the same role keeps their cast history,
++		# patient and the regular penalty for rapid follow-up spells.
++		if size_mode>=3 and (size_mode!=3 or units[2].school!=support_role):
++			units[2].school=support_role
+ 			units[2].following=-1
+ 			_train(units[2])
+ 			if size_mode==HOST:
+@@ -875,6 +879,8 @@ func _best_enemy(id:int) -> int:
+ 		var covered:=_blocked(u.node.position,candidate.node.position)
+ 		if covered:weight+=4.
+ 		if candidate.school==6:weight-=.8
++		if size_mode==3 and id>0 and not covered and dist<=RANGE:
++			weight-=2.2*(opening_for(id,candidate)-1)
+ 		if capture.enabled and id!=0 and candidate.has("carries_flag"):
+ 			# Defenders converge on the stolen flag. A clear shot still
+ 			# wins over an unreachable target behind a pillar.
+@@ -954,11 +960,21 @@ func _proc_multiplier(u:Dictionary,healing:=false,surge:=false) -> float:
+ 	# A Fervor surge and a critical compete for the same burst slot.
+ 	# A saved periodic pulse keeps its cast's surge, never a later cast's.
+ 	if surge:multiplier=maxi(3,multiplier)
++	_show_proc(u,multiplier,healing)
++	return multiplier
++
++func _show_proc(u:Dictionary,multiplier:int,healing:bool)->void:
+ 	if u.get("proc_until",0.)<=game.clock or multiplier>=u.get("proc_multiplier",0):
+ 		u.proc_until=game.clock+1.25
+ 		u.proc_multiplier=multiplier
+ 		u.proc_heal=healing
+-	return multiplier
++
++# 3v3 only. Keep the original attacker's seat, not a reference to their
++# dictionary. Switching schools cannot let a caster echo their own burst.
++func opening_for(id:int,foe:Dictionary)->int:
++	if size_mode!=3 or id<0 or id>=units.size() or foe.hp<=0. or foe.get("open_until",0.)<=game.clock:return 1
++	if foe.open_by==id or units[id].team==foe.team or units[id].hp<=0.:return 1
++	return foe.open_tier
+ 
+ func _heal(u:Dictionary,ally:Dictionary,amount:float,snapshot:float=-1.):
+ 	if ally.hp<=0. or ally.hp>=VITALITY or amount<=0.:return
+@@ -967,10 +983,12 @@ func _heal(u:Dictionary,ally:Dictionary,amount:float,snapshot:float=-1.):
+ 	if u.school==Schools.HEALER:amount*=HEALER_POWER
+ 	if u.has("season_item"):amount*=1.10 if u.season_item==3 else 1.08 if u.season_item==5 else 1.
+ 	if u.get("healing_path",0)==2 and not is_same(u,units[0]) and ally.hp<ally.max_hp*.5:amount*=4./3.
+-	amount*=_proc_multiplier(u,true,scale>=2.)
++	var proc:=_proc_multiplier(u,true,scale>=2.)
++	amount*=proc
+ 	var actual:=minf(VITALITY-ally.hp,amount*Balance.RESTORE)
+ 	ally.hp+=actual
+ 	u.healing+=actual
++	if size_mode==3 and proc>1. and actual>0.:ally.erase("open_until")
+ 	if size_mode==HOST and u.school==Schools.HEALER:ally.care=game.clock
+ 
+ func _hurt(u:Dictionary,foe:Dictionary,power:float,snapshot:float=-1.):
+@@ -978,6 +996,15 @@ func _hurt(u:Dictionary,foe:Dictionary,power:float,snapshot:float=-1.):
+ 	if foe.immune>0. or foe.hp<=0.:return
+ 	var scale:=_cast_scale(u,snapshot)
+ 	var proc:float=_proc_multiplier(u,false,scale>=2.) if power>0. else 1.
++	var own:=int(proc)
++	var seat:=-1
++	if size_mode==3 and snapshot<0. and power>0. and u.hp>0. and u.team!=foe.team:
++		seat=units.find(u)
++		if seat>=0:
++			var follow:=opening_for(seat,foe)
++			if follow>own:
++				proc=follow
++				_show_proc(u,follow,false)
+ 	power*=game.ten.PVP if scale>=2. else scale
+ 	if u.get("eons",0.)>game.clock:power*=1.14
+ 	power*=Balance.DAMAGE*1.35*proc
+@@ -987,6 +1014,12 @@ func _hurt(u:Dictionary,foe:Dictionary,power:float,snapshot:float=-1.):
+ 	var actual:=minf(foe.hp,power-absorbed)
+ 	foe.hp-=actual
+ 	u.damage+=actual
++	# Only a direct burst which pierced the shield opens a window. An
++	# inherited multiplier never feeds back into the next hit.
++	if seat>=0 and own>1 and actual>0. and foe.hp>0. and (foe.get("open_until",0.)<=game.clock or own>foe.open_tier):
++		foe.open_by=seat
++		foe.open_tier=own
++		foe.open_until=game.clock+OPENING_SECONDS
+ 	if capture.enabled and proc==5. and actual>0.:capture.on_burst(u,foe,actual)
+ 	if u.team==0:game.meter.record(units.find(u),foe,actual,proc>1.)
+ 	if foe.hp<=0.:
+@@ -1519,6 +1552,7 @@ func _spell_centre(id:int,slot:int,foe:int)->int:
+ 		if u.aspect==1 and marked and slot==3:radius=4.1
+ 		if u.school==2 and slot==4:radius=6.
+ 		var score:=.44 if j==foe else .0
++		if size_mode==3:score+=3.*(opening_for(id,candidate)-1)
+ 		if candidate.has("carries_flag") and capture.intercepts(id):score+=12.
+ 		if slot==3 and marked:score+=2.5
+ 		if slot==2 and candidate.stun>0.:score-=1.
+@@ -1691,6 +1725,10 @@ func _bot(id:int,dt:float) -> Vector3:
+ 			if _cast(id,slot,aim):
+ 				u.choice=aim
+ 				u.pause=(.42 if u.school==Schools.HEALER else BOT_INTERVAL)+.17*absf(sin(time_left+id))
++				# Use a teammate's brief opening before resuming the normal
++				# rotation. Spell cooldowns, telegraphs and interrupts still bind.
++				if size_mode==3 and u.school!=Schools.HEALER and opening_for(id,units[aim])>1:
++					u.pause=.30+.08*absf(sin(time_left+id))
+ 				if duel_seconds>0. and u.school==Schools.HEALER and slot==1:u.pause=.54
+ 				break
+ 		if u.pause<=0.:u.pause=.15
+diff --git a/Lite/game/code/arena_view.gd b/Lite/game/code/arena_view.gd
+index 095d405..a847c12 100644
+--- a/Lite/game/code/arena_view.gd
++++ b/Lite/game/code/arena_view.gd
+@@ -469,6 +469,7 @@ func _school_list() -> void:
+ 		_action("start","A" if pad else "Enter","Start match    ·    "+arena.format_label(),true)
+ 		_action("close","B" if pad else "Esc","Back to hub")
+ 		var briefing:="One life each   ·   Eliminate the opposing team" if arena.elimination() else "One life each   ·   Last team standing"
++		if arena.size_mode==3:briefing="Follow an ally’s burst   ·   A burst heal ends it"
+ 		if arena.capture.enabled:briefing="First to 3   ·   Score with your flag home   ·   One life"
+ 		if arena.size_mode==50:briefing="10 healers per side    ·    49 AI allies vs 50 rivals    ·    One life"
+ 		_text(62,740,605,briefing,16 if arena.size_mode==50 else 20,PAPER,MID,true)
+@@ -704,6 +705,11 @@ func _burst(unit:Dictionary)->String:
+ func _burst_ink(unit:Dictionary)->Color:
+ 	return Color("#8cffcc") if unit.proc_heal else Color("#ffcf77")
+ 
++func _opening_label(unit:Dictionary)->String:
++	if arena.size_mode!=3 or unit.hp<=0. or unit.get("open_until",0.)<=arena.game.clock:return ""
++	var verb:="Risk" if unit.team==0 else "Hit" if arena.opening_for(0,unit)>1 else "Ally"
++	return "%s %d×"%[verb,unit.open_tier]
++
+ func _compact_row(index:int,unit:Dictionary,box:Rect2,selected:bool,over:bool)->void:
+ 	var p:=box.position
+ 	var live:bool=unit.hp>0.
+@@ -828,9 +834,16 @@ func _match_hud() -> void:
+ 		if unit.shield>0.:_line(p.x+41,p.y+19,165.,GOLD)
+ 		var status:String=str(ceili(unit.hp)) if live else "Out"
+ 		var burst:=_burst(unit)
++		var opening:=_opening_label(unit) if arena.size_mode==3 else ""
+ 		if teams:
+ 			_text(p.x+46,p.y+34,31,"You" if index==0 else "AI",13,GOLD if index==0 else SILVER)
+ 			_text(p.x+80,p.y+34,118 if burst.is_empty() else 76,status,15,tone,MID)
++		elif not opening.is_empty():
++			var signal_ink:=Color("#ffb8a2") if unit.team==0 else Color("#ffdf92")
++			_text(p.x+44,p.y+34,62,opening,14,signal_ink)
++			_text(p.x+107,p.y+34,51,status,15,tone,MID)
++			var left:=clampf((unit.open_until-arena.game.clock)/arena.OPENING_SECONDS,0.,1.)
++			draw_rect(Rect2(p+Vector2(42,39),Vector2(159.*left,2)),signal_ink)
+ 		else:
+ 			_text(p.x+41,p.y+34,164,status,15,tone,MID)
+ 		if not burst.is_empty():_text(p.x+159,p.y+34,44,burst,17,_burst_ink(unit),RIGHT)
+@@ -1044,6 +1057,12 @@ func _sheet(box: Rect2) -> void:
+ func _pause() -> void:
+ 	var pad:bool=arena.game.harbor_pad.using_pad
+ 	_sheet(Rect2(500,225,440,384))
++	if arena.size_mode==3:
++		_fade(Rect2(430,88,580,124),Color("#0c1c28ee"),Color("#0b1817f5"),true)
++		_text(446,116,548,"3v3   ·   Follow the burst",19,GOLD,MID,true)
++		_text(446,142,548,"Hit   ·   Match an ally’s burst on the same enemy for up to %d seconds."%int(arena.OPENING_SECONDS),16,PAPER,MID)
++		_text(446,166,548,"Ally   ·   Your hit opened the way. Only teammates can follow it.",16,PAPER,MID)
++		_text(446,190,548,"Risk   ·   A burst heal closes the opening. Only the highest bonus applies.",16,SEA,MID)
+ 	if arena.capture.enabled:
+ 		_fade(Rect2(450,120,540,95),Color("#0c1c28ee"),Color("#0b1817f5"),true)
+ 		_text(466,148,508,"When both flags are stolen",19,GOLD,MID,true)
