@@ -22,32 +22,55 @@ uniform sampler2D patina : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D slate : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 shell_pos;
 void vertex() { shell_pos = VERTEX; }
-void fragment(){
-	// The dark photographic grain is sampled as data in both renderers.
-	// Pigment varies across whole valves as well as across the growth folds.
-	vec2 p = shell_pos.xz + vec2(COLOR.b*.57,-COLOR.b*.24);
-	float calcareous = smoothstep(.10,.35,texture(patina,p*2.3).g);
-	float silt = smoothstep(.32,.70,texture(slate,p*.78+vec2(.13,.41)).r);
-	float age = smoothstep(.12,.58,UV.y);
-	float angle = UV.x*6.283185;
-	float folded = UV.y*(4.15+COLOR.b*.7) + age*(.17*sin(angle*2.0+COLOR.b*4.0)
-		+ .09*sin(angle*4.0-UV.y*2.1)) + silt*.075;
-	float course = fract(folded);
-	float aa = clamp(fwidth(folded),.01,.22);
-	float seam = age*(1.0-smoothstep(.055,.15+aa,abs(course-.30)));
-	float ridge = age*(1.0-smoothstep(.025,.075+aa,abs(course-.46)));
-	float face = smoothstep(.43,.88,COLOR.g);
-	float fracture = smoothstep(.947,1.0,UV.y)*smoothstep(.48,.78,COLOR.r);
-	vec3 shell = mix(vec3(.091,.087,.080),vec3(.170,.151,.126),
-		clamp(.22+.35*COLOR.b+.39*calcareous-.18*silt,0.0,1.0));
-	shell = mix(shell,vec3(.071,.077,.077),seam*(.47+.31*silt));
-	shell = mix(shell,vec3(.191,.185,.165),ridge*(.39+.32*calcareous));
-	shell = mix(shell,vec3(.265,.257,.230),fracture*(.60+.28*calcareous));
-	shell *= mix(.48,1.0,face);
-	ALBEDO = OUTPUT_IS_SRGB ? shell : pow(shell,vec3(1.62));
-	METALLIC = 0.0;
-	ROUGHNESS = clamp(.77+.10*seam+.065*silt+.035*fracture,.73,.96);
-	SPECULAR = mix(.085,.14,ridge*face);
+void fragment() {
+	// Both scans are density fields. Keep them attached to the valve as
+	// the thorax tilts, and stagger the mineral deposits between valves.
+	vec3 tint = clamp(COLOR.rgb, vec3(0.), vec3(1.));
+	vec2 p = shell_pos.xz + shell_pos.y * vec2(.13,-.25) + tint.b * vec2(.57,-.24);
+	float chalk = smoothstep(.12,.32,texture(patina,p*.93).g);
+	float silt = smoothstep(.40,.73,texture(slate,p*.69+vec2(.13,.41)).r);
+	float r = clamp(UV.y,0.,1.);
+	float theta = UV.x * 6.283185;
+	float grown = smoothstep(.14,.66,r);
+	float fold = r*(3.28+.85*tint.b) + grown*(.13*sin(2.*theta+5.*tint.b)
+			+ .058*cos(5.*theta-r*3.1)) + silt*.093;
+	float aa = max(fwidth(fold),.012);
+	float resolved = grown*(1.-smoothstep(.24,.56,aa));
+	float seam = resolved*(1.-smoothstep(.045,.127+aa*.39,abs(fract(fold)-.30)));
+	float raised = resolved*(1.-smoothstep(.018,.083+aa*.39,abs(fract(fold)-.48)));
+	// A strip of exposed nacre follows the eroded, broken edge. Keep
+	// the shaded return dark so the next overlapping valve stays legible.
+	float front = smoothstep(.48,.91,tint.g);
+	float width = clamp(fwidth(r),.014,.125);
+	float line = .876+.045*silt+.021*sin(theta*3.+tint.b*6.);
+	float lip = smoothstep(line-width,line+.036+width*.28,r)*front;
+	float fault = 1.-smoothstep(.008,.04+width*.55,abs(r-line+.059));
+	float polish = smoothstep(.24,.83,.66*chalk+.34*silt);
+	float grazing = 1.-clamp(dot(NORMAL,VIEW),0.,1.);
+	vec3 deep = mix(vec3(.067,.119,.172),vec3(.132,.223,.255),tint.b);
+	vec3 skin = mix(deep,vec3(.198,.264,.316),.33*chalk+.22*grown);
+	skin *= .77+.26*chalk+.12*silt;
+	skin *= 1.-.39*seam-.25*fault;
+	skin += vec3(.067,.088,.097)*raised*(.46+.54*chalk);
+	skin += vec3(.038,.065,.060)*grazing*grown;
+	vec3 pearl = mix(vec3(.27,.359,.381),vec3(.536,.525,.456),polish);
+	skin = mix(skin,pearl,lip*(.64+.33*polish));
+	skin = mix(vec3(.037,.053,.064),skin,front);
+	float rough = .60+.11*silt+.13*seam-.14*raised-.12*lip;
+	float shine = .12+.13*front+.06*lip;
+	// Acorn shells use the spare blue range. Their apertures are cut
+	// into real sloping rims, with vertex red grading the chalk wear.
+	if (tint.b>.90) {
+		skin = mix(vec3(.054,.077,.081),vec3(.54,.546,.472),tint.r);
+		skin *= .79+.16*chalk+.09*silt;
+		rough = .80;
+		shine = .15;
+	}
+	skin = clamp(skin,vec3(0.),vec3(.58));
+	ALBEDO = OUTPUT_IS_SRGB ? skin : skin*skin;
+	METALLIC = 0.;
+	ROUGHNESS = clamp(rough,.46,.91);
+	SPECULAR = shine;
 }
 """
 	var material := ShaderMaterial.new()
@@ -94,7 +117,7 @@ static func valve(batch: SurfaceTool, start: int, hinge: Vector3, reach: Vector2
 			var axial := lerpf(.17,length_fraction,radius)
 			var height := hinge.y + cup*(1.-radius*radius) - fall*axial*axial - .075*side*side*radius
 			# Eroded growth folds travel across the shell; the pale edge rolls
-			# down beneath the cup, revealing a thin brown mineral seam.
+			# down beneath the cup, revealing a thin dark mineral seam.
 			height += .015*sin(theta*5.+seed)*radius*radius
 			if tier == 4: height += .021
 			if tier == 5: height -= .012
@@ -143,7 +166,58 @@ static func valve(batch: SurfaceTool, start: int, hinge: Vector3, reach: Vector2
 		triangle(batch,upper+i,lower+i+1,lower+i)
 		triangle(batch,upper+i,upper+i+1,lower+i+1)
 		triangle(batch,underside,base+i,base+i+1)
-	return underside+1
+	# Encrustation collects in two sheltered pockets on the oldest
+	# exposed valves. Place each foot on a vertex of the living shell.
+	var cursor := underside+1
+	if seed == 8:
+		cursor = acorn(batch,cursor,rows,1,7,.082)
+		cursor = acorn(batch,cursor,rows,1,10,.056)
+		cursor = acorn(batch,cursor,rows,2,8,.047)
+	elif seed == 6:
+		cursor = acorn(batch,cursor,rows,1,11,.064)
+		cursor = acorn(batch,cursor,rows,2,10,.043)
+	elif seed == 3:
+		cursor = acorn(batch,cursor,rows,1,7,.060)
+	return cursor
+
+static func acorn(batch: SurfaceTool, start: int, rows: Array[PackedVector3Array],
+		tier: int, k: int, radius: float) -> int:
+	var foot := rows[tier][k]
+	var tangent := (rows[tier][k+1]-rows[tier][k-1]).normalized()
+	var along := rows[tier+1][k]-rows[tier-1][k]
+	var axis := along.cross(tangent).normalized()
+	var across := tangent.cross(axis)
+	# Six-sided wall, bevel and recessed operculum. Each shell adds
+	# thirty triangles to the same indexed, pickable surface.
+	for ring in 3:
+		for i in 6:
+			var angle := TAU*i/6. + foot.x*4.
+			var radial := tangent*cos(angle)+across*sin(angle)
+			var spread := 1.+.093*sin(3.*angle+.7)
+			var rise := 1.+.105*sin(2.*angle+.88)
+			var point := radial*spread-axis*.32
+			var normal := (radial+axis*.31).normalized()
+			var wear := .13
+			if ring == 1:
+				point = radial*(.66*spread)+axis*rise
+				normal = (radial+axis*1.17).normalized()
+				wear = .91
+			elif ring == 2:
+				point = radial*(.355*spread)+axis*(.93*rise)
+				normal = (axis-radial*.89).normalized()
+				wear = .64
+			if ring > 0: point += tangent*.15
+			add_point(batch,foot+point*radius,normal,Vector2.ZERO,Color(wear,1.,1.))
+	var center := start+18
+	add_point(batch,foot+(axis*.46+tangent*.15)*radius,axis,Vector2.ZERO,Color(.0,1.,1.))
+	for i in 6:
+		var j := (i+1)%6
+		for band in 2:
+			var ring := start+band*6
+			triangle(batch,ring+i,ring+j,ring+i+6)
+			triangle(batch,ring+j,ring+j+6,ring+i+6)
+		triangle(batch,start+i+12,start+j+12,center)
+	return center+1
 
 static func add_point(batch: SurfaceTool, point: Vector3, normal: Vector3, uv: Vector2, tone: Color) -> void:
 	batch.set_normal(normal)

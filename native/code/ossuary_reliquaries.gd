@@ -8,15 +8,14 @@ const RINGS := 17
 const HINGE := Vector3(0, .60, -.16)
 
 static var reliquary: ArrayMesh
-static var sea_stain: StandardMaterial3D
+static var sea_stain: ShaderMaterial
 
 func _ready() -> void:
 	name = "OssuaryReliquaries"
 	if reliquary == null:
 		reliquary = make_cabinet()
 		sea_stain = reliquary.surface_get_material(0).duplicate()
-		sea_stain.albedo_color = Color("#85908c")
-		sea_stain.roughness = .72
+		sea_stain.set_shader_parameter("tide", .86)
 	for side: float in [-1.,1.]:
 		var bay := MeshInstance3D.new()
 		bay.name = "WestShell" if side < 0. else "EastShell"
@@ -31,21 +30,19 @@ func _ready() -> void:
 
 static func make_cabinet() -> ArrayMesh:
 	var cabinet := ArrayMesh.new()
-	var chalk := material(Color("#928777"), .015, .88)
-	chalk.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var shell := surface(chalk)
+	var shell := surface(valve_finish())
 	valve(shell, false, 0.)
 	valve(shell, true, 1.)
 	shell.index()
 	shell.commit(cabinet)
 
-	var masonry := surface(material(Color("#585b58"), .015, .94))
+	var masonry := surface(plinth_finish())
 	plinth(masonry)
 	masonry.index()
 	masonry.commit(cabinet)
 
 	var pewter := surface(material(Color("#596363"), .60, .65))
-	var bronze := surface(material(Color("#907e65"), .56, .68))
+	var bronze := surface(material(Color("#b09e82"), .51, .58))
 	for side in [-1., 1.]:
 		# Three-point stays bear on the back of the upright valve. The lip
 		# of the lower valve sits between the two shoes above the plinth.
@@ -63,10 +60,39 @@ static func make_cabinet() -> ArrayMesh:
 		stay(bronze, Vector3(x,.552,.482), Vector3(x,.387,.428), .036, Color("#50635a"))
 		stay(bronze, Vector3(x,.399,.417), Vector3(x,.399,.459), .047, Color("#968367"))
 	stay(pewter, Vector3(-.57, .61, -.11), Vector3(.57, .61, -.11), .058, Color("#58605c"))
+	for side: float in [-1.,1.]:
+		# Split bronze tongues spring from the hinge and follow the flutes.
+		for finger in 3:
+			var outer := float(finger) / 2.
+			var last := Vector3(side * (.08 + .042 * finger), .65, .075)
+			for k in range(1, 10):
+				var t := k / 10.
+				var bend := .19 * sin(PI * t)
+				var x := lerpf(.08 + .042 * finger, .16 + .58 * outer, t) + bend * (1. - .48 * outer)
+				var next := Vector3(side * x, .65 + (.87 - .19 * outer) * t - outer * .078 * sin(TAU*t),
+						.075 - .286*t + .054 * sin(PI*t))
+				var tint := Color("#a58856").lerp(Color("#45736e"), .68 * smoothstep(.60,.9,t))
+				stay(bronze, last, next, (.041 - .028 * t*t) * (1. - .27 * outer), tint)
+				last = next
+		# The two projecting lips have worn through the green oxide.
+		for y in [.166, .481]:
+			var z := .45 if y < .3 else .458
+			stay(bronze, Vector3(0,y,z), Vector3(side*1.14,y,z), .017, Color("#86724e"))
+		# A diamond-shaped escutcheon covers the front seam.
+		var shoulder := Vector3(side*.214,.323,.445)
+		stay(bronze, Vector3(0,.468,.444), shoulder, .027, Color("#a28a66"))
+		stay(bronze, shoulder, Vector3(0,.188,.444), .027, Color("#7d6a49"))
 	pewter.index()
 	pewter.commit(cabinet)
 	bronze.index()
 	bronze.commit(cabinet)
+
+	var offering := surface(material(Color("#798f96"), .19, .40))
+	# The pearl is recessed between the tines and separate from the boss target.
+	pearl(offering, Vector3(0, .899, .075), Vector3(.157, .182, .152))
+	pearl(offering, Vector3(0, .323, .447), Vector3(.091, .078, .049))
+	offering.index()
+	offering.commit(cabinet)
 
 	return cabinet
 
@@ -157,6 +183,9 @@ static func valve(batch: SurfaceTool, lower: bool, age: float) -> void:
 			var d := a + SLICES + 1
 			var order := [a, b, c, a, c, d] if lower else [a, c, b, a, d, c]
 			for j: int in order:
+				batch.set_uv(Vector2(float(j % (SLICES + 1)) / SLICES,
+						.045 + .955 * floorf(float(j) / (SLICES + 1)) / RINGS))
+				batch.set_uv2(Vector2(age, 0.))
 				batch.set_color(colors[j])
 				batch.set_normal(normals[j])
 				batch.add_vertex(points[j])
@@ -165,6 +194,8 @@ static func valve(batch: SurfaceTool, lower: bool, age: float) -> void:
 		var a := RINGS * (SLICES + 1) + i
 		var offset := Vector3.DOWN * .038 if lower else Vector3.FORWARD * .048
 		var outward := (points[a] - HINGE).normalized()
+		batch.set_uv(Vector2((i+.5) / SLICES, 1.))
+		batch.set_uv2(Vector2(age, 1.))
 		quad(batch, points[a], points[a + 1], points[a + 1] + offset, points[a] + offset,
 				outward, colors[a].lerp(Color("#d1c7ac"), .35))
 
@@ -223,3 +254,106 @@ static func face(batch: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, outward
 		batch.set_normal(normal)
 		batch.set_color(tint)
 		batch.add_vertex(point)
+
+# Growth coordinates stay on the curved valve, including the closed lip.
+# Dissolve fine bands into the wider layers as the camera recedes.
+static func valve_finish() -> ShaderMaterial:
+	var program := Shader.new()
+	program.code = """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+uniform sampler2D scale : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D silt : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float tide = .16;
+varying vec3 place;
+void vertex() { place = VERTEX; }
+void fragment() {
+	vec2 uv = clamp(UV,vec2(0.),vec2(1.));
+	float lower = clamp(UV2.x,0.,1.);
+	float rim = clamp(UV2.y,0.,1.);
+	vec2 bed = vec2(place.x,place.y+.57*place.z) + vec2(.93,.27)*tide;
+	float grain = smoothstep(.115,.36,texture(scale,bed*.94).g);
+	float cloud = smoothstep(.21,.76,texture(silt,bed*.49).r);
+	float front = uv.y + .037*sin(uv.x*9.+tide*3.) + .020*sin(uv.x*21.+lower*1.8) + .014*cloud;
+	float crest = smoothstep(.21,.78,COLOR.r);
+	float lamina = front*10.4 + .083*grain;
+	float pixel = clamp(fwidth(lamina), .012, .68);
+	float resolve = 1.-smoothstep(.19,.62,pixel);
+	float channel = (1.-smoothstep(.035,.107+pixel*.6,abs(fract(lamina)-.41)))*resolve;
+	float line = (1.-smoothstep(.02,.085+pixel*.5,abs(fract(lamina)-.57)))*resolve;
+	float bloom = .5+.5*cos(front*26.+cloud*2.7+.61*grain);
+	float outer = smoothstep(.48,.86,front+.10*grain);
+	float sediment = 1.-smoothstep(.04,.44,front+.081*cloud);
+	float lip = max(rim,smoothstep(.932,.985,uv.y+.024*grain));
+	vec3 deep = mix(vec3(.091,.133,.154),vec3(.143,.208,.213),grain);
+	vec3 nacre = mix(vec3(.355,.423,.453),vec3(.585,.558,.474),bloom*.42+.52*outer);
+	nacre *= mix(vec3(1.),vec3(.73,.96,1.05),tide);
+	vec3 shell = mix(deep,nacre,clamp(.17+.62*crest+.15*grain+.09*cloud,0.,1.));
+	shell *= 1.-.33*channel-.38*sediment-.17*lower;
+	shell += vec3(.065,.067,.059)*line + vec3(.032,.068,.071)*bloom*(1.-outer);
+	shell = mix(shell,vec3(.68,.66,.57)*(.58+.42*grain),lip*.83);
+	float sheen = pow(1.-clamp(abs(dot(NORMAL,VIEW)),0.,1.),2.)*(1.-sediment)*(1.-outer);
+	shell += vec3(.043,.089,.111)*sheen;
+	// The high lip sits behind the encounter title in the field camera.
+	shell *= (.89 - .15*smoothstep(.57,1.,uv.y)) * (OUTPUT_IS_SRGB ? .90 : 1.);
+	shell = clamp(shell,vec3(.020),vec3(.65));
+	ALBEDO = OUTPUT_IS_SRGB ? shell : pow(shell,vec3(1.88));
+	ROUGHNESS = clamp(.43+.15*sediment+.19*outer+.09*channel+.085*grain,.39,.91);
+	SPECULAR = .26+.06*crest;
+	AO = 1.-.36*sediment-.13*channel;
+}
+"""
+	var finish := ShaderMaterial.new()
+	finish.shader = program
+	finish.set_shader_parameter("scale", preload("res://art/bell_chitin.png"))
+	finish.set_shader_parameter("silt", preload("res://art/slate.webp"))
+	return finish
+
+static func plinth_finish() -> ShaderMaterial:
+	var program := Shader.new()
+	program.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform sampler2D slate : repeat_enable, filter_linear_mipmap_anisotropic;
+varying vec3 place;
+void vertex() { place=VERTEX; }
+void fragment() {
+	vec2 p = vec2(place.x+.47*place.z,place.y+.68*place.z);
+	float grain = smoothstep(.17,.79,texture(slate,p*1.53).g);
+	float salt = smoothstep(.32,.68,texture(slate,p*vec2(.36,.86)).r);
+	float tide = smoothstep(.05,.46,place.y+grain*.047);
+	float seam = 1.-smoothstep(.003,.019,abs(place.y-.318));
+	float edge = smoothstep(.46,.51,place.y)*(1.-smoothstep(.56,.59,place.y));
+	float border = abs(place.y-.32) + .006*grain;
+	float panel = (1.-smoothstep(.095,.111,border))*step(.39,place.z);
+	float scroll = abs(place.y-.319-.058*sin(abs(place.x)*17.));
+	float incised = (1.-smoothstep(.008,.015+fwidth(scroll),scroll))*panel;
+	vec3 stone = mix(vec3(.084,.128,.16),vec3(.27,.315,.343),grain);
+	stone *= (.56+.34*tide)*(1.-.54*seam-.20*panel);
+	stone += vec3(.081,.075,.061)*edge*salt;
+	stone = mix(stone,vec3(.312,.289,.207),incised*(.33+.54*salt));
+	ALBEDO = OUTPUT_IS_SRGB ? stone : pow(stone,vec3(1.81));
+	ROUGHNESS = .59+.22*tide;
+	SPECULAR = .20;
+}
+"""
+	var finish := ShaderMaterial.new()
+	finish.shader = program
+	finish.set_shader_parameter("slate", preload("res://art/slate.webp"))
+	return finish
+
+static func pearl(batch: SurfaceTool, origin: Vector3, radii: Vector3) -> void:
+	for j in 10:
+		for i in 16:
+			var corners := [Vector2i.ZERO, Vector2i.ONE, Vector2i.RIGHT,
+					Vector2i.ZERO, Vector2i.DOWN, Vector2i.ONE]
+			if j == 0: corners = corners.slice(3)
+			if j == 9: corners = corners.slice(0,3)
+			for v: Vector2i in corners:
+				var angle := TAU*(i+v.x)/16.
+				var arc := PI*(j+v.y)/10.
+				var point := Vector3(cos(angle)*sin(arc), cos(arc), sin(angle)*sin(arc))
+				var color := Color("#193644").lerp(Color("#8c9fa0"), .45+.39*point.y+.08*point.x)
+				batch.set_color(color)
+				batch.set_normal((point/radii).normalized())
+				batch.add_vertex(origin + point*radii)

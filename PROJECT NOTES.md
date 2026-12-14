@@ -1,5 +1,13 @@
 # World of Wizard Gang · Project notes
 
+## December 15, 2026 — The Mourner’s blue mantle
+
+Nine overlapping shells cover the Mourner’s back. Pale ridges follow their growth rings. Six barnacles sit in the folds, each with a raised lip and a hollow center. You can still select the boss by clicking the exposed mantle. [The raised claw and mantle in Vulkan](Previews/Native-Mourner-Mantle.png)
+
+Along the north arcade, bronze prongs cradle two dark pearls. Blue and gray layers follow the flutes of the giant shells. The salt line and wave inlay continue across the stone beneath them. The dark pearls remain behind the combat lane. Draw Breaking Shell toward the bright pearl in the fossil on the floor. [The two reliquaries in OpenGL](Previews/Native-Pearl-Reliquaries.png)
+
+The exported Windows game passed the Mourner, Reef Warden and Breaking Shell tests at 1920 × 1080 in OpenGL on a GeForce GTX 1650. The mantle uses 1,986 triangles. The four ordinary Wardens retain their original shells. An early Vulkan test stopped responding after the last capture. The final build completed the Breaking Shell test in Vulkan at both 1280 × 720 and 1920 × 1080. The counter dealt 120 damage to the Mourner and left the Wizard unharmed.
+
 ## December 15, 2026 — Bronze and salt at Lysmer
 
 The paired dragons in the harbor seal have a worn bronze outline. Water darkens the lower paving stones. Salt catches the light along the drying edges, and each slab has its own pattern of cracks. [Lysmer in Ultra at 1920 × 1080](Previews/Native-Lysmer-Ultra.png)
