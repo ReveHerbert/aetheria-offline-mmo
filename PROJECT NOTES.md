@@ -1,5 +1,13 @@
 # World of Wizard Gang · Project notes
 
+## December 15, 2026 — The armillary staff
+
+Two metal rings cradle a blue moonstone on each Wizard’s staff. The cut faces catch the light as the Wizard turns. Each appearance has its own alloy, with a matching socket and ferrule. The 1,008-triangle fitting follows the original animated staff through a fall and recovery. [The Winter Queen in the atelier](Previews/Native-Wizard-Moonstone.png)
+
+The coats now have deeper pleats, scalloped hems and double rows of stitching at the cuffs. Silver embroidery follows the shoulders. The Wanderer has a stitched hatband and streaks of ash in his beard. The Oracle’s linen wraps sit above the bridge of her nose. [Five Wizards in the Drowned Belfry](Previews/Native-Wizard-Armillary.png)
+
+The Windows export passed the six appearance and recovery checks and the five-member party casting test at 1920 × 1080 in Vulkan and OpenGL on a GeForce GTX 1650. The Vulkan harbor test at 1280 × 720 found no white bloom artifacts on the Wizards in Balanced, High or Ultra. The driver confirmed Reflex Boost. Hardware ray tracing and RTX 4080 performance remain unverified.
+
 ## December 15, 2026 — The Mourner’s blue mantle
 
 Nine overlapping shells cover the Mourner’s back. Pale ridges follow their growth rings. Six barnacles sit in the folds, each with a raised lip and a hollow center. You can still select the boss by clicking the exposed mantle. [The raised claw and mantle in Vulkan](Previews/Native-Mourner-Mantle.png)

@@ -48,6 +48,23 @@ func verify_rig(figure: Node3D, id: int) -> void:
 		return
 	var reference: Node3D = load(path).instantiate()
 	preload("res://code/churchwarden.gd").fit(reference,id,true)
+	preload("res://code/wizard_astrolabe.gd").fit(reference,id)
+	var fitting := figure.find_child("Astrolabe",true,false) as MeshInstance3D
+	var field := game.player.get_node("Figure").find_child("Astrolabe",true,false) as MeshInstance3D
+	var shared := fitting != null and field != null and fitting.mesh != null and fitting.mesh == field.mesh
+	var rings := fitting.mesh as ArrayMesh if shared else null
+	var triangles := int(rings.surface_get_array_index_len(0) / 3.0) if rings != null else 0
+	trial.check(shared and fitting.mesh.get_surface_count() == 1 and triangles > 0 and triangles <= 1100
+			and fitting.get_parent().name == field.get_parent().name,
+			"The staff carries one shared astrolabe mesh in the atelier and the field for look %d" % id)
+	if shared:
+		report["staff_triangles"] = triangles
+		var stones := 0
+		for child in fitting.get_parent().get_children():
+			if child is MeshInstance3D and child.material_override is ShaderMaterial \
+					and child.material_override.shader == preload("res://code/wizard_moonstone.gdshader"):
+				stones += 1
+		trial.check(stones == 1, "The original moving jewel has one moonstone finish for look %d" % id)
 	var socket := "Joint0/Joint1/Joint2/Joint3/Joint4" if id == 5 else "Joint0/Joint1/Joint2/Joint10"
 	var pipe := figure.get_node_or_null(socket + "/Churchwarden") as MeshInstance3D
 	var equipped := game.player.get_node_or_null("Figure/" + socket + "/Churchwarden") as MeshInstance3D

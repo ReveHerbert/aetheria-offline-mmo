@@ -99,7 +99,9 @@ func instance(asset:String):
 		cached_scenes[asset]=load(path)
 	var figure: Node3D = cached_scenes[asset].instantiate()
 	if asset.begins_with("wizard"):
-		preload("res://code/churchwarden.gd").fit(figure, int(asset.trim_prefix("wizard")))
+		var look := int(asset.trim_prefix("wizard"))
+		preload("res://code/churchwarden.gd").fit(figure,look)
+		preload("res://code/wizard_astrolabe.gd").fit(figure,look)
 	return figure
 
 func place(asset:String, actor_models:=PackedStringArray()):
