@@ -417,6 +417,8 @@ func enter_room():
 			elif site==17:model="vaelora"
 		enemy_models.append(model)
 	reset_stage(stage_asset, party_models + enemy_models)
+	if site == 0 and chamber < 2:
+		preload("res://code/sounding_gallery.gd").dress(world.stage,chamber)
 	if site == 6:
 		preload("res://code/ossuary_paving.gd").new().install(world.stage,chamber)
 		ossuary_fossil = LeviathanFossil.new()

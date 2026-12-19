@@ -1,5 +1,13 @@
 # World of Wizard Gang · Project notes
 
+## December 19, 2026 — The bells of the north gallery
+
+Six bells hang above the water in the first chamber of the Drowned Belfry. Each has a flared bronze lip and a band of incised waves beneath the shoulder. Rain has left green streaks down the metal. The two lanterns beside the walk now have open bronze ribs and octagonal feet. [The north gallery in Vulkan](Previews/Native-Belfry-Bronze.png)
+
+A pair of dragons faces inward across the slate. Look for the short depth marks and worn metal studs around the carving. In the second chamber, the dragons sit under separate blue lamps on opposite sides of a wet channel. [The reef gallery in OpenGL](Previews/Native-Belfry-Channel.png)
+
+The exported Windows client passed the gallery test at 1920 × 1080 in Vulkan and OpenGL on a GeForce GTX 1650. The Wizard walked to the inlay with four companions, targeted a Reef Warden and cast Frostbind. The Bell Diver’s crypt and two other expeditions kept their original floors and fixtures. At 1280 × 720, the Vulkan harbor test found no blown-out bloom spots on the Wizards in Balanced, High or Ultra. RTX 4080 performance and hardware reflections remain unverified.
+
 ## December 15, 2026 — The armillary staff
 
 Two metal rings cradle a blue moonstone on each Wizard’s staff. The cut faces catch the light as the Wizard turns. Each appearance has its own alloy, with a matching socket and ferrule. The 1,008-triangle fitting follows the original animated staff through a fall and recovery. [The Winter Queen in the atelier](Previews/Native-Wizard-Moonstone.png)

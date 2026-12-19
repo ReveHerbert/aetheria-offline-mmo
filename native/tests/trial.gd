@@ -372,6 +372,18 @@ func run(game):
 		print("MOURNER_QA ",JSON.stringify(sample))
 		g.end_session(0 if errors.is_empty() else 1)
 		return
+	if "--sounding-qa" in layout_args:
+		var sample:Dictionary={}
+		if await layout_trial.prepare_window(layout_args):
+			var sounding=preload("res://tests/sounding_trial.gd").new(self,layout_trial)
+			sample=await sounding.run()
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("SOUNDING_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--paving-qa" in layout_args:
 		var sample:Dictionary={}
 		if await layout_trial.prepare_window(layout_args):
