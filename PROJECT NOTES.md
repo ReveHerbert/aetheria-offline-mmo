@@ -1,5 +1,13 @@
 # World of Wizard Gang · Project notes
 
+## December 19, 2026 — Veil Medusas of Glasswater Vault
+
+Eight luminous canals fork at the scalloped edge of each bell. As the bell contracts, four folded arms and twelve slender filaments drift behind it. The three [Glasswater Medusas](Previews/Native-Glasswater-Shoal.png) pulse at different times in teal, blue and violet. A pale ring surrounds the dark crown of [The Night Lens](Previews/Native-Night-Lens.png) in The Long Eclipse.
+
+The Windows client passed the Glasswater test at 1920 × 1080 in Vulkan and OpenGL on a GeForce GTX 1650. The Wizard selected a Medusa by clicking its bell, fired a bolt and cast Frostbind with key 2. Velis kept its separate model. The ray test uses the mesh at rest, so a moving filament can slip past its clickable outline.
+
+In matched OpenGL frames, the three old white tips contained 669 near-white pixels in total. The new crowns had zero. The count covers a 48 × 48 square at each tip and requires all three color channels to reach 250 out of 255. The 1280 × 720 Vulkan harbor check also found no bloom artifacts on the Wizards in Balanced, High or Ultra. RTX 4080 performance and hardware reflections remain unverified.
+
 ## December 19, 2026 — The bells of the north gallery
 
 Six bells hang above the water in the first chamber of the Drowned Belfry. Each has a flared bronze lip and a band of incised waves beneath the shoulder. Rain has left green streaks down the metal. The two lanterns beside the walk now have open bronze ribs and octagonal feet. [The north gallery in Vulkan](Previews/Native-Belfry-Bronze.png)

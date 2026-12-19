@@ -372,6 +372,18 @@ func run(game):
 		print("MOURNER_QA ",JSON.stringify(sample))
 		g.end_session(0 if errors.is_empty() else 1)
 		return
+	if "--medusa-qa" in layout_args:
+		var sample:Dictionary={}
+		if await layout_trial.prepare_window(layout_args):
+			var medusa=preload("res://tests/medusa_trial.gd").new(self,layout_trial)
+			sample=await medusa.run()
+		sample["render_px"]=layout_trial.report.get("render_px")
+		sample["gpu"]=RenderingServer.get_video_adapter_name()
+		sample["captures"]=captured
+		sample["failures"]=errors
+		print("MEDUSA_QA ",JSON.stringify(sample))
+		g.end_session(0 if errors.is_empty() else 1)
+		return
 	if "--sounding-qa" in layout_args:
 		var sample:Dictionary={}
 		if await layout_trial.prepare_window(layout_args):

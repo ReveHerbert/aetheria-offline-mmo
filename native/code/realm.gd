@@ -443,6 +443,8 @@ func enter_room():
 		var tag=r.get("name","") if is_boss else {"C":"Reef Warden","J":"Veil Medusa","S":"Brine Serpent","W":"Ivory Wyrm","D":"Obsidian Drake"}[kind]
 		var asset: String = enemy_models[i]
 		var a=actor(asset,Vector3(4.4+i%2*2.7,0,-1.4+(i/2)*2.5),tag)
+		if asset == "beastJ":
+			preload("res://code/medusa.gd").fit(a.figure,i,is_boss)
 		a.node.scale=Vector3.ONE*(1.55 if is_boss and asset.begins_with("beast") else 1.0)
 		if mourner_room and is_boss and kind == "C":
 			# The baked Thorax pivot also drives the original shell (Joint47).
